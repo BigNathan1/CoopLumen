@@ -32,4 +32,4 @@ Every item already had an accurate, repo-specific one-liner (file paths, endpoin
 
 ## Numbering caveat
 
-GitHub assigns its own issue numbers on creation. `push-to-github.js` prefixes every title with `[#NNN]` (the backlog number) specifically so the stable, repo-internal number survives even if GitHub's numbering ever drifts from it (e.g. if a PR is opened against the repo before the whole backlog is pushed, consuming a number). Don't assume GitHub issue #52 is backlog item #052 without checking `pushed.json` — check that file, not the title, if you need certainty.
+GitHub assigns its own issue numbers on creation, and that is the only number an issue title carries: titles are plain, with no `[#NNN]` prefix. (Issues pushed before December 2026 had one; it was removed from all of them.) The stable backlog number appears in each issue's body as "Backlog reference: #NNN" and in `pushed.json`. GitHub's numbers do not line up with backlog numbers (PRs consume numbers too), so look up `pushed.json`, not the title, to map one to the other.

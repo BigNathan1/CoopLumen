@@ -6,9 +6,9 @@
  * rather than re-implementing GitHub API auth).
  *
  * - Creates any backlog label that doesn't yet exist on the repo.
- * - Creates one GitHub issue per backlog item, titled `[#NNN] <title>` so the
- *   stable backlog number survives even though GitHub assigns its own issue
- *   number on creation (which will only coincidentally match).
+ * - Creates one GitHub issue per backlog item with a plain title. The stable
+ *   backlog number goes in the body and in pushed.json, never in the title:
+ *   GitHub assigns its own issue number on creation.
  * - An item already marked `[x]` (done) in issue.md is created and then
  *   immediately closed with an explanatory comment, so the public tracker
  *   reflects reality instead of showing 25 "open" issues for finished work.
