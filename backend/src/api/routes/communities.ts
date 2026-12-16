@@ -776,12 +776,14 @@ communityRouter.get(
 
 /**
  * @route POST /api/v1/communities/:id/avatar
- * @access Public
+ * @access Private (community admin or treasurer)
  * @description Sets the community's avatar image URL.
  * @param {string} id - Community UUID.
- * @param {string} body.avatarUrl - Absolute URL, up to 2048 characters.
+ * @param {string} body.avatarUrl - Public https URL without credentials or private/loopback IP literals, up to 2048 characters.
  * @returns {200} `{ data: { id, avatar_url } }`
  * @returns {400} Validation failure (Zod), errors nested under `meta.errors`.
+ * @returns {401} Authentication required.
+ * @returns {403} Caller does not hold the community admin or treasurer role.
  * @returns {404} Community not found or soft-deleted.
  * @see docs/openapi.yaml — POST /api/v1/communities/{id}/avatar
  */

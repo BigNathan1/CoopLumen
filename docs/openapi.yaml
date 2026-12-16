@@ -654,6 +654,54 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/{id}/avatar:
+    parameters:
+      - $ref: '#/components/parameters/CommunityId'
+    post:
+      tags: [Communities]
+      summary: Set community avatar URL
+      description: >
+        Sets the community's avatar image URL. Requires an authenticated active member holding the `admin` or `treasurer` role in the community. Only public `https:` URLs without embedded credentials or loopback/private IP literals are accepted.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [avatarUrl]
+              properties:
+                avatarUrl:
+                  type: string
+                  format: uri
+                  maxLength: 2048
+                  pattern: '^https://'
+                  description: Public https image URL without credentials or private/loopback IP hosts.
+      responses:
+        '200':
+          description: Community avatar URL updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [id, avatar_url]
+                    properties:
+                      id: { type: string, format: uuid }
+                      avatar_url: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Requires community role admin or treasurer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/auth/challenge/{publicKey}:
     parameters:
       - name: publicKey

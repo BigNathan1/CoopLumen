@@ -681,14 +681,40 @@ describe('POST /api/v1/communities/:id/avatar', () => {
     expect(res.status).toBe(403);
   });
 
-  it('rejects an invalid avatar URL', async () => {
+  it('rejects an invalid avatar URL with 400 and meta.errors', async () => {
     mockDb.query.mockResolvedValueOnce([{ role: 'admin' }]);
     const res = await request(app)
       .post('/api/v1/communities/11111111-1111-4111-8111-111111111111/avatar')
       .set('Authorization', authHeader(validKey))
       .send({ avatarUrl: 'not-a-url' });
     expect(res.status).toBe(400);
+    expect(res.body.meta.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'avatarUrl' })])
+    );
   });
+
+  it.each([
+    'http://cdn.example.com/eco.png',
+    'data:image/png;base64,iVBORw0KGgo=',
+    'https://user:pass@cdn.example.com/eco.png',
+    'https://127.0.0.1/eco.png',
+    'https://192.168.1.1/eco.png',
+    'https://localhost/eco.png',
+  ])(
+    'rejects disallowed avatar URL %s with 400 and errors under meta.errors',
+    async (avatarUrl) => {
+      mockDb.query.mockResolvedValueOnce([{ role: 'admin' }]);
+      const res = await request(app)
+        .post('/api/v1/communities/11111111-1111-4111-8111-111111111111/avatar')
+        .set('Authorization', authHeader(validKey))
+        .send({ avatarUrl });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Validation failed');
+      expect(res.body.meta.errors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ path: 'avatarUrl' })])
+      );
+    }
+  );
 
   it('sets the avatar URL', async () => {
     const avatarUrl = 'https://cdn.example.com/eco.png';

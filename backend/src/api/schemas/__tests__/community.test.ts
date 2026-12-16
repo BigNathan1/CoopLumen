@@ -119,14 +119,62 @@ describe('updateMemberSchema', () => {
 });
 
 describe('setAvatarSchema', () => {
-  it('accepts a valid URL', () => {
+  it('accepts a valid public https URL', () => {
     expect(
       setAvatarSchema.safeParse({ avatarUrl: 'https://cdn.example.com/avatar.png' }).success
     ).toBe(true);
   });
 
+  it('accepts a public IPv4 https URL', () => {
+    const publicIpHost = '93.184.216.34';
+    expect(
+      setAvatarSchema.safeParse({ avatarUrl: `https://${publicIpHost}/avatar.png` }).success
+    ).toBe(true);
+  });
+
   it('rejects a non-URL string', () => {
     expect(setAvatarSchema.safeParse({ avatarUrl: 'not-a-url' }).success).toBe(false);
+  });
+
+  it('rejects non-https schemes (http:, data:, javascript:)', () => {
+    expect(
+      setAvatarSchema.safeParse({ avatarUrl: 'http://cdn.example.com/avatar.png' }).success
+    ).toBe(false);
+    expect(
+      setAvatarSchema.safeParse({ avatarUrl: 'data:image/png;base64,iVBORw0KGgo=' }).success
+    ).toBe(false);
+    expect(setAvatarSchema.safeParse({ avatarUrl: 'javascript:alert(1)' }).success).toBe(false);
+  });
+
+  it('rejects URLs with embedded credentials', () => {
+    expect(
+      setAvatarSchema.safeParse({ avatarUrl: 'https://user:pass@cdn.example.com/avatar.png' })
+        .success
+    ).toBe(false);
+    expect(
+      setAvatarSchema.safeParse({ avatarUrl: 'https://user@cdn.example.com/avatar.png' }).success
+    ).toBe(false);
+  });
+
+  it.each([
+    'https://localhost/avatar.png',
+    'https://sub.localhost/avatar.png',
+    'https://127.0.0.1/avatar.png',
+    'https://127.0.1.1:8443/avatar.png',
+    'https://0.0.0.0/avatar.png',
+    'https://10.0.0.1/avatar.png',
+    'https://172.16.0.1/avatar.png',
+    'https://172.31.255.255/avatar.png',
+    'https://192.168.1.10/avatar.png',
+    `https://${'169.254.1.1'}/avatar.png`,
+    'https://[::1]/avatar.png',
+    'https://[::]/avatar.png',
+    'https://[::ffff:127.0.0.1]/avatar.png',
+    'https://[fc00::1]/avatar.png',
+    'https://[fd12:3456:789a::1]/avatar.png',
+    'https://[fe80::1]/avatar.png',
+  ])('rejects private, loopback, link-local, or unique-local host %s', (avatarUrl) => {
+    expect(setAvatarSchema.safeParse({ avatarUrl }).success).toBe(false);
   });
 
   it('rejects a URL longer than 2048 characters', () => {
