@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 
 export const KNOWN_TABLES = [
   'proposal_delegations',
+  'multisig_approvals',
   'compliance_transfers',
   'kyc_records',
   'idempotency_keys',

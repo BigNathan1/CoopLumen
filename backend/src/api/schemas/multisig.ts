@@ -25,14 +25,18 @@ export const createMultiSigRequestSchema = z.object({
   description: z.string().max(1000).optional().nullable(),
   payload: z.record(z.string(), z.unknown()).optional().default({}),
   transaction_xdr: z.string().optional().nullable(),
-  required_signatures: z.number().int().min(1).optional().default(2),
-  proposer_address: z.string().min(1, 'Proposer address is required'),
+  // Defaults to the community's configured threshold; may only raise it.
+  required_signatures: z.number().int().min(1).max(20).optional(),
+  // The proposer is always the authenticated account. Accepted for backwards
+  // compatibility and rejected if it names anyone else.
+  proposer_address: z.string().min(1).optional(),
   expires_at: z.string().optional().nullable(),
 });
 
+// The approver is the authenticated account; `signed_xdr` must carry its
+// signature over the request's transaction when the request has one.
 export const approveMultiSigRequestSchema = z.object({
-  signed_xdr: z.string().optional().nullable(),
-  signer_address: z.string().optional().nullable(),
+  signed_xdr: z.string().trim().min(1).optional().nullable(),
 });
 
 export const rejectMultiSigRequestSchema = z.object({

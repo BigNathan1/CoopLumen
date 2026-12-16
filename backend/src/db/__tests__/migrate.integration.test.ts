@@ -273,6 +273,7 @@ describeIf('Migration integration', () => {
       'loan_repayments',
       'loans',
       'members',
+      'multisig_approvals',
       'multisig_requests',
       'notifications',
       'payments',

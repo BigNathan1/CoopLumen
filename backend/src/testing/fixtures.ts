@@ -181,6 +181,7 @@ export async function createRepayment(
 export async function truncateAll(client: PoolClient): Promise<void> {
   await client.query(`
     TRUNCATE TABLE
+      multisig_approvals,
       multisig_requests,
       audit_log,
       notifications,

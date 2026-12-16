@@ -19,9 +19,20 @@ describe('createMultiSigRequestSchema', () => {
     expect(createMultiSigRequestSchema.safeParse(VALID_CREATE).success).toBe(true);
   });
 
-  it('defaults required_signatures to 2', () => {
+  it('leaves required_signatures unset so the community threshold applies', () => {
     const result = createMultiSigRequestSchema.parse(VALID_CREATE);
-    expect(result.required_signatures).toBe(2);
+    expect(result.required_signatures).toBeUndefined();
+  });
+
+  it('caps required_signatures at 20', () => {
+    expect(
+      createMultiSigRequestSchema.safeParse({ ...VALID_CREATE, required_signatures: 21 }).success
+    ).toBe(false);
+  });
+
+  it('accepts a request without proposer_address (the session supplies it)', () => {
+    const { proposer_address: _omit, ...withoutProposer } = VALID_CREATE;
+    expect(createMultiSigRequestSchema.safeParse(withoutProposer).success).toBe(true);
   });
 
   it('defaults payload to an empty object', () => {
