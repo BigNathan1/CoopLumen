@@ -5,6 +5,14 @@ on:
     branches: ['**']
   pull_request:
     branches: [main]
+  # Lets a maintainer run the whole pipeline on any branch from the Actions tab,
+  # whatever the path filters below would have skipped.
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Run every job, ignoring path filters'
+        type: boolean
+        default: true
 
 # Cancel superseded runs on the same ref to save CI minutes.
 concurrency:
@@ -24,6 +32,75 @@ permissions:
   contents: read
 
 jobs:
+  # Works out which parts of the repo a pull request touches, so the expensive
+  # jobs (Postgres tests, Playwright, Docker, Rust) only run when they can say
+  # something about the change. A docs-only PR finishes in minutes instead of
+  # half an hour. Skipped jobs count as passing in `quality-gate`.
+  #
+  # Everything runs, regardless of paths, on pushes (including main), on manual
+  # runs, and whenever CI configuration or shared root files change - a change
+  # to the pipeline itself must prove the whole pipeline still works.
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      docker: ${{ steps.filter.outputs.docker }}
+      scripts: ${{ steps.filter.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          areas="backend frontend contracts e2e docker scripts"
+          all() { for a in $areas; do echo "$a=true" >> "$GITHUB_OUTPUT"; done; }
+
+          if [[ "$EVENT" != "pull_request" ]]; then
+            echo "Event is $EVENT: running every job."
+            all
+            exit 0
+          fi
+
+          files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          echo "Changed files:"
+          echo "$files" | sed 's/^/  /'
+
+          # Shared infrastructure: any of these means "test everything".
+          if echo "$files" | grep -qE '^(\.github/workflows/|\.github/actions/|package(-lock)?\.json$|docker-compose[^/]*\.yml$|Makefile$|\.nvmrc$)'; then
+            echo "CI or shared configuration changed: running every job."
+            all
+            exit 0
+          fi
+
+          has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          backend=$(has '^backend/')
+          frontend=$(has '^frontend/')
+          contracts=$(has '^(contracts/|Cargo\.(toml|lock)$|rust-toolchain)')
+          scripts=$(has '^(scripts/|deploy/|\.github/)')
+          e2e=false; [[ "$backend" == true || "$frontend" == true ]] && e2e=true
+          docker=$e2e
+
+          {
+            echo "backend=$backend"
+            echo "frontend=$frontend"
+            echo "contracts=$contracts"
+            echo "e2e=$e2e"
+            echo "docker=$docker"
+            echo "scripts=$scripts"
+          } | tee -a "$GITHUB_OUTPUT"
+
   # Blocks a pull request that adds a dependency with a known vulnerability of
   # high severity or above, or one GitHub's advisory database flags as malware.
   dependency-review:
@@ -108,6 +185,8 @@ jobs:
   test-backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.backend == 'true' }}
     timeout-minutes: 20
 
     services:
@@ -187,6 +266,8 @@ jobs:
   test-frontend:
     name: Frontend tests
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -229,6 +310,8 @@ jobs:
   test-contracts:
     name: Governance contract tests
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.contracts == 'true' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -236,6 +319,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      # Warnings are errors: in contract code a lint is often a real bug
+      # (an unchecked conversion, a needless clone in a metered call).
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Run contract tests
         run: cargo test --workspace
@@ -243,6 +335,8 @@ jobs:
   e2e:
     name: E2E tests (Playwright)
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.e2e == 'true' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -300,6 +394,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -332,6 +428,8 @@ jobs:
   docker-build:
     name: Docker image build
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docker == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -440,6 +538,8 @@ jobs:
   deploy-scripts:
     name: Deploy scripts
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.scripts == 'true' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -468,7 +568,7 @@ jobs:
         run: npm ci
 
       - name: Test CI and security scripts (branch protection, OpenAPI, malware scan)
-        run: node --test scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/security/__tests__/malware-scan.test.js
+        run: node --test scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
 
       - name: Validate production compose file
         run: |
@@ -497,6 +597,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [test-backend, test-frontend]
+    # Path filters can skip one of the test jobs (a frontend-only PR skips the
+    # backend suite). Still analyse whatever did run, unless something failed.
+    if: >-
+      ${{ always() &&
+          !contains(needs.*.result, 'failure') &&
+          !contains(needs.*.result, 'cancelled') &&
+          contains(needs.*.result, 'success') }}
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
@@ -517,14 +624,14 @@ jobs:
           fetch-depth: 0
 
       - name: Download backend coverage
-        if: steps.token.outputs.available == 'true'
+        if: steps.token.outputs.available == 'true' && needs.test-backend.result == 'success'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: backend-coverage
           path: backend/coverage
 
       - name: Download frontend coverage
-        if: steps.token.outputs.available == 'true'
+        if: steps.token.outputs.available == 'true' && needs.test-frontend.result == 'success'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: frontend-coverage
@@ -546,6 +653,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       [
+        changes,
         dependency-review,
         lint,
         typecheck,
@@ -563,10 +671,15 @@ jobs:
       ]
     if: always()
     steps:
+      # A job skipped by the path filters in `changes` counts as passing; a
+      # failed or cancelled one does not (a cancelled job proved nothing).
       - name: Fail if any required job failed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
-            echo "One or more required jobs failed."
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "One or more required jobs failed or were cancelled."
             exit 1
           fi
 
