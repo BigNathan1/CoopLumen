@@ -93,13 +93,25 @@ const { xdr, requiredWeight, availableWeight, minimumSignatures } = await buildM
 
 ## 5. REST API Reference
 
+### Authorization
+
+Reads are public. Every write needs a signed-in session (`Authorization: Bearer` or the session cookie), and the caller must be an active **admin or treasurer** of the request's community — the community's co-signers. Otherwise the API returns `401` (not signed in) or `403` (not a co-signer).
+
+| Action  | Who may call it                                 | Main checks                                                                                                                                                                                            |
+| ------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Create  | Co-signers                                      | The caller is the proposer. `required_signatures` defaults to the community threshold (`settings.multisig.threshold`, default 2) and can only raise it. `transaction_xdr` must parse for this network. |
+| Approve | Co-signers, once each                           | `signed_xdr` is required when the request has a transaction: same transaction hash, with a valid signature by the caller. Only that signature is merged into the stored envelope.                      |
+| Reject  | Co-signers; the proposer may withdraw their own | Pending or approved requests only. A withdrawal sets `cancelled`; `rejected_by` records who acted.                                                                                                     |
+| Execute | Co-signers                                      | Approved requests only. A `stellar_tx_hash` must equal the request's transaction hash and be successful on Horizon; a `signed_xdr` must be the same transaction.                                       |
+
+Approvals are stored one row per signer in `multisig_approvals`; `current_signatures` is derived from them. Requests past `expires_at` become `expired` instead of being approved.
+
 ### 1. Create a Multi-Sig Request
 
 - **Endpoint**: `POST /api/v1/multisig/community/:communityId`
-- **Request Body**:
+- **Request Body** (the proposer is the signed-in account; `proposer_address` is optional and must match it if sent):
   ```json
   {
-    "proposer_address": "GB7QUZ7Z4C6C7DYXU4EB3OG4GLH5HSZX75QW2IQ3YSNKMGHWEJ5FCF6",
     "action": "payment",
     "title": "Community Water Well Grant",
     "description": "Disburse 500 ECO tokens to contractor",
@@ -122,7 +134,7 @@ const { xdr, requiredWeight, availableWeight, minimumSignatures } = await buildM
 ### 3. Get Request Details
 
 - **Endpoint**: `GET /api/v1/multisig/requests/:id`
-- **Response**: `200 OK` with request row.
+- **Response**: `200 OK` with the request row plus `approvals` (`signer_address`, `approved_at`).
 
 ### 4. Approve / Co-Sign Request
 
@@ -130,10 +142,10 @@ const { xdr, requiredWeight, availableWeight, minimumSignatures } = await buildM
 - **Request Body**:
   ```json
   {
-    "signed_xdr": "AAAAAgAAAA...<signed>"
+    "signed_xdr": "AAAAAgAAAA...<the request's transaction_xdr, signed by you>"
   }
   ```
-- **Response**: `200 OK` with updated status and signature count.
+- **Response**: `200 OK` with updated status and signature count. `409` if you already approved or the request is not pending; `422` if the signature or transaction does not match.
 
 ### 5. Reject Request
 
@@ -144,7 +156,7 @@ const { xdr, requiredWeight, availableWeight, minimumSignatures } = await buildM
     "reason": "Amount exceeds approved budget for Q3"
   }
   ```
-- **Response**: `200 OK` with status `rejected`.
+- **Response**: `200 OK` with status `rejected` (or `cancelled` when the proposer withdraws).
 
 ### 6. Execute Request
 
@@ -155,7 +167,8 @@ const { xdr, requiredWeight, availableWeight, minimumSignatures } = await buildM
     "stellar_tx_hash": "3389e9f0f73b654dd0c09b3e933a29566e3716e0885b937657f6829496386fd2"
   }
   ```
-- **Response**: `200 OK` with status `executed`.
+- Alternatively send `signed_xdr` (the same transaction) or an empty body to submit the stored, co-signed envelope.
+- **Response**: `200 OK` with status `executed`. `409` unless the request is `approved`; `422` if the hash or envelope is not this request's transaction or the transaction did not succeed.
 
 ---
 
@@ -174,5 +187,7 @@ Frontend components located under `frontend/src/components/multisig/`:
 
 1. **Transaction Time Bounds**: All multi-sig envelopes enforce strict `minTime` and `maxTime` bounds. If co-signers do not meet threshold before `maxTime`, the envelope expires safely without risk of late execution.
 2. **Deterministic Sequence Numbers**: Envelopes are built against the current sequence number of the source treasury account.
-3. **Weight Integrity Checks**: The backend verifies that the sum of signer weights can mathematically satisfy the medium threshold before accepting a proposal.
-4. **Immutable Action Records**: Once created, proposal payloads cannot be altered; any change requires creating a new proposal.
+3. **Co-signer authorization**: Only signed-in admins and treasurers of the community can create, approve, reject or execute requests (see the Authorization table above).
+4. **No transaction swapping**: Approvals must sign the request's exact transaction, and only the approver's own verified signature is stored. The transaction cannot be replaced after creation; a change needs a new request.
+5. **One approval per signer**: Approvals are unique per signer and request, so the count cannot be inflated.
+6. **Network remains the authority**: The off-chain threshold coordinates signers; the treasury account's on-chain signer weights and thresholds decide whether the transaction is valid. The backend does not yet compare the two (see the issue on managing treasury signers from the UI).
