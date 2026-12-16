@@ -168,7 +168,10 @@ fn delegation_and_undelegation_lifecycle() {
     // Initial delegation
     client.delegate(&delegator, &delegatee);
     assert_eq!(client.get_delegation(&delegator), Some(delegatee.clone()));
-    assert_eq!(client.get_delegators(&delegatee), vec![&env, delegator.clone()]);
+    assert_eq!(
+        client.get_delegators(&delegatee),
+        vec![&env, delegator.clone()]
+    );
 
     // Delegator revokes delegation
     client.undelegate(&delegator);
@@ -178,7 +181,10 @@ fn delegation_and_undelegation_lifecycle() {
     // Re-delegation works cleanly
     client.delegate(&delegator, &delegatee);
     assert_eq!(client.get_delegation(&delegator), Some(delegatee.clone()));
-    assert_eq!(client.get_delegators(&delegatee), vec![&env, delegator.clone()]);
+    assert_eq!(
+        client.get_delegators(&delegatee),
+        vec![&env, delegator.clone()]
+    );
 }
 
 #[test]
