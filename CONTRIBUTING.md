@@ -301,6 +301,46 @@ This runs lint + type-check automatically before each push.
 - [ ] New features have accompanying tests
 - [ ] Documentation updated if public API changed
 
+### Automated PR checks
+
+Every pull request runs two required checks besides the malware scan. Both
+post their findings in the run's summary and inline on the "Files changed" tab.
+
+**`Quality gate`** (`.github/workflows/ci.yml`) runs lint, type-check, the
+backend suite against real Postgres and Redis, the frontend suite, the Soroban
+contract tests with `cargo fmt` and `clippy -D warnings`, Playwright E2E, the
+production builds and Docker image scans. Jobs only run for the areas your PR
+touches, so a docs-only change finishes in minutes.
+
+**`PR quality`** (`.github/workflows/pr-quality.yml`) checks what the tools
+above cannot:
+
+| Rule                  | What it wants                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------- |
+| `conventional-title`  | The PR title follows Conventional Commits (it becomes the squash commit)                    |
+| `linked-issue`        | The description says `Closes #<issue>`; start every contribution from an issue              |
+| `description`         | "What does this PR do?" and "How was this tested?" are actually filled in                   |
+| `pr-size`             | Under 1,500 changed lines (warning above 600), not counting lockfiles and generated files   |
+| `tests-with-source`   | Source changes come with test changes                                                       |
+| `migration-pairs`     | New migrations are named `NNN_description.sql` and have a matching `.down.sql`              |
+| `migration-immutable` | Existing migrations are never edited, deleted or renamed; add a new one                     |
+| `lockfile-sync`       | A dependency change in `package.json` comes with its `package-lock.json`, and vice versa    |
+| `forbidden-patterns`  | No `.only`, `debugger`, `console.log`, `@ts-ignore`, conflict markers, secret seeds or keys |
+| `large-files`         | No file over 1 MB                                                                           |
+| `env-files`           | No `.env` files; add new variables to `.env.example`                                        |
+
+Run it locally before you push:
+
+```bash
+node scripts/ci/pr-quality.js --base upstream/main --head HEAD
+```
+
+Thresholds and rule levels live in `.github/pr-quality.json`. If a rule does
+not fit your change (a refactor that needs no new tests, say), explain why in
+the description; the maintainer can accept it with the rule's override label.
+Contributors cannot add labels on forks, and the check always uses the rules
+from `main`, not from your branch.
+
 ### PR Template
 
 When you open a PR, fill in the auto-generated template:
@@ -352,6 +392,11 @@ Closes #<issue_number>
 ## 9. Code Review Checklist
 
 Reviewers use this checklist when approving PRs:
+
+### Scope
+
+- [ ] The PR does what the linked issue asks, meets every acceptance criterion, and nothing unrelated
+- [ ] Any deviation from the issue is explained in the description
 
 ### Correctness
 

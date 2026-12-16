@@ -4,7 +4,31 @@ CoopLumen's automated quality gate lives in `.github/workflows/`.
 
 ## `ci.yml` — the required check on every PR
 
-Triggers on every push to any branch and on every pull request targeting `main`.
+Triggers on every push to any branch, on every pull request targeting `main`,
+and manually from the Actions tab (`workflow_dispatch`, which always runs every
+job).
+
+### Path filters
+
+The first job, `changes`, classifies the files a pull request touches and the
+expensive jobs run only for the areas that changed:
+
+| Area output | Paths                                      | Jobs it enables                                |
+| ----------- | ------------------------------------------ | ---------------------------------------------- |
+| `backend`   | `backend/**`                               | `test-backend`, `build`                        |
+| `frontend`  | `frontend/**`                              | `test-frontend`, `build`                       |
+| `contracts` | `contracts/**`, `Cargo.toml`, `Cargo.lock` | `test-contracts`                               |
+| `e2e`       | backend or frontend                        | `e2e`                                          |
+| `docker`    | backend or frontend                        | `docker-build`, then `trivy-scan`              |
+| `scripts`   | `scripts/**`, `deploy/**`, `.github/**`    | `deploy-scripts` (shell and Node script tests) |
+
+`lint`, `typecheck`, `security-audit`, `commitlint` and `dependency-review`
+always run. Every job runs regardless of paths on pushes (including `main`), on
+manual runs, and when a pull request changes `.github/workflows/`, a root
+`package.json`/`package-lock.json`, a `docker-compose*.yml` file or the
+`Makefile` — a change to the pipeline must prove the whole pipeline. A skipped
+job counts as passing in `quality-gate`; a failed or cancelled one does not.
+`sonarcloud` analyses whichever test jobs ran.
 
 ### Concurrency
 
@@ -20,22 +44,23 @@ the runtime is a one-line change.
 
 ### Jobs
 
-| Job              | What it checks                                                                                                                                                                                                                                   | Timeout |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `lint`           | ESLint + Prettier `--check` for `backend/`, `frontend/`, and the repo root (root covers `scripts/`, `docs/`, and config files that per-workspace runs left unexamined)                                                                           | 20 min  |
-| `typecheck`      | `tsc --noEmit` for both packages                                                                                                                                                                                                                 | 20 min  |
-| `test-backend`   | Jest against real Postgres 16 and Redis 7 service containers; migrations run first; tests run serially (`--runInBand --coverage`) to avoid race conditions on a shared DB. Coverage goes to SonarCloud and, when `CODECOV_TOKEN` is set, Codecov | 20 min  |
-| `test-frontend`  | Jest (jsdom) for components and hooks (`--runInBand --coverage`), with coverage uploaded to Codecov when `CODECOV_TOKEN` is set                                                                                                                  | 20 min  |
-| `test-contracts` | `cargo test --workspace` for the Soroban governance contract crate                                                                                                                                                                               | 20 min  |
-| `e2e`            | Boots the full Docker Compose stack (`docker-compose.yml` + `docker-compose.e2e.yml`), runs migrations, executes the Playwright suite (`npm run test:e2e`) and uploads the `playwright-report` artifact                                          | 30 min  |
-| `build`          | `npm run build` for both packages — catches build-only breakage that `tsc --noEmit` alone misses (e.g. Next.js server/client boundary errors)                                                                                                    | —       |
-| `docker-build`   | `docker build` for both `Dockerfile`s (the production image path); also checks the backend image ships the migration runner and its `.sql` files                                                                                                 | —       |
-| `trivy-scan`     | Trivy scan of the backend and frontend images, failing on high or critical vulnerabilities that have a fix                                                                                                                                       | —       |
-| `security-audit` | `npm audit --omit=dev --audit-level=high` for both packages fails the job on a high-severity advisory in a production dependency. A full audit including dev tooling is reported but does not fail the job                                       | —       |
-| `commitlint`     | Every commit in the PR against `commitlint.config.js` (Conventional Commits). PR-only (skipped on direct pushes). Requires `fetch-depth: 0` so the full commit range is available                                                                | —       |
-| `deploy-scripts` | ShellCheck on `scripts/deploy/*.sh`; tests for health polling, blue/green deploy (migrations, failure, rollback), smoke tests and chat notifications; validates the prod compose and nginx config                                                | 15 min  |
-| `sonarcloud`     | SonarCloud analysis and quality gate on the backend and frontend, using the lcov reports from the test jobs. Skipped with a warning when `SONAR_TOKEN` is unavailable (see below)                                                                | 20 min  |
-| `quality-gate`   | Aggregates `lint`, `typecheck`, `test-backend`, `test-frontend`, `test-contracts`, `e2e`, `build`, `docker-build`, `trivy-scan`, `deploy-scripts`, `sonarcloud` and `commitlint` into one pass/fail. Point branch protection at this single job  | —       |
+| Job              | What it checks                                                                                                                                                                                                                                             | Timeout |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `lint`           | ESLint + Prettier `--check` for `backend/`, `frontend/`, and the repo root (root covers `scripts/`, `docs/`, and config files that per-workspace runs left unexamined)                                                                                     | 20 min  |
+| `typecheck`      | `tsc --noEmit` for both packages                                                                                                                                                                                                                           | 20 min  |
+| `test-backend`   | Jest against real Postgres 16 and Redis 7 service containers; migrations run first; tests run serially (`--runInBand --coverage`) to avoid race conditions on a shared DB. Coverage goes to SonarCloud and, when `CODECOV_TOKEN` is set, Codecov           | 20 min  |
+| `test-frontend`  | Jest (jsdom) for components and hooks (`--runInBand --coverage`), with coverage uploaded to Codecov when `CODECOV_TOKEN` is set                                                                                                                            | 20 min  |
+| `changes`        | Classifies changed paths for the path filters above                                                                                                                                                                                                        | 5 min   |
+| `test-contracts` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and `cargo test --workspace` for the Soroban governance contract crate                                                                                                                       | 20 min  |
+| `e2e`            | Boots the full Docker Compose stack (`docker-compose.yml` + `docker-compose.e2e.yml`), runs migrations, executes the Playwright suite (`npm run test:e2e`) and uploads the `playwright-report` artifact                                                    | 30 min  |
+| `build`          | `npm run build` for both packages — catches build-only breakage that `tsc --noEmit` alone misses (e.g. Next.js server/client boundary errors)                                                                                                              | —       |
+| `docker-build`   | `docker build` for both `Dockerfile`s (the production image path); also checks the backend image ships the migration runner and its `.sql` files                                                                                                           | —       |
+| `trivy-scan`     | Trivy scan of the backend and frontend images, failing on high or critical vulnerabilities that have a fix                                                                                                                                                 | —       |
+| `security-audit` | `npm audit --omit=dev --audit-level=high` for both packages fails the job on a high-severity advisory in a production dependency. A full audit including dev tooling is reported but does not fail the job                                                 | —       |
+| `commitlint`     | Every commit in the PR against `commitlint.config.js` (Conventional Commits). PR-only (skipped on direct pushes). Requires `fetch-depth: 0` so the full commit range is available                                                                          | —       |
+| `deploy-scripts` | ShellCheck on `scripts/deploy/*.sh`; tests for health polling, blue/green deploy (migrations, failure, rollback), smoke tests and chat notifications; validates the prod compose and nginx config                                                          | 15 min  |
+| `sonarcloud`     | SonarCloud analysis and quality gate on the backend and frontend, using the lcov reports from the test jobs. Skipped with a warning when `SONAR_TOKEN` is unavailable (see below)                                                                          | 20 min  |
+| `quality-gate`   | Aggregates `changes`, `lint`, `typecheck`, `test-backend`, `test-frontend`, `test-contracts`, `e2e`, `build`, `docker-build`, `trivy-scan`, `deploy-scripts`, `sonarcloud` and `commitlint` into one pass/fail. Point branch protection at this single job | —       |
 
 > **Why `security-audit` is not in `quality-gate`:** A new upstream CVE would
 > immediately block every open PR without giving the team time to triage or
@@ -124,6 +149,54 @@ least one approving review before merge. This rule enforces:
   # Or verify compliance without mutating:
   npm run ci:branch-protection -- --verify
   ```
+
+---
+
+## `pr-quality.yml` — contributor hygiene check
+
+A second required check, `PR quality`, looks at what lint, type-check and the
+test suites cannot see. It runs `scripts/ci/pr-quality.js` on every pull request
+and re-runs when the title, description or labels change. Findings appear in
+the run summary (with how to fix each one) and as inline annotations.
+
+| Rule                  | Default | Override label            | Checks                                                                                                                                                                                                                           |
+| --------------------- | ------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conventional-title`  | error   | —                         | Title follows Conventional Commits, max 100 characters                                                                                                                                                                           |
+| `linked-issue`        | error   | `no-issue-needed`         | Description contains `Closes/Fixes/Resolves #N` (owners, members and collaborators exempt)                                                                                                                                       |
+| `description`         | warn    | —                         | At least 40 characters of real content beyond the template                                                                                                                                                                       |
+| `pr-size`             | error   | `size-exception`          | Warn above 600 changed lines, fail above 1,500 (lockfiles, OpenAPI, snapshots, catalogs and CHANGELOG not counted)                                                                                                               |
+| `tests-with-source`   | error   | `no-tests-needed`         | Changes to `backend/src`, `frontend/src`, contract `src` or `scripts` come with test changes (an inline `#[test]` counts)                                                                                                        |
+| `migration-pairs`     | error   | —                         | New migrations are named `NNN_snake_case.sql` and ship a `.down.sql`                                                                                                                                                             |
+| `migration-immutable` | error   | `migration-edit-approved` | Existing migrations are not modified, deleted or renamed (the runner checksums them)                                                                                                                                             |
+| `lockfile-sync`       | error   | —                         | Dependency changes include the lockfile; a lockfile-only change warns                                                                                                                                                            |
+| `forbidden-patterns`  | error   | —                         | Added lines: `.only`, `debugger`, `@ts-ignore`, `console.log` in app code, conflict markers, Stellar secret seeds, private keys, `dbg!`/`todo!` in contracts. Warnings for `.skip`, unexplained `eslint-disable`, seeds in tests |
+| `large-files`         | error   | `large-file-approved`     | No file over 1 MB                                                                                                                                                                                                                |
+| `env-files`           | error   | —                         | No `.env` files other than `*.example`                                                                                                                                                                                           |
+
+Everything is configured in `.github/pr-quality.json`: set a rule's `level` to
+`error`, `warn` or `off`, change thresholds, globs and patterns, or add an
+override label. An override label downgrades that rule's errors to warnings;
+only maintainers can add labels to fork PRs. Bot authors (Dependabot) skip the
+metadata rules but not `lockfile-sync` or `env-files`.
+
+**Why it runs the base branch's copy.** The workflow uses `pull_request`, so
+fork PRs get a read-only token and no secrets. It still checks out the PR's
+code, so it reads the checker and its config from the base commit: a PR cannot
+relax the rules it is judged by. A rule change takes effect once merged. The
+workflow falls back to the PR's copy only when the base does not have the
+checker yet.
+
+Run it locally:
+
+```bash
+node scripts/ci/pr-quality.js --base origin/main --head HEAD
+```
+
+Its tests (`scripts/ci/__tests__/pr-quality.test.js`) run in the
+`deploy-scripts` job.
+
+`npm run ci:branch-protection` sets `Quality gate`, `Malware indicator scan` and
+`PR quality` as the required status checks.
 
 ---
 
