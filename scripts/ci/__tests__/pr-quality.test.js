@@ -366,3 +366,11 @@ test('end to end against a real git repository', () => {
   );
   assert.match(out, /::error title=migration-pairs,file=backend\/src\/db\/migrations\/002_b.sql/);
 });
+
+test('meaningfulBody strips template comments, including malformed ones', () => {
+  assert.equal(q.meaningfulBody('a <!-- x --> b'), 'a  b');
+  assert.equal(q.meaningfulBody('<!--<!-- -->-->keep'), '-->keep');
+  assert.equal(q.meaningfulBody('keep <!-- never closed\nmore'), 'keep');
+  assert.equal(q.meaningfulBody('<<!---->!-- x'), '<!-- x');
+  assert.equal(q.meaningfulBody('line1\n<!--\nmulti\n-->\nline2'), 'line1\nline2');
+});

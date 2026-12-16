@@ -66,10 +66,26 @@ function matchesAny(file, globs = []) {
   return globs.some((g) => globToRegExp(g).test(file));
 }
 
+/**
+ * Drops `<!-- ... -->` template comments. An unclosed `<!--` drops the rest of
+ * the text. A scan rather than a regex replace, so no partial marker survives.
+ */
+function stripComments(text) {
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const start = text.indexOf('<!--', i);
+    if (start === -1) return out + text.slice(i);
+    out += text.slice(i, start);
+    const end = text.indexOf('-->', start + 4);
+    if (end === -1) return out;
+    i = end + 3;
+  }
+}
+
 /** Removes HTML comments, headings, checkbox lines and blank lines from a PR body. */
 function meaningfulBody(body) {
-  return String(body || '')
-    .replace(/<!--[\s\S]*?-->/g, '')
+  return stripComments(String(body || ''))
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(
