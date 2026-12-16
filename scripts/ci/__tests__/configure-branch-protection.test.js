@@ -11,6 +11,7 @@ test('getBranchProtectionPayload returns expected required status checks and rev
   assert.deepEqual(payload.required_status_checks.contexts, [
     'Quality gate',
     'Malware indicator scan',
+    'PR quality',
   ]);
   assert.equal(payload.enforce_admins, false);
   assert.equal(payload.required_pull_request_reviews.required_approving_review_count, 1);
