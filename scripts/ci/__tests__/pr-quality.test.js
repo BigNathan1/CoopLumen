@@ -253,7 +253,8 @@ test('forbidden-patterns catches leftovers with file and line', () => {
         { line: 6, text: `const k = '${seed}';` },
       ],
       'backend/src/api/__tests__/x.test.ts': [
-        { line: 1, text: "it.only('works', () => {});" },
+        // Built at runtime so this file does not trip its own rule.
+        { line: 1, text: `${['it', 'only'].join('.')}('works', () => {});` },
         { line: 2, text: `const k = '${seed}';` },
       ],
       'docs/a.md': [{ line: 7, text: '=======' }],

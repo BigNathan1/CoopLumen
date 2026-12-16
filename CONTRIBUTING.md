@@ -313,21 +313,12 @@ production builds and Docker image scans. Jobs only run for the areas your PR
 touches, so a docs-only change finishes in minutes.
 
 **`PR quality`** (`.github/workflows/pr-quality.yml`) checks what the tools
-above cannot:
-
-| Rule                  | What it wants                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------- |
-| `conventional-title`  | The PR title follows Conventional Commits (it becomes the squash commit)                    |
-| `linked-issue`        | The description says `Closes #<issue>`; start every contribution from an issue              |
-| `description`         | "What does this PR do?" and "How was this tested?" are actually filled in                   |
-| `pr-size`             | Under 1,500 changed lines (warning above 600), not counting lockfiles and generated files   |
-| `tests-with-source`   | Source changes come with test changes                                                       |
-| `migration-pairs`     | New migrations are named `NNN_description.sql` and have a matching `.down.sql`              |
-| `migration-immutable` | Existing migrations are never edited, deleted or renamed; add a new one                     |
-| `lockfile-sync`       | A dependency change in `package.json` comes with its `package-lock.json`, and vice versa    |
-| `forbidden-patterns`  | No `.only`, `debugger`, `console.log`, `@ts-ignore`, conflict markers, secret seeds or keys |
-| `large-files`         | No file over 1 MB                                                                           |
-| `env-files`           | No `.env` files; add new variables to `.env.example`                                        |
+above cannot: a Conventional Commits title, `Closes #<issue>` in the
+description, a filled-in template, a reviewable size (under 1,500 changed
+lines), tests alongside source changes, reversible and untouched migrations,
+lockfiles in sync with `package.json`, and no leftovers such as `.only`,
+`console.log`, conflict markers, secrets or `.env` files. The full rule list
+is in [docs/ci-cd.md](docs/ci-cd.md#pr-qualityyml--contributor-hygiene-check).
 
 Run it locally before you push:
 
