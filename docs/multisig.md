@@ -174,12 +174,19 @@ Approvals are stored one row per signer in `multisig_approvals`; `current_signat
 
 ## 6. Frontend Integration
 
-Frontend components located under `frontend/src/components/multisig/`:
+The treasury page (`/communities/[id]/treasury`) has a **Treasury approvals** section (`frontend/src/components/multisig/TreasuryApprovals.tsx`):
 
-- **`MultiSigProposalList`**: Displays community proposals filtered by status (`pending`, `approved`, `executed`, `rejected`) with signature progress indicators.
-- **`MultiSigProposalDetail`**: Detailed view displaying proposal parameters, required vs current signatures, signer address list, and interactive **Approve & Sign**, **Reject**, and **Execute** buttons.
-- **`BatchDisbursementForm`**: Modal / form for creating multi-destination batch disbursements with CSV upload or manual row entry.
-- **`useMultiSig` Hook**: SWR-powered hook managing client-side proposal querying, signing with Freighter, and optimistic UI updates.
+- Requests are listed with status and signature progress, filtered by "Awaiting signatures", "Ready to execute", "Executed" or "All". Selecting one opens `MultiSigProposalDetail`, loaded through `useMultiSigRequest(id)` so it always has the latest stored transaction and the approvals list.
+- **Approve & Sign** asks Freighter (`useFreighterSign`) to sign the request's stored `transaction_xdr` and sends the signed envelope to the approve endpoint. Each co-signer signs the latest stored envelope, which already carries earlier signatures. Requests without a transaction are approved without opening the wallet.
+- **Execute Proposal** asks the API to submit the co-signed transaction. **Record Submitted Transaction** records a hash for a transaction submitted outside CoopLumen; the API checks it is the request's transaction and that it succeeded.
+- The proposer sees **Withdraw** instead of **Reject**.
+- Action buttons appear only for admins and treasurers whose wallet is on the app's network. Other visitors see the requests read-only, with a note explaining why; a wallet on the wrong network gets a "Switch Freighter to …" warning instead of a signature the API would reject.
+
+Other pieces:
+
+- **`MultiSigProposalList`**: an older list component with a different data shape; not used by the treasury page.
+- **`BatchDisbursementForm`**: form for multi-destination batch disbursements with CSV upload or manual rows. Creating requests from the UI is not wired up yet.
+- **`useMultiSig` hook**: SWR-powered list with create, approve, reject and execute actions; `executeRequest(id)` without a hash submits the co-signed transaction.
 
 ---
 
