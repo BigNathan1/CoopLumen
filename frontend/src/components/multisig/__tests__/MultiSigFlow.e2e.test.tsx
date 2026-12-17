@@ -4,6 +4,15 @@ import { MultiSigProposalDetail } from '../MultiSigProposalDetail';
 import { MultiSigProposalList, MultiSigProposal } from '../MultiSigProposalList';
 import type { MultiSigRequest } from '@/hooks/useMultiSig';
 
+// The co-signer approves in Freighter; stub the wallet so the flow runs in jsdom.
+jest.mock('@/hooks/useFreighterSign', () => ({
+  useFreighterSign: () => ({
+    sign: jest.fn().mockResolvedValue('SIGNED_XDR'),
+    isSigning: false,
+    error: null,
+  }),
+}));
+
 /**
  * End-to-End Simulation Component for Multi-Sig Propose, Co-Sign, and Execute Workflow
  */
@@ -173,12 +182,7 @@ describe('E2E: MultiSig Proposal -> Co-Sign -> Execute Flow', () => {
     fireEvent.click(executeBtn);
 
     // 6. Enters on-chain Stellar transaction hash and confirms
-    const hashInput = screen.getByPlaceholderText(/Enter Stellar TX Hash.../i);
-    fireEvent.change(hashInput, {
-      target: { value: '3389e9f0f73b654dd0c09b3e933a29566e3716e0885b937657f6829496386fd2' },
-    });
-    const confirmExecuteBtn = screen.getByRole('button', { name: /Confirm Execution/i });
-    fireEvent.click(confirmExecuteBtn);
+    // Executing submits the co-signed transaction directly; no hash to paste.
 
     // 7. Transaction executes successfully and displays on-chain hash & EXECUTED status
     await waitFor(() => {
