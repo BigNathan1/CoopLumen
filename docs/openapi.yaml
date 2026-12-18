@@ -2181,6 +2181,102 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
       description: Loan totals for a community, optionally limited to one asset. Outstanding is principal plus flat interest minus repayments on active loans; the repayment rate is repaid over closed (repaid or defaulted) loans, or null when none have closed.
+  /api/v1/reports/{communityId}:
+    get:
+      summary: Get the treasurer summary report
+      tags: [Reports]
+      description: Membership by role, all-time loan totals, payment volume and audit-log activity by action for a reporting period. The period is `from`..`to` and defaults to the 30 days ending now. Restricted to community admins and treasurers.
+      security:
+        - SessionToken: []
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          description: Start of the period, ISO 8601. Defaults to 30 days before `to`.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: End of the period, ISO 8601. Must not be before `from`. Defaults to now.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Treasurer summary report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      community:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          name: { type: string }
+                          asset_code: { type: string }
+                      period:
+                        type: object
+                        properties:
+                          from: { type: string, format: date-time }
+                          to: { type: string, format: date-time }
+                      members:
+                        type: object
+                        properties:
+                          total: { type: integer }
+                          by_role:
+                            type: object
+                            additionalProperties: { type: integer }
+                      loans:
+                        type: object
+                        description: All-time loan totals; amounts are decimal strings.
+                        properties:
+                          total_loans: { type: integer }
+                          active_loans: { type: integer }
+                          repaid_loans: { type: integer }
+                          defaulted_loans: { type: integer }
+                          total_disbursed: { type: string }
+                          total_repaid: { type: string }
+                      payments:
+                        type: object
+                        properties:
+                          payment_count: { type: integer }
+                          payment_volume: { type: string }
+                      activity:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            action: { type: string }
+                            count: { type: integer }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Caller is not an admin or treasurer of the community
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Community not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/holders/{assetCode}/{issuer}:
     parameters:
       - name: assetCode

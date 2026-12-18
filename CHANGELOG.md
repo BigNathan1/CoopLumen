@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `GET /api/v1/reports/:communityId` treasurer summary report (membership by role, loan totals, payment volume and audit-log activity for a period), restricted to community admins and treasurers, with Zod validation, route tests and OpenAPI documentation (#552).
 - Mainnet launch documentation in `docs/mainnet/`: a go-live checklist, configuration, issuer account setup, governance contract deployment, audit readiness (controls and threat model), a security audit engagement guide and a launch announcement (#577, #578).
 - Production startup validation: `AUTH_SESSION_SECRET` and `ADMIN_ADDRESSES` are required in production, `STELLAR_NETWORK` must be `testnet` or `mainnet`, and Mainnet-specific configuration problems are logged as warnings.
 - `POST /api/v1/loans/:id/fund` endpoint allowing lenders to fund pending loan requests with Zod validation, response envelope, unit tests, and OpenAPI documentation (#453).
