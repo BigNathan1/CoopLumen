@@ -1,6 +1,18 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { TokenCard } from '@/components/tokens/TokenCard';
-import type { Token } from '@/hooks/useTokens';
+import { useTokenSupply, type Token } from '@/hooks/useTokens';
+
+jest.mock('@/hooks/useTokens', () => ({
+  useTokenSupply: jest.fn(),
+}));
+
+jest.mock('@/components/tokens/TokenHolders', () => ({
+  TokenHolders: ({ assetCode }: { assetCode: string }) => (
+    <div data-testid="token-holders">Holders for {assetCode}</div>
+  ),
+}));
+
+const mockUseTokenSupply = useTokenSupply as jest.MockedFunction<typeof useTokenSupply>;
 
 const ISSUER = 'G' + 'A'.repeat(55);
 const DISTRIBUTOR = 'G' + 'B'.repeat(55);
@@ -21,6 +33,14 @@ const baseToken: Token = {
 };
 
 describe('TokenCard', () => {
+  beforeEach(() => {
+    mockUseTokenSupply.mockReturnValue({
+      data: { assetCode: 'COOP', issuer: ISSUER, supply: '750000' },
+      error: undefined,
+      isLoading: false,
+    } as ReturnType<typeof useTokenSupply>);
+  });
+
   it('renders the asset code prominently', () => {
     render(<TokenCard token={baseToken} />);
     expect(screen.getByText('COOP')).toBeInTheDocument();
@@ -155,6 +175,50 @@ describe('TokenCard', () => {
       const zeroSupplyToken = { ...baseToken, total_supply: '0' };
       render(<TokenCard token={zeroSupplyToken} />);
       expect(screen.getByText('0')).toBeInTheDocument();
+    });
+  });
+
+  describe('circulating supply and holders toggle', () => {
+    it('shows circulating supply when loaded', () => {
+      render(<TokenCard token={baseToken} />);
+      expect(screen.getByText('750,000')).toBeInTheDocument();
+      expect(screen.getByText('circulating supply')).toBeInTheDocument();
+    });
+
+    it('shows a loading state while fetching circulating supply', () => {
+      mockUseTokenSupply.mockReturnValue({
+        data: undefined,
+        error: undefined,
+        isLoading: true,
+      } as ReturnType<typeof useTokenSupply>);
+
+      render(<TokenCard token={baseToken} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Loading circulating supply…');
+    });
+
+    it('shows an error state when circulating supply fails to load', () => {
+      mockUseTokenSupply.mockReturnValue({
+        data: undefined,
+        error: new Error('Horizon down'),
+        isLoading: false,
+      } as ReturnType<typeof useTokenSupply>);
+
+      render(<TokenCard token={baseToken} />);
+      expect(screen.getByRole('alert')).toHaveTextContent('Circulating supply unavailable');
+    });
+
+    it('expands and collapses the holders view', () => {
+      render(<TokenCard token={baseToken} />);
+      const toggle = screen.getByRole('button', { name: 'View holders' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByTestId('token-holders')).not.toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('token-holders')).toHaveTextContent('Holders for COOP');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hide holders' }));
+      expect(screen.queryByTestId('token-holders')).not.toBeInTheDocument();
     });
   });
 });

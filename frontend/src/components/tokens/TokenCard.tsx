@@ -1,6 +1,8 @@
 'use client';
 
-import type { Token } from '@/hooks/useTokens';
+import { useState } from 'react';
+import { useTokenSupply, type Token } from '@/hooks/useTokens';
+import { TokenHolders } from './TokenHolders';
 import styles from './TokenCard.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
 
@@ -34,6 +36,13 @@ function formatSupply(value: string, decimals: number | null): string {
 }
 
 export function TokenCard({ token }: Props) {
+  const [showHolders, setShowHolders] = useState(false);
+  const {
+    data: circulatingSupply,
+    error: supplyError,
+    isLoading: isSupplyLoading,
+  } = useTokenSupply(token.asset_code, token.asset_issuer);
+
   return (
     <article className={styles.card}>
       <div className={styles.header}>
@@ -52,6 +61,25 @@ export function TokenCard({ token }: Props) {
         <span className={styles.supplyLabel}>total supply</span>
       </div>
 
+      <div className={styles.circulating}>
+        {isSupplyLoading ? (
+          <span className={styles.circulatingState} role="status" aria-live="polite">
+            Loading circulating supply…
+          </span>
+        ) : supplyError ? (
+          <span className={styles.circulatingError} role="alert">
+            Circulating supply unavailable
+          </span>
+        ) : circulatingSupply ? (
+          <>
+            <span className={styles.circulatingValue}>
+              {formatSupply(circulatingSupply.supply, token.decimals)}
+            </span>
+            <span className={styles.supplyLabel}>circulating supply</span>
+          </>
+        ) : null}
+      </div>
+
       <dl className={styles.meta}>
         <div className={styles.metaRow}>
           <dt>Issuer</dt>
@@ -62,6 +90,25 @@ export function TokenCard({ token }: Props) {
           <dd title={token.distributor_address}>{shortAddress(token.distributor_address)}</dd>
         </div>
       </dl>
+
+      <div className={styles.holdersSection}>
+        <button
+          type="button"
+          className={styles.holdersToggle}
+          aria-expanded={showHolders}
+          onClick={() => setShowHolders((prev) => !prev)}
+        >
+          {showHolders ? 'Hide holders' : 'View holders'}
+        </button>
+
+        {showHolders && (
+          <TokenHolders
+            assetCode={token.asset_code}
+            issuer={token.asset_issuer}
+            communityId={token.community_id}
+          />
+        )}
+      </div>
     </article>
   );
 }
