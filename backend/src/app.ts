@@ -9,6 +9,7 @@ import { communityWriteLimiter } from './api/middleware/rateLimit';
 import { csrfProtection } from './api/middleware/csrf';
 import { db } from './db';
 import { StellarService } from './contracts/stellar';
+import { metricsHandler, metricsMiddleware } from './observability/metrics';
 
 const app: Application = express();
 
@@ -45,6 +46,9 @@ app.use((req, res, next) => {
 });
 app.use(requestLogger);
 
+app.use(auditStateChange);
+app.use(metricsMiddleware);
+
 const healthHandler = (_req: Request, res: Response, next: NextFunction): void => {
   Promise.allSettled([db.ping(), StellarService.ping()])
     .then(([dbResult, stellarResult]) => {
@@ -64,6 +68,9 @@ const healthHandler = (_req: Request, res: Response, next: NextFunction): void =
 // Health checks stay unversioned so infra probes have a stable path.
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
+
+// Prometheus scrape endpoint.
+app.get('/metrics', metricsHandler);
 
 // Apply the community write limit to every nested community resource endpoint.
 // The limiter itself skips GET, HEAD, and OPTIONS requests.
