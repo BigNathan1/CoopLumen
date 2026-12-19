@@ -16,6 +16,8 @@ function renderSwitcher(defaultLocale?: Locale) {
 const LABELS: Record<Locale, string> = {
   en: 'English',
   sw: 'Kiswahili',
+  es: 'Español',
+  fr: 'Français',
 };
 
 beforeEach(() => {
@@ -79,3 +81,26 @@ describe('LocaleSwitcher', () => {
     expect(screen.getByRole('combobox', { name: 'Lugha' })).toBeInTheDocument();
   });
 });
+
+
+
+it('allows users to select Spanish and French', async () => {
+  const user = userEvent.setup();
+
+  renderSwitcher();
+
+  const selector = screen.getByRole('combobox');
+
+  await user.selectOptions(selector, 'es');
+
+  expect(selector).toHaveValue('es');
+  expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('es');
+  expect(document.documentElement.lang).toBe('es');
+
+  await user.selectOptions(selector, 'fr');
+
+  expect(selector).toHaveValue('fr');
+  expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('fr');
+  expect(document.documentElement.lang).toBe('fr');
+});
+

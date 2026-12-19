@@ -1,0 +1,46 @@
+
+{
+  "common": {
+    "retry": "Reintentar",
+    "loading": "Cargando…",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "close": "Cerrar",
+    "language": "Idioma",
+    "connectWallet": "Conectar billetera",
+    "disconnectWallet": "Desconectar billetera",
+    "walletNotConnected": "No hay ninguna billetera conectada"
+  },
+  "nav": {
+    "dashboard": "Panel",
+    "communities": "Comunidades",
+    "profile": "Perfil"
+  },
+  "dashboard": {
+    "title": "Panel",
+    "subtitle": "Tus comunidades, saldos, préstamos y reputación.",
+    "recentTransactions": "Transacciones recientes",
+    "noTransactions": "Todavía no hay transacciones"
+  },
+  "transactions": {
+    "live": "En directo",
+    "connecting": "Conectando…",
+    "reconnecting": "Reconectando…",
+    "offline": "Sin conexión",
+    "newPayment": "Nuevo pago de {amount} {asset}",
+    "received": "Recibido",
+    "sent": "Enviado"
+  },
+  "profile": {
+    "title": "Tu perfil",
+    "balances": "Saldos",
+    "communities": "Tus comunidades",
+    "loadingBalances": "Cargando saldos",
+    "loadingCommunities": "Cargando tus comunidades",
+    "emptyCommunities": "Todavía no hay comunidades"
+  },
+  "errors": {
+    "generic": "Algo salió mal. Inténtalo de nuevo.",
+    "network": "No se puede conectar con la API de CoopLumen. Comprueba tu conexión e inténtalo de nuevo."
+  }
+}
