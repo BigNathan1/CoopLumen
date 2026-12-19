@@ -398,3 +398,6 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - ESLint + TypeScript strict mode across both workspaces
 - Winston structured logging
 - `README.md`, `PRD.md`, `CONTRIBUTING.md`
+- 
+- Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
+- Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
