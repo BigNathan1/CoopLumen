@@ -1,0 +1,188 @@
+{
+  "$comment": "Configuration for scripts/ci/pr-quality.js. level: error | warn | off. overrideLabel: a maintainer adds it to a PR to accept a deliberate exception (it downgrades that rule's errors to warnings). skipForTrusted: owners, members and collaborators are exempt. See docs/ci-cd.md.",
+  "rules": {
+    "conventional-title": { "level": "error" },
+    "linked-issue": {
+      "level": "error",
+      "overrideLabel": "no-issue-needed",
+      "skipForTrusted": true
+    },
+    "description": { "level": "warn", "skipForTrusted": true },
+    "pr-size": { "level": "error", "overrideLabel": "size-exception" },
+    "tests-with-source": { "level": "error", "overrideLabel": "no-tests-needed" },
+    "migration-pairs": { "level": "error" },
+    "migration-immutable": { "level": "error", "overrideLabel": "migration-edit-approved" },
+    "lockfile-sync": { "level": "error", "skipForBots": false },
+    "forbidden-patterns": { "level": "error" },
+    "large-files": { "level": "error", "overrideLabel": "large-file-approved" },
+    "env-files": { "level": "error", "skipForBots": false }
+  },
+  "conventionalTypes": [
+    "feat",
+    "fix",
+    "docs",
+    "style",
+    "refactor",
+    "test",
+    "chore",
+    "perf",
+    "revert",
+    "ci",
+    "build"
+  ],
+  "titleMaxLength": 100,
+  "minDescriptionLength": 40,
+  "exemptAuthors": ["dependabot[bot]", "renovate[bot]", "github-actions[bot]"],
+  "trustedAssociations": ["OWNER", "MEMBER", "COLLABORATOR"],
+  "size": {
+    "warnLines": 600,
+    "maxLines": 1500,
+    "ignore": [
+      "**/package-lock.json",
+      "Cargo.lock",
+      "docs/openapi.yaml",
+      "**/__snapshots__/**",
+      "frontend/messages/**",
+      "CHANGELOG.md"
+    ]
+  },
+  "largeFileKb": 1024,
+  "envAllow": ["**/.env.example", "**/.env.*.example", "**/.env.test.example"],
+  "packageDirs": [".", "backend", "frontend"],
+  "migrations": {
+    "glob": "backend/src/db/migrations/*.sql",
+    "namePattern": "^[0-9]{3}_[a-z0-9_]+(\\.down)?\\.sql$"
+  },
+  "tests": {
+    "source": [
+      "backend/src/**/*.ts",
+      "frontend/src/**/*.ts",
+      "frontend/src/**/*.tsx",
+      "contracts/**/src/**/*.rs",
+      "scripts/**/*.js"
+    ],
+    "tests": [
+      "**/__tests__/**",
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/*.test.js",
+      "**/*.spec.ts",
+      "frontend/e2e/**",
+      "contracts/**/tests/**",
+      "scripts/**/test-*.sh"
+    ],
+    "exempt": [
+      "**/*.d.ts",
+      "backend/src/db/migrations/**",
+      "backend/src/db/seed*.ts",
+      "backend/src/testing/**"
+    ],
+    "inlinePattern": "^\\s*#\\[test\\]"
+  },
+  "patterns": [
+    {
+      "regex": "\\b(describe|it|test)\\.only\\s*\\(",
+      "paths": ["**/__tests__/**", "**/*.test.*", "**/*.spec.*", "frontend/e2e/**"],
+      "message": "Focused test (.only) would silently skip the rest of the suite.",
+      "hint": "Remove .only before pushing."
+    },
+    {
+      "regex": "\\b(describe|it|test)\\.skip\\s*\\(",
+      "paths": ["**/__tests__/**", "**/*.test.*", "**/*.spec.*", "frontend/e2e/**"],
+      "level": "warn",
+      "message": "Skipped test added.",
+      "hint": "Fix the test or explain in the PR description why it is skipped and link a follow-up issue."
+    },
+    {
+      "regex": "^\\s*debugger\\s*;?\\s*$",
+      "paths": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs"],
+      "message": "debugger statement left in the code.",
+      "hint": "Remove it."
+    },
+    {
+      "regex": "@ts-ignore",
+      "paths": ["**/*.ts", "**/*.tsx"],
+      "message": "@ts-ignore hides type errors silently, including future ones.",
+      "hint": "Fix the type, or use `// @ts-expect-error <reason>` so the suppression fails once it is no longer needed."
+    },
+    {
+      "regex": "\\bconsole\\.log\\s*\\(",
+      "paths": ["backend/src/**", "frontend/src/**"],
+      "exclude": [
+        "**/__tests__/**",
+        "**/*.test.*",
+        "backend/src/db/migrate.ts",
+        "backend/src/db/seed*.ts"
+      ],
+      "message": "console.log in application code.",
+      "hint": "Use the logger (backend/src/utils/logger.ts) on the backend; remove debugging output on the frontend."
+    },
+    {
+      "regex": "\\bS[A-Z2-7]{55}\\b",
+      "paths": ["**"],
+      "exclude": [
+        "**/__tests__/**",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "frontend/e2e/**",
+        "contracts/**/tests/**",
+        "**/test_snapshots/**"
+      ],
+      "message": "This looks like a Stellar secret seed.",
+      "hint": "Never commit secret keys, even for testnet. Load them from the environment. If this key was real, rotate it now: it is public."
+    },
+    {
+      "regex": "\\bS[A-Z2-7]{55}\\b",
+      "paths": [
+        "**/__tests__/**",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "frontend/e2e/**",
+        "contracts/**/tests/**"
+      ],
+      "level": "warn",
+      "message": "Hard-coded Stellar secret seed in a test.",
+      "hint": "Prefer Keypair.random() in tests so no real-looking secrets end up in the repo."
+    },
+    {
+      "regex": "-----BEGIN ([A-Z]+ )?PRIVATE KEY-----",
+      "paths": ["**"],
+      "message": "Private key material committed.",
+      "hint": "Remove it and rotate the key."
+    },
+    {
+      "regex": "^(<{7}|>{7})( |$)",
+      "paths": ["**"],
+      "message": "Merge-conflict marker left in the file.",
+      "hint": "Finish resolving the conflict."
+    },
+    {
+      "regex": "^={7}$",
+      "paths": ["**"],
+      "exclude": ["**/*.md"],
+      "message": "Merge-conflict separator (=======) left in the file.",
+      "hint": "Finish resolving the conflict."
+    },
+    {
+      "regex": "^={7}$",
+      "paths": ["**/*.md"],
+      "level": "warn",
+      "message": "A line of exactly seven '=' is usually a leftover merge-conflict separator.",
+      "hint": "Remove it, or use '#' headings instead of '=' underlines."
+    },
+    {
+      "regex": "eslint-disable(-next-line|-line)?(?![^\\n]*--)",
+      "paths": ["backend/src/**", "frontend/src/**"],
+      "level": "warn",
+      "message": "eslint-disable without a reason.",
+      "hint": "Add `-- <reason>` after the rule name so reviewers know why the rule does not apply."
+    },
+    {
+      "regex": "\\b(dbg|todo|unimplemented)!\\s*\\(",
+      "paths": ["contracts/**/src/**/*.rs"],
+      "exclude": ["contracts/**/tests/**"],
+      "message": "dbg!/todo!/unimplemented! in contract code panics or leaks debug output on chain.",
+      "hint": "Return a GovernanceError instead."
+    }
+  ]
+}

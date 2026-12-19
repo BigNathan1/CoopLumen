@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import { requestRaw } from '@/lib/api';
+import { fetcher } from '@/lib/swr';
 
 export type MultiSigAction =
   | 'payment'
@@ -24,6 +25,12 @@ export interface MultiSigSignerStatus {
   signed_at?: string | null;
 }
 
+/** One co-signer approval, as returned by `GET /api/v1/multisig/requests/:id`. */
+export interface MultiSigApproval {
+  signer_address: string;
+  approved_at: string;
+}
+
 export interface MultiSigRequest {
   id: string;
   community_id: string;
@@ -38,11 +45,15 @@ export interface MultiSigRequest {
   status: MultiSigStatus;
   stellar_tx_hash: string | null;
   rejection_reason: string | null;
+  /** Who rejected the request, or withdrew it when they are the proposer. */
+  rejected_by?: string | null;
   expires_at: string | null;
   executed_at: string | null;
   created_at: string;
   updated_at: string;
   signers?: MultiSigSignerStatus[];
+  /** Present on the single-request endpoint only. */
+  approvals?: MultiSigApproval[];
 }
 
 export interface MultiSigFilters {
@@ -58,25 +69,12 @@ export interface CreateMultiSigInput {
   payload?: Record<string, unknown>;
   transaction_xdr?: string;
   required_signatures?: number;
-  proposer_address: string;
+  /** Ignored by the API, which always uses the signed-in account. */
+  proposer_address?: string;
   expires_at?: string;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
-
-async function fetcher<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? 'Failed to fetch multisig requests');
-  }
-  const envelope = (await res.json()) as { data: T };
-  return envelope.data;
-}
-
-/**
- * Custom hook to manage multi-sig proposal requests for a community.
- */
+/** Multi-sig requests for a community, with create, approve, reject and execute actions. */
 export function useMultiSig(communityId?: string | null, filters: MultiSigFilters = {}) {
   const query = new URLSearchParams();
   if (filters.status) query.set('status', filters.status);
@@ -84,9 +82,7 @@ export function useMultiSig(communityId?: string | null, filters: MultiSigFilter
   if (filters.limit) query.set('limit', String(filters.limit));
 
   const queryString = query.toString() ? `?${query.toString()}` : '';
-  const url = communityId
-    ? `${API_URL}/api/v1/multisig/community/${communityId}${queryString}`
-    : null;
+  const url = communityId ? `/api/v1/multisig/community/${communityId}${queryString}` : null;
 
   const { data, error, isLoading, mutate } = useSWR<MultiSigRequest[]>(url, fetcher, {
     refreshInterval: 15_000,
@@ -129,12 +125,17 @@ export function useMultiSig(communityId?: string | null, filters: MultiSigFilter
     return res.data;
   };
 
-  const executeRequest = async (id: string, stellarTxHash: string): Promise<MultiSigRequest> => {
+  /**
+   * Without a hash the API submits the request's co-signed transaction to the
+   * network. With one, it records a transaction already submitted elsewhere,
+   * after checking it is this request's transaction and it succeeded.
+   */
+  const executeRequest = async (id: string, stellarTxHash?: string): Promise<MultiSigRequest> => {
     const res = await requestRaw<MultiSigRequest>(
       'POST',
       `/api/v1/multisig/requests/${id}/execute`,
       {
-        body: { stellar_tx_hash: stellarTxHash },
+        body: stellarTxHash ? { stellar_tx_hash: stellarTxHash } : {},
       }
     );
     await mutate();
@@ -151,4 +152,18 @@ export function useMultiSig(communityId?: string | null, filters: MultiSigFilter
     rejectRequest,
     executeRequest,
   };
+}
+
+/**
+ * One multisig request with its approvals. Co-signers must sign the latest
+ * stored transaction (which already carries earlier signatures), so the
+ * detail view reads it from here rather than from the list.
+ */
+export function useMultiSigRequest(id?: string | null) {
+  const { data, error, isLoading, mutate } = useSWR<MultiSigRequest>(
+    id ? `/api/v1/multisig/requests/${id}` : null,
+    fetcher,
+    { refreshInterval: 15_000 }
+  );
+  return { request: data ?? null, error, isLoading, mutate };
 }

@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/Alert';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { MemberList } from '@/components/community/MemberList';
 import styles from './CommunityDetailPage.module.css';
+import { sanitizeUserText } from '@/lib/sanitize';
 
 interface Props {
   /** The community ID extracted from the dynamic route segment. */
@@ -81,31 +82,26 @@ export function CommunityDetailPage({ communityId }: Props) {
   return (
     <main className={styles.page} aria-label={`${community.name} community detail`}>
       <div className={styles.inner}>
-        {/* Back navigation */}
         <Link href="/communities" className={styles.backLink}>
           <span className={styles.backArrow} aria-hidden="true" />
           Back to communities
         </Link>
 
         <div className={styles.grid}>
-          {/* Left column: hero card */}
           <div>
             <Card>
               <div className={styles.heroCard}>
-                {/* Heading + token badge */}
                 <div className={styles.heroHeader}>
-                  <h1 className={styles.communityName}>{community.name}</h1>
+                  <h1 className={styles.communityName}>{sanitizeUserText(community.name)}</h1>
                   <span className={styles.assetBadge} aria-label={`Token: ${community.asset_code}`}>
                     {community.asset_code}
                   </span>
                 </div>
 
-                {/* Optional description */}
                 {community.description && (
-                  <p className={styles.description}>{community.description}</p>
+                  <p className={styles.description}>{sanitizeUserText(community.description)}</p>
                 )}
 
-                {/* Key stats */}
                 <dl className={styles.statsRow}>
                   <div className={styles.stat}>
                     <dt className={styles.statLabel}>Created</dt>
@@ -147,7 +143,6 @@ export function CommunityDetailPage({ communityId }: Props) {
             </Card>
           </div>
 
-          {/* Right column: member roster */}
           <div>
             <Card>
               <MemberList

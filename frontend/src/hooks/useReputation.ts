@@ -1,5 +1,7 @@
+import { useCallback, useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { fetcher } from '@/lib/swr';
+import { stellarPublicKeySchema } from '@/lib/schemas';
 
 export interface ReputationScore {
   id: string;
@@ -29,7 +31,7 @@ export interface ReputationDetail {
  * Reputation leaderboard, highest score first. Optionally scoped to a single
  * community; `limit` caps how many entries the panel requests.
  */
-export function useReputation(communityId?: string, limit = 10) {
+export function useReputationLeaderboard(communityId?: string, limit = 10) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (communityId) params.set('communityId', communityId);
   return useSWR<ReputationScore[]>(`/api/v1/reputation?${params.toString()}`, fetcher);
@@ -44,4 +46,77 @@ export function useReputationDetail(address: string | null) {
   return useSWR<ReputationDetail>(address ? `/api/v1/reputation/${address}` : null, fetcher, {
     shouldRetryOnError: false,
   });
+}
+
+export interface ReputationData {
+  address: string;
+  score: number;
+  completedLoans: number;
+  onTimeRepayments: number;
+  updatedAt?: string;
+}
+
+export interface UseReputationResult {
+  data: ReputationData | null;
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+}
+
+/** True for a Stellar account address (`G` followed by 55 base32 characters). */
+export function isValidMemberAddress(address: string | undefined | null): address is string {
+  return typeof address === 'string' && stellarPublicKeySchema.safeParse(address).success;
+}
+
+/**
+ * One member's reputation score, fetched only once `address` is a valid member
+ * address; anything else leaves the hook idle with no data and no error.
+ */
+export function useReputation(address: string | undefined | null): UseReputationResult {
+  const [data, setData] = useState<ReputationData | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // `isCurrent` lets an effect that has been superseded drop its result.
+  const load = useCallback(
+    async (isCurrent: () => boolean = () => true) => {
+      if (!isValidMemberAddress(address)) {
+        setData(null);
+        setError(null);
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+      setError(null);
+      try {
+        const response = await fetch(`/api/v1/reputation/${encodeURIComponent(address.trim())}`);
+        if (!response.ok) {
+          throw new Error(`Failed to load reputation (${response.status})`);
+        }
+        const payload = (await response.json()) as { data: ReputationData };
+        if (isCurrent()) setData(payload.data);
+      } catch (err) {
+        if (isCurrent()) {
+          setError(err instanceof Error ? err.message : 'Unable to load reputation');
+          setData(null);
+        }
+      } finally {
+        if (isCurrent()) setIsLoading(false);
+      }
+    },
+    [address]
+  );
+
+  useEffect(() => {
+    let current = true;
+    void load(() => current);
+    return () => {
+      current = false;
+    };
+  }, [load]);
+
+  const refetch = useCallback(() => load(), [load]);
+
+  return { data, isLoading, error, refetch };
 }

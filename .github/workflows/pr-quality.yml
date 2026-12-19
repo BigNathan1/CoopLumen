@@ -1,0 +1,72 @@
+name: PR quality
+
+# Contributor hygiene checks that lint, type-check and tests cannot see:
+# a Conventional Commits title, a linked issue, a real description, a
+# reviewable size, tests alongside source changes, reversible and immutable
+# migrations, lockfiles in sync with package.json, and no leftovers (.only,
+# debugger, console.log, @ts-ignore, conflict markers, secrets, .env files,
+# large binaries). Rules and thresholds: .github/pr-quality.json. Details:
+# docs/ci-cd.md.
+#
+# Runs on `pull_request`, so fork PRs get a read-only token and no secrets.
+# The checker and its config are taken from the BASE branch, not the PR: a
+# contributor cannot relax the rules in the same PR that is being checked.
+# A change to the rules therefore takes effect once it is merged.
+
+on:
+  pull_request:
+    branches: [main]
+    # `edited` re-checks after the title or description is fixed; `labeled`
+    # and `unlabeled` re-check after a maintainer adds an override label.
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+concurrency:
+  group: pr-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-quality:
+    name: PR quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+
+      - name: Use the checker and rules from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/prq"
+          # Falls back to the PR's copy only when the base branch does not
+          # have the checker yet (the PR that introduces it).
+          for f in scripts/ci/pr-quality.js .github/pr-quality.json; do
+            if git cat-file -e "$BASE_SHA:$f" 2>/dev/null; then
+              git show "$BASE_SHA:$f" > "$RUNNER_TEMP/prq/$(basename "$f")"
+            else
+              echo "::notice::$f is not on the base branch yet; using the PR's copy."
+              cp "$f" "$RUNNER_TEMP/prq/$(basename "$f")"
+            fi
+          done
+
+      - name: Check the pull request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node "$RUNNER_TEMP/prq/pr-quality.js" \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --event "$GITHUB_EVENT_PATH" \
+            --config "$RUNNER_TEMP/prq/pr-quality.json"

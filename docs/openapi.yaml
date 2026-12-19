@@ -1,8 +1,3 @@
-/api/v1/transactions/submit:
-  post:
-    tags: [Transactions]
-    summary: Submit a signed Stellar transaction
-    description: Accepts a base64-encoded signed XDR string (typically from Freighter) and submits it to Horizon. Maps Horizon errors to actionable client messages.
 openapi: 3.0.3
 info:
   title: CoopLumen API
@@ -43,15 +38,102 @@ tags:
   - name: KYC
     description: Account verification status
   - name: Proposals
-    description: Governance proposals and voting-power delegation
-  - name: Proposals
-    description: Governance proposal creation and read models
+    description: Governance proposals, on-chain voting, and voting-power delegation
   - name: KYC
     description: Account identity verification flows
   - name: Auth
     description: Wallet sign-in (challenge, signature, session cookie)
+  - name: Analytics
+    description: Aggregated loan metrics per community
 
 paths:
+  /api/v1/multisig/{id}/reject:
+    post:
+      tags: [MultiSig]
+      summary: Cosigner rejects a multisig proposal
+      description: Marks a pending multisig proposal as rejected with an optional reason.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Proposal rejected successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MultiSigRequest'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: Proposal not found
+  /api/v1/multisig/{communityId}:
+    get:
+      tags: [MultiSig]
+      summary: List multisig proposals with signature status for a community
+      description: Returns paginated multi-signature approval requests and proposal signature status for the specified community.
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected, executed, expired, cancelled]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: List of multisig requests with signature status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MultiSigRequest'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: Community not found
   /api/v1/kyc/status/{address}:
     get:
       tags: [KYC]
@@ -77,6 +159,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/proposals/{communityId}:
+    get:
+      tags: [Proposals]
+      summary: List proposals for a community from contract and DB cache
+      description: >
+        Returns the community's governance proposals. Proposals are read from the Soroban governance contract and merged with the database read model, so tallies reflect on-chain state where available and the cached DB values otherwise.
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          description: Community UUID.
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, active, passed, rejected, executed, cancelled]
+      responses:
+        '200':
+          description: Community proposals with current tallies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/GovernanceProposal' }
+                  meta:
+                    type: object
+                    additionalProperties: true
+                  error: { nullable: true }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502':
+          description: The Soroban governance contract could not be reached
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/proposals/{id}/delegate:
     post:
       tags: [Proposals]
@@ -181,6 +304,8 @@ paths:
     get:
       tags: [Proposals]
       summary: Get proposal detail and current tally
+      description: >
+        Returns a single proposal with its vote tally. The tally is read from the Soroban governance contract and falls back to the database cache when the contract is unavailable.
       parameters:
         - name: id
           in: path
@@ -188,7 +313,90 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Proposal detail
+          description: Proposal detail with vote tally
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/GovernanceProposal'
+                      - type: object
+                        properties:
+                          tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
+                  meta:
+                    type: object
+                    additionalProperties: true
+                  error: { nullable: true }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502':
+          description: The Soroban governance contract could not be reached
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/proposals/{id}/vote:
+    post:
+      tags: [Proposals]
+      summary: Submit a signed vote transaction to Soroban
+      description: >
+        Accepts a base64-encoded signed Soroban transaction XDR invoking the governance contract's vote entry point and submits it to the network. The vote weight is derived on-chain from the voter's token balance.
+      security:
+        - SessionToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitVote' }
+      responses:
+        '200':
+          description: Vote transaction submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VoteSubmissionResult' }
+                  meta:
+                    type: object
+                    additionalProperties: true
+                  error: { nullable: true }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Caller is not an active member of the proposal's community
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/proposals/{id}/execute:
+    post:
+      tags: [Proposals]
+      summary: Execute a passed proposal
+      description: >
+        Triggers execution of a proposal once its voting period has closed and it has passed. Proposals whose voting period is still open, that were rejected, or that were already executed are rejected with 409.
+      security:
+        - SessionToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Proposal executed
           content:
             application/json:
               schema:
@@ -196,7 +404,27 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/GovernanceProposal' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Voting period is still open, the proposal was rejected, or it was already executed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The Stellar network rejected the signed vote transaction
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502':
+          description: Soroban RPC is temporarily unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/kyc/initiate:
     post:
@@ -244,8 +472,7 @@ paths:
       tags: [Auth]
       summary: Get CSRF token
       description: >
-        Returns a fresh CSRF token and sets the `cooplumen_csrf` cookie for double-submit
-        cookie CSRF protection.
+        Returns a fresh CSRF token and sets the `cooplumen_csrf` cookie for double-submit cookie CSRF protection.
       responses:
         '200':
           description: CSRF token issued
@@ -269,9 +496,7 @@ paths:
       tags: [Auth]
       summary: Log out by clearing the session cookie
       description: >
-        Expires the httpOnly `cooplumen_session` cookie. Idempotent and public: it returns 200
-        whether or not a cookie was sent. Session tokens are stateless, so a token copied elsewhere
-        remains valid until its own expiry; logout only removes it from the browser.
+        Expires the httpOnly `cooplumen_session` cookie. Idempotent and public: it returns 200 whether or not a cookie was sent. Session tokens are stateless, so a token copied elsewhere remains valid until its own expiry; logout only removes it from the browser.
       responses:
         '200':
           description: Session cookie cleared
@@ -288,11 +513,7 @@ paths:
       tags: [Auth]
       summary: Verify a signed challenge and start a session
       description: >
-        Verifies the Ed25519 signature over a challenge issued by
-        `POST /api/v1/auth/challenge`. On success the session token is set in an
-        httpOnly, SameSite=Strict cookie (`Secure` in production) and also returned
-        in the body for non-browser clients. Challenges are single-use: they are
-        consumed whether or not the signature is valid.
+        Verifies the Ed25519 signature over a challenge issued by `POST /api/v1/auth/challenge`. On success the session token is set in an httpOnly, SameSite=Strict cookie (`Secure` in production) and also returned in the body for non-browser clients. Challenges are single-use: they are consumed whether or not the signature is valid.
       requestBody:
         required: true
         content:
@@ -328,10 +549,7 @@ paths:
       tags: [Auth]
       summary: Refresh the session using a rotating refresh token
       description: >
-        Exchanges the httpOnly `cooplumen_refresh` cookie (set by `POST /api/v1/auth/verify`)
-        for a new session token, set in the `cooplumen_session` cookie and returned in the body.
-        Refresh tokens are single-use: the presented token is invalidated and a new one is set,
-        so replaying a used token returns 401.
+        Exchanges the httpOnly `cooplumen_refresh` cookie (set by `POST /api/v1/auth/verify`) for a new session token, set in the `cooplumen_session` cookie and returned in the body. Refresh tokens are single-use: the presented token is invalidated and a new one is set, so replaying a used token returns 401.
       security:
         - RefreshCookie: []
       responses:
@@ -448,8 +666,7 @@ paths:
       tags: [Auth]
       summary: Create a wallet challenge for a public key
       description: >
-        Returns a one-time authentication challenge string to be signed by the wallet
-        that controls `publicKey`. The challenge is single-use and expires after five minutes.
+        Returns a one-time authentication challenge string to be signed by the wallet that controls `publicKey`. The challenge is single-use and expires after five minutes.
       responses:
         '200':
           description: Authentication challenge issued successfully
@@ -471,8 +688,7 @@ paths:
       tags: [Prices]
       summary: Get XLM price
       description: >
-        Returns current XLM market price (default XLM/USD) fetched from public market data providers.
-        Responses may be served from a Redis cache for up to 30 seconds.
+        Returns current XLM market price (default XLM/USD) fetched from public market data providers. Responses may be served from a Redis cache for up to 30 seconds.
       parameters:
         - name: currency
           in: query
@@ -509,8 +725,7 @@ paths:
       tags: [Accounts]
       summary: Get full Stellar account details
       description: >
-        Returns full Stellar account details from Horizon for the given public key,
-        including sequence number, balances, signers, thresholds, flags, and account data entries.
+        Returns full Stellar account details from Horizon for the given public key, including sequence number, balances, signers, thresholds, flags, and account data entries.
       responses:
         '200':
           description: Full account details
@@ -539,9 +754,7 @@ paths:
       tags: [Balances]
       summary: Get account balances
       description: >
-        Returns all on-chain balances for a Stellar account. Successful responses
-        may be served from a Redis cache for up to 5 seconds; the response body
-        itself is unchanged.
+        Returns all on-chain balances for a Stellar account. Successful responses may be served from a Redis cache for up to 5 seconds; the response body itself is unchanged.
       responses:
         '200':
           description: Account balances
@@ -570,10 +783,7 @@ paths:
       tags: [Accounts]
       summary: List established trustlines
       description: >
-        Returns all non-native asset trustlines established by the account.
-        Fetched live from Horizon via loadAccount. Returns an empty array
-        when the account exists but has no trustlines. Horizon 429/503
-        errors are retried with exponential backoff before a 502 is returned.
+        Returns all non-native asset trustlines established by the account. Fetched live from Horizon via loadAccount. Returns an empty array when the account exists but has no trustlines. Horizon 429/503 errors are retried with exponential backoff before a 502 is returned.
       responses:
         '200':
           description: Established trustlines (empty array if none)
@@ -607,9 +817,7 @@ paths:
       tags: [Balances]
       summary: Get balance-change audit history
       description: >
-        Returns transactions_log audit entries associated with the Stellar
-        address, ordered newest first. Action-specific balance information is
-        preserved in each entry's metadata object.
+        Returns transactions_log audit entries associated with the Stellar address, ordered newest first. Action-specific balance information is preserved in each entry's metadata object.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -684,9 +892,7 @@ paths:
       tags: [Fees]
       summary: Estimate transaction fees
       description: >
-        Returns the current Stellar network base fee and key percentile fee
-        distribution fetched live from Horizon. Horizon 429/503 errors are
-        retried with exponential backoff before a 502 is returned.
+        Returns the current Stellar network base fee and key percentile fee distribution fetched live from Horizon. Horizon 429/503 errors are retried with exponential backoff before a 502 is returned.
       responses:
         '200':
           description: Current fee statistics
@@ -709,20 +915,7 @@ paths:
       tags: [Stream]
       summary: Stream payment operations for an account
       description: >
-        Opens a Server-Sent Events (`text/event-stream`) feed of payment
-        operations for a Stellar account, backed by Horizon's payment stream.
-        Frames are JSON in the same `{ data, meta?, error? }` envelope the rest
-        of the API uses, so a client parses one response shape whether a frame
-        carries a payment or a failure: `event: ready` echoes the account and
-        cursor once the subscription is live, `event: payment` carries
-        `{ data: <Horizon payment operation record> }`, and `event: error`
-        carries `{ data: null, error: <message> }` without closing the stream.
-        A comment-only keep-alive frame is written every 15 seconds so proxies
-        do not drop an idle connection, and a `retry: 3000` field tells the
-        browser how long to wait before reconnecting. Validation runs before
-        any header is flushed, so an invalid `publicKey` still receives the
-        standard `400` JSON envelope; once streaming has begun the status is
-        already `200` and failures arrive as `error` frames instead.
+        Opens a Server-Sent Events (`text/event-stream`) feed of payment operations for a Stellar account, backed by Horizon's payment stream. Frames are JSON in the same `{ data, meta?, error? }` envelope the rest of the API uses, so a client parses one response shape whether a frame carries a payment or a failure: `event: ready` echoes the account and cursor once the subscription is live, `event: payment` carries `{ data: <Horizon payment operation record> }`, and `event: error` carries `{ data: null, error: <message> }` without closing the stream. A comment-only keep-alive frame is written every 15 seconds so proxies do not drop an idle connection, and a `retry: 3000` field tells the browser how long to wait before reconnecting. Validation runs before any header is flushed, so an invalid `publicKey` still receives the standard `400` JSON envelope; once streaming has begun the status is already `200` and failures arrive as `error` frames instead.
       parameters:
         - name: publicKey
           in: query
@@ -733,16 +926,12 @@ paths:
           in: query
           required: false
           description: >
-            Horizon paging token to resume from. `now` streams only events from
-            this moment on, which is the default for a live feed.
+            Horizon paging token to resume from. `now` streams only events from this moment on, which is the default for a live feed.
           schema: { type: string, default: now, minLength: 1, maxLength: 128 }
       responses:
         '200':
           description: >
-            A Server-Sent Events stream. Frames are separated by a blank line
-            and each carries an `event:` name, a `data:` JSON envelope and a
-            trailing `meta` where applicable. Comment-only `: keep-alive`
-            frames are interleaved to hold the connection open.
+            A Server-Sent Events stream. Frames are separated by a blank line and each carries an `event:` name, a `data:` JSON envelope and a trailing `meta` where applicable. Comment-only `: keep-alive` frames are interleaved to hold the connection open.
           content:
             text/event-stream:
               schema:
@@ -763,10 +952,7 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar payment transaction
       description: >
-        Validates and submits a signed single-payment transaction. Community-token
-        transfers from accounts without a verified KYC record are limited to a
-        cumulative 100 tokens per UTC day. The source, asset, and amount are read
-        from the signed XDR rather than trusted from separate request fields.
+        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields.
       requestBody:
         required: true
         content:
@@ -811,13 +997,7 @@ paths:
       tags: [Webhooks]
       summary: Receive a Stellar account/transaction event notification
       description: >
-        Accepts event notifications from a trusted Stellar webhook source
-        (e.g. a Horizon-event forwarder). The request must carry an
-        `X-Stellar-Webhook-Signature` header containing the hex-encoded
-        HMAC-SHA256 digest of the raw request body, keyed with the server's
-        `STELLAR_WEBHOOK_SECRET`. The signature is verified before the body
-        is validated, so a request with an invalid signature never reaches
-        payload validation.
+        Accepts event notifications from a trusted Stellar webhook source (e.g. a Horizon-event forwarder). The request must carry an `X-Stellar-Webhook-Signature` header containing the hex-encoded HMAC-SHA256 digest of the raw request body, keyed with the server's `STELLAR_WEBHOOK_SECRET`. The signature is verified before the body is validated, so a request with an invalid signature never reaches payload validation.
       parameters:
         - name: X-Stellar-Webhook-Signature
           in: header
@@ -864,9 +1044,7 @@ paths:
       tags: [Webhooks]
       summary: Receive a third-party KYC verification status callback
       description: >
-        Authenticates a provider-neutral KYC callback using an HMAC-SHA256
-        signature over the exact request bytes, then creates or updates the
-        community-scoped KYC record for the supplied Stellar address.
+        Authenticates a provider-neutral KYC callback using an HMAC-SHA256 signature over the exact request bytes, then creates or updates the community-scoped KYC record for the supplied Stellar address.
       parameters:
         - name: X-KYC-Webhook-Signature
           in: header
@@ -911,9 +1089,7 @@ paths:
       tags: [Transactions]
       summary: Build an unsigned Stellar payment transaction
       description: >
-        Loads the source account and its current sequence number from Horizon,
-        then returns a single-operation payment transaction XDR for wallet signing.
-        The transaction is not signed or submitted by this endpoint.
+        Loads the source account and its current sequence number from Horizon, then returns a single-operation payment transaction XDR for wallet signing. The transaction is not signed or submitted by this endpoint.
       requestBody:
         required: true
         content:
@@ -951,9 +1127,7 @@ paths:
       tags: [Transactions, Tokens]
       summary: Build an unsigned Stellar trustline establishment transaction
       description: >
-        Loads the account and its current sequence number from Horizon,
-        then returns a single-operation changeTrust transaction XDR for wallet signing.
-        The transaction is not signed or submitted by this endpoint.
+        Loads the account and its current sequence number from Horizon, then returns a single-operation changeTrust transaction XDR for wallet signing. The transaction is not signed or submitted by this endpoint.
       requestBody:
         required: true
         content:
@@ -1032,9 +1206,7 @@ paths:
       tags: [Tokens]
       summary: Build an unsigned token issuance transaction for client-side signing
       description: >-
-        Builds an unsigned XDR transaction for issuing a community token to a distributor
-        account, so the issuer's wallet (e.g. Freighter) can sign it client-side. Guarded
-        with `authenticateJWT` and requires `admin` or `treasurer` role in the community.
+        Builds an unsigned XDR transaction for issuing a community token to a distributor account, so the issuer's wallet (e.g. Freighter) can sign it client-side. Guarded with `authenticateJWT` and requires `admin` or `treasurer` role in the community.
       security:
         - SessionToken: []
         - SessionCookie: []
@@ -1080,9 +1252,7 @@ paths:
       tags: [Tokens]
       summary: Build an unsigned trustline transaction for client-side signing
       description: >-
-        Returns a base64-encoded XDR envelope establishing a trustline to the
-        given asset. The wallet signs it locally and submits it through
-        POST /api/v1/tokens/submit, so no secret key reaches the server.
+        Returns a base64-encoded XDR envelope establishing a trustline to the given asset. The wallet signs it locally and submits it through POST /api/v1/tokens/submit, so no secret key reaches the server.
       requestBody:
         required: true
         content:
@@ -1115,9 +1285,7 @@ paths:
       tags: [Tokens]
       summary: Build an unsigned airdrop transaction for client-side signing
       description: >-
-        Returns one base64-encoded XDR envelope paying an equal amount of the
-        community's token to every current member, for the issuer's wallet to
-        sign. The batch is atomic: every member is paid or none is.
+        Returns one base64-encoded XDR envelope paying an equal amount of the community's token to every current member, for the issuer's wallet to sign. The batch is atomic: every member is paid or none is.
       requestBody:
         required: true
         content:
@@ -1323,11 +1491,7 @@ paths:
       tags: [Tokens]
       summary: Build an unsigned burn transaction for client-side signing
       description: >-
-        Returns a base64-encoded XDR envelope returning tokens to their issuing
-        account, where they stop counting toward circulating supply. The
-        holder's wallet signs it locally and submits it through
-        POST /api/v1/tokens/submit with `refreshSupply` set, so no secret key
-        reaches the server.
+        Returns a base64-encoded XDR envelope returning tokens to their issuing account, where they stop counting toward circulating supply. The holder's wallet signs it locally and submits it through POST /api/v1/tokens/submit with `refreshSupply` set, so no secret key reaches the server.
       requestBody:
         required: true
         content:
@@ -1365,8 +1529,7 @@ paths:
       tags: [Tokens]
       summary: List all tokens (Admin)
       description: >
-        Admin endpoint to list all tokens across all communities.
-        Requires admin authentication. Supports pagination and sorting.
+        Admin endpoint to list all tokens across all communities. Requires admin authentication. Supports pagination and sorting.
       security:
         - AdminAuth: []
       parameters:
@@ -1429,7 +1592,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [pending, active, repaid, defaulted, cancelled]
+            enum: [pending, active, repaid, defaulted, cancelled, overdue]
         - name: sortBy
           in: query
           schema:
@@ -1475,6 +1638,42 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/loans/{communityId}:
+    parameters:
+      - name: communityId
+        in: path
+        required: true
+        description: Community UUID whose loans should be listed.
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Loans]
+      summary: List loans in a community
+      description: >
+        Returns the community's loans, optionally narrowed to a single status. `closed` groups the terminal `repaid`, `defaulted`, and `cancelled` states.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, active, closed]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of loans belonging to the community
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Loan' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/loans/{id}:
     parameters:
       - $ref: '#/components/parameters/LoanId'
@@ -1499,6 +1698,9 @@ paths:
                           events:
                             type: array
                             items: { $ref: '#/components/schemas/LoanEvent' }
+                          repayments:
+                            type: array
+                            items: { $ref: '#/components/schemas/LoanRepayment' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [Loans]
@@ -1509,6 +1711,57 @@ paths:
           description: Loan cancelled
         '404':
           description: No pending loan found to cancel
+
+  /api/v1/loans/request:
+    post:
+      tags: [Loans]
+      summary: Request a loan from the community pool
+      description: >
+        Creates a pending loan for the authenticated active member. The API derives the borrower from the session and the lender and asset from the community pool.
+
+        The maximum loan amount is enforced via a loan-to-value (LTV) limit based on the borrower's community token holdings. The LTV limit is configured in the community settings (`ltvLimit`, default 0.5). The maximum loan amount equals `tokenBalance * ltvLimit`. Requests exceeding this limit are rejected with a 400 response containing the limit details.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommunityPoolLoanRequest' }
+      responses:
+        '201':
+          description: Pool loan request created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Loan' }
+                  error: { nullable: true }
+        '400':
+          oneOf:
+            - $ref: '#/components/responses/ValidationError'
+            - description: Loan request exceeds loan-to-value limit
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      data: { type: 'null' }
+                      error: { type: 'string', example: 'Loan request exceeds loan-to-value limit' }
+                      meta:
+                        type: object
+                        properties:
+                          requestedAmount: { type: 'string', example: '3000.0000000' }
+                          maxLoanAmount: { type: 'string', example: '2500.0000000' }
+                          tokenBalance: { type: 'string', example: '5000.0000000' }
+                          ltvLimit: { type: 'number', example: 0.5 }
+        '401':
+          description: Authentication required
+        '403':
+          description: Active community membership required
+        '502':
+          description: Unable to verify token balance (Stellar Horizon unavailable)
 
   /api/v1/loans/{id}/events:
     parameters:
@@ -1531,6 +1784,38 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/LoanEvent' }
                   meta: { $ref: '#/components/schemas/PageMeta' }
+
+  /api/v1/loans/{id}/fund:
+    parameters:
+      - $ref: '#/components/parameters/LoanId'
+    post:
+      tags: [Loans]
+      summary: Fund a loan request
+      description: Lender funds a pending loan request, transitioning it to active.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: string }
+                stellarTxHash: { type: string }
+                note: { type: string }
+      responses:
+        '200':
+          description: Loan funded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Loan' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403':
+          description: Borrower cannot fund their own loan
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Loan is not in `pending` status
 
   /api/v1/loans/{id}/disburse:
     parameters:
@@ -1560,6 +1845,34 @@ paths:
         '409':
           description: Loan is not in `pending` status
 
+  /api/v1/loans/borrower/{address}:
+    parameters:
+      - name: address
+        in: path
+        required: true
+        description: Stellar public key of the borrower.
+        schema: { $ref: '#/components/schemas/StellarKey' }
+    get:
+      tags: [Loans]
+      summary: List all loans for a borrower address
+      description: Paginated list of loans where the address is the borrower, newest first.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of loans for the borrower
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Loan' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
   /api/v1/loans/{id}/repay:
     parameters:
       - $ref: '#/components/parameters/LoanId'
@@ -1567,19 +1880,15 @@ paths:
       tags: [Loans]
       summary: Record a loan repayment
       description: >
-        Records a partial or full repayment. When the outstanding balance
-        reaches zero the loan is marked `repaid`.
+        Records a partial or full repayment submitted by the borrower. The borrower is derived from the session. When the outstanding balance reaches zero the loan is marked `repaid`.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [amount]
-              properties:
-                amount: { type: string }
-                paymentId: { type: string, format: uuid }
-                note: { type: string }
+            schema: { $ref: '#/components/schemas/RepayLoan' }
       responses:
         '200':
           description: Repayment recorded
@@ -1588,12 +1897,163 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/Loan' }
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/Loan'
+                      - type: object
+                        properties:
+                          outstanding: { type: string }
+                          repayment: { $ref: '#/components/schemas/LoanEvent' }
         '400':
           description: Repayment exceeds the outstanding balance, or validation failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationErrorResponse' }
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Caller is not the borrower on this loan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: Loan is not in `active` status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/multisig/{id}/execute:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [MultiSig]
+      summary: Submit fully-signed XDR to Horizon or record execution
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stellar_tx_hash: { type: string }
+                signed_xdr: { type: string }
+      responses:
+        '200':
+          description: Proposal executed on-chain
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MultiSigRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/multisig/{id}/sign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [MultiSig]
+      summary: Submit signature for a multi-sig transaction proposal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signed_xdr: { type: string }
+                signer_address: { type: string }
+      responses:
+        '200':
+          description: Proposal signed / approved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MultiSigRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/multisig/propose:
+    post:
+      tags: [MultiSig]
+      summary: Propose a multi-sig transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [community_id, action, title, proposer_address]
+              properties:
+                community_id: { type: string, format: uuid }
+                action:
+                  {
+                    type: string,
+                    enum:
+                      [
+                        payment,
+                        token_issue,
+                        trustline,
+                        settings_update,
+                        member_role_change,
+                        signer_update,
+                      ],
+                  }
+                title: { type: string }
+                description: { type: string }
+                payload: { type: object }
+                transaction_xdr: { type: string }
+                required_signatures: { type: integer, default: 2 }
+                proposer_address: { type: string }
+                expires_at: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Proposal created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MultiSigRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/loans/detect-defaults:
+    post:
+      tags: [Loans]
+      summary: Detect and mark overdue loans as defaulted
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: List of newly defaulted loans
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Loan'
+                  meta:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/v1/loans/{id}/default:
     parameters:
@@ -1665,10 +2125,9 @@ paths:
         schema: { $ref: '#/components/schemas/StellarKey' }
     get:
       tags: [Reputation]
-      summary: Get a member's reputation
+      summary: Get a member's reputation score and history
       description: >
-        A member's reputation across every community they participate in, plus
-        an aggregate summary. Optionally narrowed with `communityId`.
+        A member's reputation across every community they participate in, plus an aggregate summary and the repayment history that produced it. Optionally narrowed with `communityId`.
       parameters:
         - name: communityId
           in: query
@@ -1685,12 +2144,165 @@ paths:
                     type: object
                     properties:
                       address: { $ref: '#/components/schemas/StellarKey' }
+                      score: { type: string, description: 'Aggregate NUMERIC(5,2) score, 0–100' }
                       communities:
                         type: array
                         items: { $ref: '#/components/schemas/ReputationScore' }
+                      history:
+                        type: array
+                        items: { $ref: '#/components/schemas/ReputationHistoryEntry' }
                       summary: { $ref: '#/components/schemas/ReputationSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '404':
           description: No reputation found for this address
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/analytics/{communityId}:
+    get:
+      summary: Get community loan analytics
+      tags: [Analytics]
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: assetCode
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Aggregated loan metrics for the community
+        '400':
+          $ref: '#/components/responses/ValidationError'
+      description: Loan totals for a community, optionally limited to one asset. Outstanding is principal plus flat interest minus repayments on active loans; the repayment rate is repaid over closed (repaid or defaulted) loans, or null when none have closed.
+  /api/v1/tokens/holders/{assetCode}/{issuer}:
+    parameters:
+      - name: assetCode
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,12}$
+      - name: issuer
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/StellarKey'
+    get:
+      tags:
+        - Tokens
+      summary: List accounts holding a token
+      description: Backed by Horizon's asset endpoint.
+      responses:
+        '200':
+          description: Accounts holding the asset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        account:
+                          $ref: '#/components/schemas/StellarKey'
+                        balance:
+                          type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '502':
+          description: Horizon is temporarily unavailable
+  /api/v1/tokens/supply/{assetCode}/{issuer}:
+    parameters:
+      - name: assetCode
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,12}$
+      - name: issuer
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/StellarKey'
+    get:
+      tags:
+        - Tokens
+      summary: Get circulating supply
+      description: Returns the circulating supply Horizon reports for the asset.
+      responses:
+        '200':
+          description: Circulating supply
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      assetCode:
+                        type: string
+                      issuer:
+                        $ref: '#/components/schemas/StellarKey'
+                      supply:
+                        type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '502':
+          description: Horizon is temporarily unavailable
+  /api/v1/tokens/history/{assetCode}/{issuer}:
+    parameters:
+      - name: assetCode
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,12}$
+      - name: issuer
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/StellarKey'
+    get:
+      tags:
+        - Tokens
+      summary: Get recent payment activity for a token
+      description: Horizon has no "payments for an asset" endpoint, so this reads the issuer account's 20 most recent payments and keeps those in the asset.
+      responses:
+        '200':
+          description: Recent payment activity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    type: object
+                    properties:
+                      assetCode:
+                        type: string
+                      issuer:
+                        $ref: '#/components/schemas/StellarKey'
+                      limit:
+                        type: integer
+                        example: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '502':
+          description: Horizon is temporarily unavailable
 components:
   parameters:
     CommunityId:
@@ -1728,7 +2340,66 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Authentication required, or the session token is missing or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    MultiSigRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        community_id:
+          type: string
+          format: uuid
+        proposer_address:
+          type: string
+          $ref: '#/components/schemas/StellarKey'
+        action:
+          type: string
+          enum:
+            [payment, token_issue, trustline, settings_update, member_role_change, signer_update]
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        payload:
+          type: object
+        transaction_xdr:
+          type: string
+          nullable: true
+        required_signatures:
+          type: integer
+        current_signatures:
+          type: integer
+        status:
+          type: string
+          enum: [pending, approved, rejected, executed, expired, cancelled]
+        stellar_tx_hash:
+          type: string
+          nullable: true
+        rejection_reason:
+          type: string
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        executed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     KycStatusResponse:
       type: object
       required: [data]
@@ -1761,7 +2432,7 @@ components:
             updatedAt: { type: string, format: date-time }
     CreateGovernanceProposal:
       type: object
-      required: [communityId, title, votingEndsAt]
+      required: [communityId, title]
       properties:
         communityId: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 200 }
@@ -1780,6 +2451,8 @@ components:
           default: general
         quorumPercent: { type: number, minimum: 0, maximum: 100, default: 50 }
         metadata: { type: object, additionalProperties: true }
+        start_time: { type: string, format: date-time }
+        end_time: { type: string, format: date-time }
         votingEndsAt: { type: string, format: date-time }
     GovernanceProposal:
       type: object
@@ -1795,9 +2468,47 @@ components:
         metadata: { type: object, nullable: true, additionalProperties: true }
         voting_starts_at: { type: string, format: date-time }
         voting_ends_at: { type: string, format: date-time }
+        start_time: { type: string, format: date-time }
+        end_time: { type: string, format: date-time }
         votes_for: { type: string }
         votes_against: { type: string }
         votes_abstain: { type: string }
+        on_chain_id:
+          { type: string, nullable: true, description: Proposal identifier in the Soroban contract }
+        tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
+    GovernanceProposalTally:
+      type: object
+      description: Token-weighted vote tally for a proposal.
+      properties:
+        votes_for: { type: string, example: '1500.0000000' }
+        votes_against: { type: string, example: '250.0000000' }
+        votes_abstain: { type: string, example: '0.0000000' }
+        total_voting_power: { type: string, example: '1750.0000000' }
+        quorum_percent: { type: string, example: '50.00' }
+        quorum_reached: { type: boolean }
+        source:
+          type: string
+          enum: [contract, cache]
+          description: Where the tally was read from.
+    SubmitVote:
+      type: object
+      required: [signedXdr]
+      properties:
+        signedXdr:
+          type: string
+          minLength: 1
+          maxLength: 100000
+          description: Base64-encoded signed Soroban transaction XDR invoking the vote entry point.
+    VoteSubmissionResult:
+      type: object
+      required: [txHash, status]
+      properties:
+        txHash: { type: string }
+        status:
+          type: string
+          enum: [pending, success, failed]
+        ledger: { type: integer, nullable: true }
+        tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
     InitiateKycRequest:
       type: object
       required: [communityId, address]
@@ -1924,8 +2635,7 @@ components:
       type: object
       required: [asset_type, balance]
       description: >
-        A Horizon balance line. The account's native XLM balance is represented
-        by asset_type `native`; issued assets include asset_code and asset_issuer.
+        A Horizon balance line. The account's native XLM balance is represented by asset_type `native`; issued assets include asset_code and asset_issuer.
       properties:
         asset_type:
           type: string
@@ -2028,7 +2738,16 @@ components:
       properties:
         name: { type: string, minLength: 2, maxLength: 64 }
         description: { type: string, nullable: true, maxLength: 500 }
-        settings: { type: object, additionalProperties: true }
+        settings:
+          type: object
+          properties:
+            ltvLimit:
+              type: number
+              minimum: 0
+              maximum: 1
+              default: 0.5
+              description: Loan-to-value limit for community pool loans (0-1, default 0.5)
+          additionalProperties: true
     PageMeta:
       type: object
       properties:
@@ -2408,7 +3127,7 @@ components:
         purpose: { type: string, nullable: true }
         status:
           type: string
-          enum: [pending, active, repaid, defaulted, cancelled]
+          enum: [pending, active, repaid, defaulted, cancelled, overdue]
         due_at: { type: string, format: date-time, nullable: true }
         disbursed_at: { type: string, format: date-time, nullable: true }
         closed_at: { type: string, format: date-time, nullable: true }
@@ -2426,6 +3145,16 @@ components:
         payment_id: { type: string, format: uuid, nullable: true }
         note: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
+    LoanRepayment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        loan_id: { type: string, format: uuid }
+        payer_address: { $ref: '#/components/schemas/StellarKey' }
+        amount: { type: string }
+        stellar_tx_hash: { type: string, nullable: true }
+        paid_at: { type: string, format: date-time }
+        metadata: { type: object }
     CreateLoan:
       type: object
       required: [communityId, borrowerAddress, lenderAddress, amount, assetCode]
@@ -2438,6 +3167,15 @@ components:
         assetIssuer: { $ref: '#/components/schemas/StellarKey' }
         purpose: { type: string, maxLength: 280 }
         dueAt: { type: string, format: date-time }
+    CommunityPoolLoanRequest:
+      type: object
+      required: [communityId, amount, dueAt]
+      properties:
+        communityId: { type: string, format: uuid }
+        amount: { type: string, pattern: '^\d+(\.\d{1,7})?$' }
+        purpose: { type: string, minLength: 1, maxLength: 280 }
+        dueAt: { type: string, format: date-time }
+        interestRate: { type: number, minimum: 0, maximum: 1000, default: 0 }
     PriceData:
       type: object
       required: [asset, currency, price, source, timestamp]
@@ -2553,7 +3291,7 @@ components:
               items: { $ref: '#/components/schemas/LoanEvent' }
     LoanStatus:
       type: string
-      enum: [pending, active, repaid, defaulted, cancelled]
+      enum: [pending, active, repaid, defaulted, cancelled, overdue]
     RepayLoan:
       type: object
       required: [amount]
@@ -2574,6 +3312,17 @@ components:
         last_calculated_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    ReputationHistoryEntry:
+      type: object
+      properties:
+        loan_id: { type: string, format: uuid }
+        community_id: { type: string, format: uuid }
+        event_type:
+          type: string
+          enum: [repayment, default]
+        amount: { type: string, nullable: true }
+        on_time: { type: boolean }
+        occurred_at: { type: string, format: date-time }
     ReputationSummary:
       type: object
       properties:
@@ -2602,8 +3351,7 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >
-        Admin authentication using JWT tokens. 
-        Currently a placeholder - actual implementation pending.
+        Admin authentication using JWT tokens.  Currently a placeholder - actual implementation pending.
     CsrfToken:
       type: apiKey
       in: header

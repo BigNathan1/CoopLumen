@@ -1,3 +1,4 @@
+// frontend/src/app/governance/page.tsx
 import { GovernanceWorkspace } from './GovernanceWorkspace';
 
 interface PageProps {

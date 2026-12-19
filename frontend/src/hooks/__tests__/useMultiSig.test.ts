@@ -1,5 +1,5 @@
 import { renderHook, act } from '@testing-library/react';
-import { useMultiSig } from '../useMultiSig';
+import { useMultiSig, useMultiSigRequest } from '../useMultiSig';
 import type { MultiSigRequest } from '../useMultiSig';
 
 const mockMutate = jest.fn();
@@ -153,5 +153,46 @@ describe('useMultiSig', () => {
       stellar_tx_hash: 'tx_hash_123',
     });
     expect(mockMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits the co-signed transaction when executing without a hash', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: { id: 'req-1', status: 'executed' } }));
+
+    const { result } = renderHook(() => useMultiSig('comm-1'));
+
+    await act(async () => {
+      await result.current.executeRequest('req-1');
+    });
+
+    const [, options] = fetchMock.mock.calls[0];
+    expect(JSON.parse((options as RequestInit).body as string)).toEqual({});
+  });
+
+  it('sends the signed envelope when approving', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: { id: 'req-1' } }));
+
+    const { result } = renderHook(() => useMultiSig('comm-1'));
+
+    await act(async () => {
+      await result.current.approveRequest('req-1', 'SIGNED_XDR');
+    });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain('/api/v1/multisig/requests/req-1/approve');
+    expect(JSON.parse((options as RequestInit).body as string)).toEqual({
+      signed_xdr: 'SIGNED_XDR',
+    });
+  });
+});
+
+describe('useMultiSigRequest', () => {
+  it('does not fetch without an id', () => {
+    const { result } = renderHook(() => useMultiSigRequest(null));
+    expect(result.current.request).toBeNull();
+  });
+
+  it('returns the request for an id', () => {
+    const { result } = renderHook(() => useMultiSigRequest('req-1'));
+    expect(result.current.request).not.toBeNull();
   });
 });

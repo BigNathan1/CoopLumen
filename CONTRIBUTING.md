@@ -27,7 +27,7 @@ All participants are expected to uphold our community standards:
 
 - **Be respectful.** Critique code, not people.
 - **Be inclusive.** Welcome contributors of all backgrounds and skill levels.
-- **Be patient.** Maintainers are volunteers; allow 72 hours for responses.
+- **Be patient.** The project has a single maintainer, BigNathan1; allow 72 hours for responses.
 - **Be constructive.** Explain _why_, not just _what_ when requesting changes.
 
 Violations may be reported to `conduct@cooplumen.org`. Serious violations result in temporary or permanent ban.
@@ -301,6 +301,37 @@ This runs lint + type-check automatically before each push.
 - [ ] New features have accompanying tests
 - [ ] Documentation updated if public API changed
 
+### Automated PR checks
+
+Every pull request runs two required checks besides the malware scan. Both
+post their findings in the run's summary and inline on the "Files changed" tab.
+
+**`Quality gate`** (`.github/workflows/ci.yml`) runs lint, type-check, the
+backend suite against real Postgres and Redis, the frontend suite, the Soroban
+contract tests with `cargo fmt` and `clippy -D warnings`, Playwright E2E, the
+production builds and Docker image scans. Jobs only run for the areas your PR
+touches, so a docs-only change finishes in minutes.
+
+**`PR quality`** (`.github/workflows/pr-quality.yml`) checks what the tools
+above cannot: a Conventional Commits title, `Closes #<issue>` in the
+description, a filled-in template, a reviewable size (under 1,500 changed
+lines), tests alongside source changes, reversible and untouched migrations,
+lockfiles in sync with `package.json`, and no leftovers such as `.only`,
+`console.log`, conflict markers, secrets or `.env` files. The full rule list
+is in [docs/ci-cd.md](docs/ci-cd.md#pr-qualityyml--contributor-hygiene-check).
+
+Run it locally before you push:
+
+```bash
+node scripts/ci/pr-quality.js --base upstream/main --head HEAD
+```
+
+Thresholds and rule levels live in `.github/pr-quality.json`. If a rule does
+not fit your change (a refactor that needs no new tests, say), explain why in
+the description; the maintainer can accept it with the rule's override label.
+Contributors cannot add labels on forks, and the check always uses the rules
+from `main`, not from your branch.
+
 ### PR Template
 
 When you open a PR, fill in the auto-generated template:
@@ -338,13 +369,13 @@ Closes #<issue_number>
 
 ### Review SLA
 
-- Maintainers aim to review within **72 hours** of opening
-- If no response in 5 business days, ping `@maintainers` in the PR comment
+- The maintainer, BigNathan1, aims to review within **72 hours** of opening
+- If no response in 5 business days, mention `@BigNathan1` in a PR comment
 
 ### Merge Strategy
 
 - **Squash and merge** is the default — keeps `main` history linear
-- Multi-commit PRs that tell a meaningful story may be **merge committed** at maintainer discretion
+- Multi-commit PRs that tell a meaningful story may be **merge committed** at the maintainer's discretion
 - **No force-pushes to `main`** ever
 
 ---
@@ -352,6 +383,11 @@ Closes #<issue_number>
 ## 9. Code Review Checklist
 
 Reviewers use this checklist when approving PRs:
+
+### Scope
+
+- [ ] The PR does what the linked issue asks, meets every acceptance criterion, and nothing unrelated
+- [ ] Any deviation from the issue is explained in the description
 
 ### Correctness
 

@@ -279,6 +279,7 @@ Rules the runner enforces:
 
 - **Naming.** Files must be `NNN_snake_case_name.sql`; a `.down.sql` sibling is the rollback script. Anything else in the directory that ends in `.sql` aborts the run rather than being silently skipped.
 - **Ordering.** Files are sorted by the numeric prefix (so `9_` runs before `10_`), with the filename as a tie-breaker when two files share a prefix.
+- **Unique prefixes.** A new migration takes the next unused three-digit number. Some older prefixes (`002`, `004`, `007`, `012`, `017`, `018`, `019`, `025`, `026`, `027`, `029`) are shared by several files that were merged from parallel branches; they stay as they are, because renaming an applied migration makes it run again. `src/db/__tests__/migrations.naming.test.ts` fails if a new file reuses a number or ships without a `.down.sql`.
 - **Idempotence.** Each applied filename is recorded in `schema_migrations`, so a second run is a no-op.
 - **Atomicity.** Every migration runs inside its own transaction and is rolled back on error, leaving `schema_migrations` untouched for that file.
 - **Concurrency.** The runner holds a PostgreSQL advisory lock for the whole run, so two processes starting at once cannot apply the same file twice.
@@ -416,6 +417,19 @@ A P2P loan between two community members, tracked off-chain. Base columns are cr
 
 Status enum (`loans_status_check`): `pending \| active \| repaid \| defaulted \| cancelled`.
 
+### `loan_repayments`
+
+Immutable repayment records activated by migration `026_activate_loans_and_repayments.sql`.
+Each row references a loan with `ON DELETE CASCADE`, records the payer, positive fixed-point
+amount, optional unique Stellar transaction hash, payment time, and JSON metadata. Existing
+`loan_events` repayment entries are backfilled idempotently using their event UUID.
+
+### `api_keys`
+
+Developer credentials are stored only as SHA-256 hashes. Rows bind a display name and key
+prefix to the owning Stellar address and support expiry, last-use tracking, and revocation.
+The raw key is returned once at creation and cannot be recovered from the database.
+
 Indexes: `community_id`, `borrower_address`, `lender_address`, and `status`.
 
 ---
@@ -546,6 +560,11 @@ address that has never borrowed is not indistinguishable from a serial defaulter
 
 Indexes: `stellar_address`, `(community_id, score DESC)` for community leaderboards.
 
+Migration `028_activate_reputation_scores.sql` activates this Phase 2 read model.
+It idempotently creates the table when needed and seeds only missing
+address/community rows from existing loan outcomes; previously calculated
+scores and counters are left unchanged.
+
 ---
 
 ### `community_settings`
@@ -638,8 +657,8 @@ Indexes: `(community_id, status, created_at DESC)`, `proposer_address`, partial 
 
 ### `proposals`
 
-Governance proposals raised inside a community. Created in Phase 3 prep and dormant until the
-governance phase activates it — no API reads or writes it yet.
+Governance proposals raised inside a community. Activated in Phase 3 by migration
+`029_activate_proposals_and_votes.sql` for community governance and ballot tracking.
 
 | Column             | Type           | Notes                                                                             |
 | ------------------ | -------------- | --------------------------------------------------------------------------------- |
@@ -689,8 +708,8 @@ Index: `(proposal_id, delegatee_address)` for resolving represented voters.
 ### `votes`
 
 Ballots cast against a proposal. One row per voter per proposal — a voter changing their mind
-updates the existing row rather than inserting a second one. Dormant until the governance phase
-activates it.
+updates the existing row rather than inserting a second one. Activated in Phase 3 by migration
+`029_activate_proposals_and_votes.sql`.
 
 | Column            | Type            | Notes                                                          |
 | ----------------- | --------------- | -------------------------------------------------------------- |

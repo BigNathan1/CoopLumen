@@ -8,16 +8,16 @@ function backlogRef(issue) {
 }
 
 /**
- * GitHub issue title. Prefixed with the backlog number in brackets so the
- * project's internal numbering (stable) survives even though GitHub assigns
- * its own issue numbers on creation, which will only coincidentally match.
+ * GitHub issue title: the plain title, with no backlog number. GitHub's own
+ * issue number is the only number a title should carry. The backlog number
+ * still appears in the body ("Backlog reference") and in pushed.json.
  */
 function renderTitle(issue) {
-  return `[${backlogRef(issue)}] ${issue.title}`;
+  return issue.title;
 }
 
 function renderAcceptanceCriteria(issue) {
-  const bullets = [`${issue.title.replace(/`/g, '`')} — implemented as described above.`];
+  const bullets = [`${issue.title} — implemented as described above.`];
   const seen = new Set();
   for (const label of LABEL_ORDER) {
     if (!issue.labels.includes(label)) continue;

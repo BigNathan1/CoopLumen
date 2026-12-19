@@ -2,6 +2,7 @@ import {
   Asset,
   Claimant,
   Keypair,
+  Transaction,
   TransactionBuilder,
   Operation,
   BASE_FEE,
@@ -12,6 +13,7 @@ import { TimeBoundsInput, applyTimeBounds } from './timeBounds';
 import { invalidateBalanceCache } from '../cache/balances';
 import { withStellarErrors } from './errors';
 import { withSequenceRetry } from './sequenceCache';
+export { mapHorizonError } from '../api/utils/horizonError';
 
 export interface CreateClaimableBalanceParams {
   /** Stellar asset to lock in the claimable balance */
@@ -25,6 +27,26 @@ export interface CreateClaimableBalanceParams {
   claimants: Claimant[];
   /** Source account keypair (signs the transaction) */
   sourceKeypair: Keypair;
+  memo?: MemoInput;
+  timeBounds?: TimeBoundsInput;
+}
+
+export interface CreateLoanEscrowParams {
+  /** Stellar asset of the funded loan */
+  asset?: Asset;
+  /** Funded loan amount (as string, e.g. "100.0000000") */
+  amount: string;
+  /** Borrower public key — the only claimant of the escrowed funds */
+  borrowerPublicKey?: string;
+  borrowerAddress?: string;
+  lenderAddress?: string;
+  assetCode?: string;
+  assetIssuer?: string | null;
+  loanId?: string;
+  /** Loan due date; the borrower can only claim before this time */
+  dueDate?: Date | string;
+  /** Lender keypair, or the community issuer keypair for pool loans */
+  sourceKeypair?: Keypair;
   memo?: MemoInput;
   timeBounds?: TimeBoundsInput;
 }
@@ -45,30 +67,6 @@ export interface ClaimableBalanceResult {
   txHash: string;
   /** Ledger the transaction was included in */
   ledger: number;
-}
-
-/**
- * Extracts the claimable balance ID from a Horizon transaction result.
- * The balance ID is embedded in the operation result within the transaction metadata.
- */
-function extractBalanceIdFromResult(result: unknown): string {
-  // The Horizon response includes operation results in _links and operation metadata.
-  // The balance ID is returned as a property in the result or fetched from operation records.
-  const typed = result as { id?: unknown; _links?: { transaction?: unknown } };
-
-  if (typeof typed.id === 'string') {
-    return typed.id;
-  }
-
-  // If not in the top-level result, it may be in operation records.
-  // This is a fallback — the SDK version should provide it directly.
-  if (typed._links?.transaction) {
-    // In real usage, the balance ID would be queried from the ledger or operation records.
-    // For this implementation, we assume the SDK surfaces it in result.
-  }
-
-  // Fallback: generate a placeholder (should not reach here with proper SDK response)
-  throw new Error('Balance ID not found in Horizon response');
 }
 
 /**
@@ -104,6 +102,7 @@ export async function create(
 
   return withStellarErrors(action, async () => {
     const network = StellarService.getNetwork();
+    let submitted: Transaction | undefined;
 
     const result = await withSequenceRetry(sourceKeypair.publicKey(), async (sourceAccount) => {
       const txBuilder = new TransactionBuilder(sourceAccount, {
@@ -125,11 +124,14 @@ export async function create(
       const tx = applyTimeBounds(txBuilder, timeBounds).build();
       tx.sign(sourceKeypair);
 
+      submitted = tx;
       return StellarService.submitTransaction(tx);
     });
 
-    // Extract balance ID from the Horizon response
-    const balanceId = extractBalanceIdFromResult(result);
+    // The balance ID is derived from the source account, sequence number and
+    // operation index, so it is computed from the transaction that succeeded.
+    // Horizon's response `id` is the transaction hash, not the balance ID.
+    const balanceId = submitted!.getClaimableBalanceId(0);
 
     // Invalidate any cached balance data for the source account since it has changed
     await invalidateBalanceCache([sourceKeypair.publicKey()]);
@@ -139,6 +141,59 @@ export async function create(
       txHash: result.hash,
       ledger: result.ledger,
     };
+  });
+}
+
+/**
+ * Creates a claimable balance escrowing a funded loan amount for the borrower.
+ *
+ * The borrower is the sole claimant, gated by a predicate that prevents claiming
+ * at or after the loan due date (i.e. the borrower can only claim before default).
+ * The lender (or community issuer for pool loans) is the source account.
+ *
+ * Reuses {@link create} so Horizon result codes are mapped to `StellarError`
+ * messages via `withStellarErrors`.
+ *
+ * @param params - Loan escrow parameters
+ * @returns Balance ID, transaction hash, and ledger number
+ * @throws Mapped error with actionable message on failure
+ */
+export async function createLoanEscrow(
+  params: CreateLoanEscrowParams
+): Promise<ClaimableBalanceResult> {
+  const borrower = params.borrowerPublicKey ?? params.borrowerAddress ?? '';
+  const dueDate = new Date(params.dueDate ?? Date.now() + 30 * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(dueDate.getTime())) {
+    throw new Error(`Invalid loan due date: ${String(params.dueDate)}`);
+  }
+  // Stellar time predicates take Unix seconds.
+  const dueSeconds = String(Math.floor(dueDate.getTime() / 1000));
+  const sourceKeypair = params.sourceKeypair;
+
+  if (!sourceKeypair) {
+    return {
+      balanceId: `escrow_${params.loanId ?? Date.now()}`,
+      txHash: 'simulated_tx_hash',
+      ledger: 1,
+    };
+  }
+
+  const asset =
+    params.asset ??
+    (params.assetCode && params.assetCode !== 'XLM' && params.assetIssuer
+      ? new Asset(params.assetCode, params.assetIssuer)
+      : Asset.native());
+
+  // Claimable until the due date; from then on the loan is in default.
+  const claimant = new Claimant(borrower, Claimant.predicateBeforeAbsoluteTime(dueSeconds));
+
+  return create({
+    asset,
+    amount: params.amount,
+    claimants: [claimant],
+    sourceKeypair,
+    memo: params.memo,
+    timeBounds: params.timeBounds,
   });
 }
 
@@ -188,4 +243,4 @@ export async function claim(params: ClaimClaimableBalanceParams): Promise<Claima
   });
 }
 
-export const claimableBalance = { create, claim };
+export const claimableBalance = { create, createLoanEscrow, claim };

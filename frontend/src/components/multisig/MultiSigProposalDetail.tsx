@@ -10,12 +10,23 @@ import { Alert } from '../ui/Alert';
 import { Table } from '../ui/Table';
 import type { MultiSigRequest, MultiSigSignerStatus } from '@/hooks/useMultiSig';
 import styles from './MultiSigProposalDetail.module.css';
+import { sanitizeUserText } from '@/lib/sanitize';
+import { useFreighterSign } from '@/hooks/useFreighterSign';
 
 export interface MultiSigProposalDetailProps {
   request: MultiSigRequest;
+  /**
+   * Called after the approver signs. When the request carries a transaction,
+   * the component first asks Freighter to sign the stored transaction and
+   * passes the signed envelope; the API rejects approvals without it.
+   */
   onApprove?: (signedXdr?: string) => Promise<void> | void;
   onReject?: (reason?: string) => Promise<void> | void;
-  onExecute?: (txHash: string) => Promise<void> | void;
+  /**
+   * Without a hash, the API submits the co-signed transaction to the network.
+   * With one, it records a transaction that was already submitted elsewhere.
+   */
+  onExecute?: (txHash?: string) => Promise<void> | void;
   userAddress?: string;
   className?: string;
 }
@@ -50,25 +61,57 @@ export function MultiSigProposalDetail({
   const [txHash, setTxHash] = useState('');
   const [showExecuteForm, setShowExecuteForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { sign } = useFreighterSign();
 
   const isPending = request.status === 'pending';
   const isApproved = request.status === 'approved';
   const isExecuted = request.status === 'executed';
   const isRejected = request.status === 'rejected';
+  const isOpen = isPending || isApproved;
 
-  const userSigner = request.signers?.find(
-    (s) => s.address.toLowerCase() === userAddress?.toLowerCase()
-  );
-  const userHasSigned = userSigner?.signed ?? false;
+  const sameAddress = (a?: string | null, b?: string | null) =>
+    Boolean(a && b && a.toUpperCase() === b.toUpperCase());
+
+  // Approvals come from the single-request endpoint; `signers` is the older,
+  // richer shape some callers still pass.
+  const signerRows: MultiSigSignerStatus[] =
+    request.signers ??
+    (request.approvals ?? []).map((a) => ({
+      address: a.signer_address,
+      signed: true,
+      signed_at: a.approved_at,
+    }));
+  const userHasSigned = signerRows.some((s) => s.signed && sameAddress(s.address, userAddress));
+  const isProposer = sameAddress(request.proposer_address, userAddress);
 
   const handleApprove = async () => {
     if (!onApprove) return;
     setLoading(true);
     setError(null);
     try {
-      await onApprove();
+      if (request.transaction_xdr) {
+        // Sign the stored envelope: it already carries earlier co-signers'
+        // signatures, and the API only accepts this exact transaction.
+        const signedXdr = await sign(request.transaction_xdr);
+        await onApprove(signedXdr);
+      } else {
+        await onApprove();
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to approve proposal');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleExecuteNow = async () => {
+    if (!onExecute) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await onExecute();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to execute proposal');
     } finally {
       setLoading(false);
     }
@@ -104,13 +147,11 @@ export function MultiSigProposalDetail({
     }
   };
 
-  const signerRows = request.signers ?? [];
-
   return (
     <Card className={[styles.container, className].filter(Boolean).join(' ')}>
       <div className={styles.header}>
         <div className={styles.titleGroup}>
-          <h2 className={styles.title}>{request.title}</h2>
+          <h2 className={styles.title}>{sanitizeUserText(request.title)}</h2>
           <div className={styles.badgeGroup}>
             <Badge variant="neutral" size="sm">
               {formatActionLabel(request.action)}
@@ -122,12 +163,14 @@ export function MultiSigProposalDetail({
         </div>
       </div>
 
-      {request.description && <p className={styles.description}>{request.description}</p>}
+      {request.description && (
+        <p className={styles.description}>{sanitizeUserText(request.description)}</p>
+      )}
 
       {error && <Alert variant="error">{error}</Alert>}
-      {isRejected && request.rejection_reason && (
-        <Alert variant="error" title="Rejection Reason">
-          {request.rejection_reason}
+      {(isRejected || request.status === 'cancelled') && request.rejection_reason && (
+        <Alert variant="error" title={isRejected ? 'Rejection Reason' : 'Withdrawn'}>
+          {sanitizeUserText(request.rejection_reason)}
         </Alert>
       )}
 
@@ -231,11 +274,10 @@ export function MultiSigProposalDetail({
         </div>
       )}
 
-      {/* Action Forms */}
       {showRejectForm && (
         <form onSubmit={handleRejectSubmit} className={styles.actionForm}>
           <label htmlFor="rejectReason" className={styles.metaLabel}>
-            Reason for Rejection (Optional)
+            {isProposer ? 'Reason for Withdrawing (Optional)' : 'Reason for Rejection (Optional)'}
           </label>
           <input
             id="rejectReason"
@@ -243,13 +285,9 @@ export function MultiSigProposalDetail({
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder="Enter reason..."
-            style={{
-              padding: '0.5rem',
-              borderRadius: '0.25rem',
-              border: '1px solid #ccc',
-            }}
+            className={styles.actionInput}
           />
-          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+          <div className={styles.actionButtons}>
             <Button
               type="button"
               variant="ghost"
@@ -259,7 +297,7 @@ export function MultiSigProposalDetail({
               Cancel
             </Button>
             <Button type="submit" variant="danger" size="sm" isLoading={loading}>
-              Confirm Rejection
+              {isProposer ? 'Confirm Withdrawal' : 'Confirm Rejection'}
             </Button>
           </div>
         </form>
@@ -268,7 +306,7 @@ export function MultiSigProposalDetail({
       {showExecuteForm && (
         <form onSubmit={handleExecuteSubmit} className={styles.actionForm}>
           <label htmlFor="txHashInput" className={styles.metaLabel}>
-            Stellar Transaction Hash
+            Hash of the transaction you already submitted
           </label>
           <input
             id="txHashInput"
@@ -277,13 +315,9 @@ export function MultiSigProposalDetail({
             value={txHash}
             onChange={(e) => setTxHash(e.target.value)}
             placeholder="Enter Stellar TX Hash..."
-            style={{
-              padding: '0.5rem',
-              borderRadius: '0.25rem',
-              border: '1px solid #ccc',
-            }}
+            className={styles.actionInput}
           />
-          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+          <div className={styles.actionButtons}>
             <Button
               type="button"
               variant="ghost"
@@ -293,23 +327,22 @@ export function MultiSigProposalDetail({
               Cancel
             </Button>
             <Button type="submit" variant="primary" size="sm" isLoading={loading}>
-              Confirm Execution
+              Record Transaction
             </Button>
           </div>
         </form>
       )}
 
-      {/* Actions toolbar */}
       {!showRejectForm && !showExecuteForm && (
         <div className={styles.actions}>
-          {isPending && onReject && (
+          {isOpen && onReject && (
             <Button
               variant="ghost"
               size="md"
               onClick={() => setShowRejectForm(true)}
               disabled={loading || isExecuted || isRejected}
             >
-              Reject
+              {isProposer ? 'Withdraw' : 'Reject'}
             </Button>
           )}
 
@@ -326,14 +359,25 @@ export function MultiSigProposalDetail({
           )}
 
           {isApproved && onExecute && (
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setShowExecuteForm(true)}
-              disabled={loading || isExecuted}
-            >
-              Execute Proposal
-            </Button>
+            <>
+              <Button
+                variant="ghost"
+                size="md"
+                onClick={() => setShowExecuteForm(true)}
+                disabled={loading}
+              >
+                Record Submitted Transaction
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={handleExecuteNow}
+                isLoading={loading}
+                disabled={isExecuted}
+              >
+                Execute Proposal
+              </Button>
+            </>
           )}
         </div>
       )}

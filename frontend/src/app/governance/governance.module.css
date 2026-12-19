@@ -205,3 +205,49 @@
     display: grid;
   }
 }
+
+.voteGroup {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.voteGroup legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.voteActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.feedback {
+  min-height: 1.5rem;
+}
+
+.success,
+.error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+}
+
+.success {
+  background: var(--color-success-subtle);
+  color: var(--color-success);
+}
+
+.error {
+  background: var(--color-error-subtle);
+  color: var(--color-error);
+}
+
+@media (max-width: 540px) {
+  .voteActions {
+    display: grid;
+  }
+}

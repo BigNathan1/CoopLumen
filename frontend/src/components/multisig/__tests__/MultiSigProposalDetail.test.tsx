@@ -2,6 +2,15 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MultiSigProposalDetail } from '../MultiSigProposalDetail';
 import type { MultiSigRequest } from '@/hooks/useMultiSig';
 
+const mockSign = jest.fn();
+jest.mock('@/hooks/useFreighterSign', () => ({
+  useFreighterSign: () => ({ sign: mockSign, isSigning: false, error: null }),
+}));
+
+beforeEach(() => {
+  mockSign.mockReset();
+});
+
 const mockRequest: MultiSigRequest = {
   id: 'req-101',
   community_id: 'comm-1',
@@ -91,27 +100,132 @@ describe('MultiSigProposalDetail', () => {
     });
   });
 
-  it('handles execute action for approved proposal', async () => {
-    const approvedRequest: MultiSigRequest = {
-      ...mockRequest,
-      status: 'approved',
-      current_signatures: 3,
-    };
+  it('executes an approved proposal by submitting it, without asking for a hash', async () => {
     const onExecute = jest.fn().mockResolvedValue(undefined);
+    render(
+      <MultiSigProposalDetail
+        request={{ ...mockRequest, status: 'approved', current_signatures: 3 }}
+        onExecute={onExecute}
+      />
+    );
 
-    render(<MultiSigProposalDetail request={approvedRequest} onExecute={onExecute} />);
+    fireEvent.click(screen.getByRole('button', { name: /Execute Proposal/i }));
 
-    const executeBtn = screen.getByRole('button', { name: /Execute Proposal/i });
-    fireEvent.click(executeBtn);
+    await waitFor(() => expect(onExecute).toHaveBeenCalledWith());
+  });
 
-    const input = screen.getByPlaceholderText(/Enter Stellar TX Hash.../i);
-    fireEvent.change(input, { target: { value: 'hash_xyz_123' } });
+  it('records a transaction that was already submitted elsewhere', async () => {
+    const onExecute = jest.fn().mockResolvedValue(undefined);
+    render(
+      <MultiSigProposalDetail
+        request={{ ...mockRequest, status: 'approved', current_signatures: 3 }}
+        onExecute={onExecute}
+      />
+    );
 
-    const confirmBtn = screen.getByRole('button', { name: /Confirm Execution/i });
-    fireEvent.click(confirmBtn);
-
-    await waitFor(() => {
-      expect(onExecute).toHaveBeenCalledWith('hash_xyz_123');
+    fireEvent.click(screen.getByRole('button', { name: /Record Submitted Transaction/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Enter Stellar TX Hash.../i), {
+      target: { value: ' hash_xyz_123 ' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Record Transaction$/i }));
+
+    await waitFor(() => expect(onExecute).toHaveBeenCalledWith('hash_xyz_123'));
+  });
+
+  describe('Freighter signing', () => {
+    const withTx: MultiSigRequest = {
+      ...mockRequest,
+      transaction_xdr: 'STORED_XDR',
+      signers: undefined,
+      approvals: [{ signer_address: 'G' + 'A'.repeat(55), approved_at: '2026-01-01T12:00:00Z' }],
+    };
+    const cosigner = 'G' + 'C'.repeat(55);
+
+    it('signs the stored transaction and approves with the signed envelope', async () => {
+      mockSign.mockResolvedValue('SIGNED_XDR');
+      const onApprove = jest.fn().mockResolvedValue(undefined);
+      render(
+        <MultiSigProposalDetail request={withTx} onApprove={onApprove} userAddress={cosigner} />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Approve & Sign/i }));
+
+      await waitFor(() => expect(onApprove).toHaveBeenCalledWith('SIGNED_XDR'));
+      expect(mockSign).toHaveBeenCalledWith('STORED_XDR');
+    });
+
+    it('does not open the wallet for a request without a transaction', async () => {
+      const onApprove = jest.fn().mockResolvedValue(undefined);
+      render(
+        <MultiSigProposalDetail
+          request={{ ...withTx, transaction_xdr: null }}
+          onApprove={onApprove}
+          userAddress={cosigner}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Approve & Sign/i }));
+
+      await waitFor(() => expect(onApprove).toHaveBeenCalledWith());
+      expect(mockSign).not.toHaveBeenCalled();
+    });
+
+    it('shows the wallet error and does not approve when signing fails', async () => {
+      mockSign.mockRejectedValue(new Error('User declined access'));
+      const onApprove = jest.fn();
+      render(
+        <MultiSigProposalDetail request={withTx} onApprove={onApprove} userAddress={cosigner} />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Approve & Sign/i }));
+
+      expect(await screen.findByText('User declined access')).toBeInTheDocument();
+      expect(onApprove).not.toHaveBeenCalled();
+    });
+
+    it('shows the API error when the approval is refused', async () => {
+      mockSign.mockResolvedValue('SIGNED_XDR');
+      const onApprove = jest
+        .fn()
+        .mockRejectedValue(new Error('Only community admins and treasurers can approve requests'));
+      render(
+        <MultiSigProposalDetail request={withTx} onApprove={onApprove} userAddress={cosigner} />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Approve & Sign/i }));
+
+      expect(
+        await screen.findByText('Only community admins and treasurers can approve requests')
+      ).toBeInTheDocument();
+    });
+
+    it('marks the request as already signed from the approvals list', () => {
+      render(
+        <MultiSigProposalDetail
+          request={withTx}
+          onApprove={jest.fn()}
+          userAddress={'G' + 'A'.repeat(55)}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: /Already Signed/i })).toBeDisabled();
+      expect(screen.getByText('Signers (1)')).toBeInTheDocument();
+    });
+  });
+
+  it('lets the proposer withdraw instead of reject', async () => {
+    const onReject = jest.fn().mockResolvedValue(undefined);
+    render(
+      <MultiSigProposalDetail
+        request={mockRequest}
+        onReject={onReject}
+        userAddress={mockRequest.proposer_address}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Withdraw$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Withdrawal/i }));
+
+    await waitFor(() => expect(onReject).toHaveBeenCalledWith(undefined));
   });
 });

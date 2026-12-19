@@ -25,7 +25,8 @@
   },
   "dependencies": {
     "@stellar/freighter-api": "^6.0.1",
-    "next": "^16.4.2",
+    "isomorphic-dompurify": "^3.19.0",
+    "next": "^16.4.5",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -51,6 +52,7 @@
     "typescript": "^5.5.3"
   },
   "overrides": {
-    "postcss": "^8.5.23"
+    "postcss": "^8.5.23",
+    "minimatch": "^11.0.1"
   }
 }

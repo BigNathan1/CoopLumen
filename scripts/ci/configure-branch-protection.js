@@ -5,13 +5,14 @@
  * Configure or verify GitHub branch protection for CoopLumen.
  *
  * Enforces:
- * - Status check: "Quality gate" must pass
+ * - Status checks: "Quality gate", "Malware indicator scan" and "PR quality" must pass
  * - Strict up-to-date branch requirement (strict: true)
- * - Required approving reviews: at least 1
- * - Dismiss stale reviews on new pushes
+ * - Required approving reviews: at least 1, from a code owner
+ * - Dismiss stale reviews on new pushes, and require the last push approved
+ * - No force pushes or branch deletion
  */
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -19,15 +20,18 @@ function getBranchProtectionPayload() {
   return {
     required_status_checks: {
       strict: true,
-      contexts: ['Quality gate'],
+      contexts: ['Quality gate', 'Malware indicator scan', 'PR quality'],
     },
     enforce_admins: false,
     required_pull_request_reviews: {
       dismiss_stale_reviews: true,
-      require_code_owner_reviews: false,
+      require_code_owner_reviews: true,
       required_approving_review_count: 1,
+      require_last_push_approval: true,
     },
     restrictions: null,
+    allow_force_pushes: false,
+    allow_deletions: false,
   };
 }
 
@@ -39,7 +43,7 @@ function detectRepo() {
     const remotes = ['origin', 'upstream'];
     for (const remote of remotes) {
       try {
-        const url = execSync(`git remote get-url ${remote}`, {
+        const url = execFileSync('git', ['remote', 'get-url', remote], {
           encoding: 'utf8',
           stdio: ['pipe', 'pipe', 'ignore'],
         }).trim();
@@ -96,7 +100,9 @@ function configureBranchProtection(options) {
   try {
     const endpoint = `repos/${options.repo}/branches/${options.branch}/protection`;
     console.log(`Applying branch protection on ${endpoint}...`);
-    const output = execSync(`gh api -X PUT ${endpoint} --input "${tmpFile}"`, {
+    // Arguments are passed as a list, never through a shell, so a crafted
+    // --repo or --branch value cannot run commands.
+    const output = execFileSync('gh', ['api', '-X', 'PUT', endpoint, '--input', tmpFile], {
       encoding: 'utf8',
     });
     console.log(`Branch protection successfully applied to ${options.repo}:${options.branch}`);
@@ -112,7 +118,7 @@ function verifyBranchProtection(options) {
   const endpoint = `repos/${options.repo}/branches/${options.branch}/protection`;
   console.log(`Verifying branch protection on ${endpoint}...`);
   try {
-    const output = execSync(`gh api ${endpoint}`, {
+    const output = execFileSync('gh', ['api', endpoint], {
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -120,15 +126,19 @@ function verifyBranchProtection(options) {
 
     const checks = data.required_status_checks?.contexts || [];
     const hasQualityGate = checks.includes('Quality gate');
+    const hasMalwareScan = checks.includes('Malware indicator scan');
+    const hasPrQuality = checks.includes('PR quality');
     const isStrict = Boolean(data.required_status_checks?.strict);
     const reviews = data.required_pull_request_reviews?.required_approving_review_count || 0;
     const hasApproval = reviews >= 1;
 
     console.log(`Status check 'Quality gate': ${hasQualityGate ? 'PASS' : 'FAIL'}`);
+    console.log(`Status check 'Malware indicator scan': ${hasMalwareScan ? 'PASS' : 'FAIL'}`);
+    console.log(`Status check 'PR quality': ${hasPrQuality ? 'PASS' : 'FAIL'}`);
     console.log(`Strict up-to-date required: ${isStrict ? 'PASS' : 'FAIL'}`);
     console.log(`Approving reviews required (>= 1): ${hasApproval ? `PASS (${reviews})` : 'FAIL'}`);
 
-    const valid = hasQualityGate && isStrict && hasApproval;
+    const valid = hasQualityGate && hasMalwareScan && hasPrQuality && isStrict && hasApproval;
     return { valid, data, checks, isStrict, reviews };
   } catch (err) {
     console.error(`Failed to verify branch protection: ${err.message}`);
