@@ -299,6 +299,7 @@ The end-to-end suite drives a browser against the whole stack. See
 - [Staging](docs/staging.md) — the staging environment and its configuration
 - [Running PostgreSQL](docs/database-operations.md) — connections, pooling, backups and production sizing
 - [Design](docs/design.md) — the Figma file and the screens designed in it
+- [Contributor Onboarding](docs/onboarding.md) — step-by-step setup and first pull request guide
 
 ## Community
 
