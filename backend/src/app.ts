@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response, Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { docsRouter } from './api/routes/docs';
 import { apiRouter } from './api/routes';
 import { errorHandler } from './api/middleware/errorHandler';
 import { notFound } from './api/middleware/notFound';
@@ -12,6 +13,13 @@ import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
 
 const app: Application = express();
+
+// Public API documentation. Kept outside /api/v1 so the documentation URL
+// remains stable across API version changes.
+app.use('/api/docs', docsRouter);
+
+// All resource routes live under the /api/v1 version prefix.
+app.use('/api/v1', csrfProtection, apiRouter);
 
 app.use((_req, res, next) => {
   res.setHeader(
