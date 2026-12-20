@@ -64,6 +64,25 @@ export class StellarError extends Error {
   }
 }
 
+/**
+ * A Horizon or Soroban RPC call that exceeded its configured timeout. Surfaces
+ * as a 504 gateway timeout through the existing StellarError mapping, so call
+   sites and the Express error handler treat it like any other mapped upstream
+ * failure rather than an opaque hang.
+ */
+export class StellarTimeoutError extends StellarError {
+  readonly code = 'STELLAR_TIMEOUT';
+
+  constructor(operation: string, timeoutMs: number, cause?: unknown) {
+    super(`${operation} timed out after ${timeoutMs}ms`, {
+      status: 504,
+      cause,
+    });
+    this.name = 'StellarTimeoutError';
+    Object.setPrototypeOf(this, StellarTimeoutError.prototype);
+  }
+}
+
 /** Transaction-level result codes Horizon can report for a rejected submission. */
 const TRANSACTION_MESSAGES: Record<string, string> = {
   tx_failed: 'one or more operations in the transaction failed',
