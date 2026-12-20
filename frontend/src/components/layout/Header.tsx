@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import { WalletConnect } from '@/components/wallet/WalletConnect';
 import { ThemeToggle } from './ThemeToggle';
+import { NotificationsInbox } from './NotificationsInbox';
 import styles from './Header.module.css';
 
 export interface HeaderNavLink {
@@ -65,6 +66,7 @@ export function Header({ links = DEFAULT_LINKS }: HeaderProps) {
         )}
 
         <div className={styles.actions}>
+          <NotificationsInbox />
           <ThemeToggle />
           {isDesktop && <WalletConnect />}
           {!isDesktop && (
