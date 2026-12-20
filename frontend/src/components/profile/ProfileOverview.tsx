@@ -8,6 +8,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { KycStatusBadge } from '@/components/profile/KycStatusBadge';
+import { TrustlinesSection } from '@/components/profile/TrustlinesSection';
 import { useBalances, type Balance } from '@/hooks/useBalances';
 import { useKycStatus } from '@/hooks/useKycStatus';
 import { useMemberships, type Membership } from '@/hooks/useMemberships';
@@ -82,6 +83,7 @@ export function ProfileOverview() {
     connected,
     connecting,
     network,
+    networkPassphrase,
     expectedNetwork,
     networkMismatch,
     connect,
@@ -224,6 +226,16 @@ export function ProfileOverview() {
           </ul>
         )}
       </Card>
+
+      <TrustlinesSection
+        publicKey={publicKey}
+        memberships={memberships}
+        networkPassphrase={networkPassphrase}
+        networkMismatch={networkMismatch}
+        onTrustlineAdded={() => {
+          void mutate();
+        }}
+      />
 
       <Card className={styles.card}>
         <h2 className={styles.sectionTitle}>Communities</h2>
