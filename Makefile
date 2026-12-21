@@ -26,6 +26,7 @@ help:
 	@echo "  $(CYAN)make test-backend $(RESET)  Run backend tests only"
 	@echo "  $(CYAN)make test-frontend$(RESET)  Run frontend tests only"
 	@echo "  $(CYAN)make test-e2e     $(RESET)  Run the Playwright suite (needs the Docker Compose stack)"
+	@echo "  $(CYAN)make deploy-governance-testnet$(RESET)  Deploy or initialize governance on testnet"
 	@echo "  $(CYAN)make coverage     $(RESET)  Run tests with coverage reports"
 	@echo "  $(CYAN)make migrate      $(RESET)  Apply pending database migrations"
 	@echo "  $(CYAN)make seed         $(RESET)  Seed the database with development data"
@@ -108,6 +109,10 @@ test-frontend:
 .PHONY: test-e2e
 test-e2e:
 	cd frontend && npm run test:e2e
+
+.PHONY: deploy-governance-testnet
+deploy-governance-testnet:
+	bash scripts/contracts/deploy-governance.sh
 
 .PHONY: coverage
 coverage:

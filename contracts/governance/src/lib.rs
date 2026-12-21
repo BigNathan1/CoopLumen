@@ -293,6 +293,18 @@ pub struct VotingPowerUndelegatedEvent {
     pub former_delegatee: Address,
 }
 
+/// Emitted when a voter changes their choice during an active voting period.
+#[contractevent(topics = ["vote_changed"])]
+pub struct VoteChangedEvent {
+    #[topic]
+    pub proposal_id: u64,
+    #[topic]
+    pub voter: Address,
+    pub previous_choice: VoteChoice,
+    pub new_choice: VoteChoice,
+    pub weight: i128,
+}
+
 /// Scope that pauses the whole protocol.
 const GLOBAL_SCOPE: &str = "Global";
 
@@ -637,30 +649,75 @@ impl GovernanceContract {
             represented.push_back(delegator);
         }
 
-        let mut weight = 0_i128;
+        let previous_vote: Option<Vote> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Vote(proposal_id, voter.clone()));
+        if previous_vote
+            .as_ref()
+            .is_some_and(|vote| vote.choice == choice)
+        {
+            return Err(GovernanceError::AlreadyVoted);
+        }
+
         for account in represented.iter() {
-            if env
+            let vote_used = env
                 .storage()
                 .instance()
-                .has(&DataKey::VoteUsed(proposal_id, account.clone()))
-                || env
-                    .storage()
-                    .instance()
-                    .has(&DataKey::Vote(proposal_id, account.clone()))
-            {
+                .has(&DataKey::VoteUsed(proposal_id, account.clone()));
+            let has_vote = env
+                .storage()
+                .instance()
+                .has(&DataKey::Vote(proposal_id, account.clone()));
+
+            if previous_vote.is_some() {
+                // A re-vote may reuse the markers created by this voter's
+                // original ballot, but must not overwrite another account's vote.
+                if !vote_used || (account != voter && has_vote) {
+                    return Err(GovernanceError::AlreadyVoted);
+                }
+            } else if vote_used || has_vote {
                 return Err(GovernanceError::AlreadyVoted);
             }
-
-            weight = weight
-                .checked_add(token_client.balance(&account))
-                .ok_or(GovernanceError::Overflow)?;
         }
+
+        // Preserve the original represented weight on a re-vote. This avoids
+        // changing participation when balances move after the first ballot and
+        // remains compatible with proposal-level snapshot weighting.
+        let weight = if let Some(previous_vote) = previous_vote.as_ref() {
+            previous_vote.weight
+        } else {
+            let mut weight = 0_i128;
+            for account in represented.iter() {
+                weight = weight
+                    .checked_add(token_client.balance(&account))
+                    .ok_or(GovernanceError::Overflow)?;
+            }
+            weight
+        };
 
         if weight <= 0 {
             return Err(GovernanceError::NoVotingPower);
         }
 
-        match choice {
+        if let Some(previous_vote) = previous_vote.as_ref() {
+            match &previous_vote.choice {
+                VoteChoice::For => {
+                    proposal.votes_for = proposal
+                        .votes_for
+                        .checked_sub(weight)
+                        .ok_or(GovernanceError::Overflow)?;
+                }
+                VoteChoice::Against => {
+                    proposal.votes_against = proposal
+                        .votes_against
+                        .checked_sub(weight)
+                        .ok_or(GovernanceError::Overflow)?;
+                }
+            }
+        }
+
+        match &choice {
             VoteChoice::For => {
                 proposal.votes_for = proposal
                     .votes_for
@@ -677,7 +734,7 @@ impl GovernanceContract {
 
         let vote_record = Vote {
             voter: voter.clone(),
-            choice,
+            choice: choice.clone(),
             weight,
         };
 
@@ -692,6 +749,17 @@ impl GovernanceContract {
         env.storage()
             .instance()
             .set(&DataKey::Proposal(proposal_id), &proposal);
+
+        if let Some(previous_vote) = previous_vote {
+            VoteChangedEvent {
+                proposal_id,
+                voter,
+                previous_choice: previous_vote.choice,
+                new_choice: choice,
+                weight,
+            }
+            .publish(&env);
+        }
 
         Ok(())
     }
@@ -1972,7 +2040,7 @@ fn bounded_limit(limit: Option<u32>) -> u32 {
 #[cfg(test)]
 mod test {
     use super::*;
-    use soroban_sdk::testutils::{Address as _, Ledger as _};
+    use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
     use soroban_sdk::token::StellarAssetClient;
     use soroban_sdk::{vec, Env};
 
@@ -2112,6 +2180,40 @@ mod test {
     }
 
     #[test]
+    fn test_cast_vote_replaces_choice_and_updates_tallies() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let proposer = Address::generate(&env);
+        let voter = Address::generate(&env);
+        let other_voter = Address::generate(&env);
+        let sac = StellarAssetClient::new(&env, &token);
+        sac.mint(&voter, &500);
+        sac.mint(&other_voter, &200);
+
+        let id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Changeable ballot"),
+            &String::from_str(&env, "Update a choice before the deadline"),
+            &vec![&env],
+        );
+        client.cast_vote(&id, &VoteChoice::For, &voter);
+        client.cast_vote(&id, &VoteChoice::Against, &other_voter);
+
+        let events_before_change = env.events().all().events().len();
+        client.cast_vote(&id, &VoteChoice::Against, &voter);
+        // Event logs cover the last invocation only, so read them before any
+        // other contract call.
+        let events_after_change = env.events().all().events().len();
+
+        let proposal = client.get_proposal(&id);
+        assert_eq!(proposal.votes_for, 0);
+        assert_eq!(proposal.votes_against, 700);
+        let updated_vote = client.get_vote(&id, &voter);
+        assert_eq!(updated_vote.choice, VoteChoice::Against);
+        assert_eq!(updated_vote.weight, 500);
+        assert_eq!(events_after_change, events_before_change + 1);
+    }
+
+    #[test]
     fn test_delegatee_votes_with_current_delegated_power() {
         let (env, _admin, _token_admin, token, client) = setup_test();
         let proposer = Address::generate(&env);
@@ -2136,6 +2238,36 @@ mod test {
         assert_eq!(client.get_delegators(&delegatee), vec![&env, delegator]);
         assert_eq!(client.get_proposal(&id).votes_for, 1_100);
         assert_eq!(client.get_vote(&id, &delegatee).weight, 1_100);
+    }
+
+    #[test]
+    fn test_revote_preserves_delegated_weight() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let proposer = Address::generate(&env);
+        let delegator = Address::generate(&env);
+        let delegatee = Address::generate(&env);
+        let sac = StellarAssetClient::new(&env, &token);
+        sac.mint(&delegator, &700);
+        sac.mint(&delegatee, &300);
+        client.delegate(&delegator, &delegatee);
+
+        let id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Delegated ballot change"),
+            &String::from_str(&env, "Keep the original represented weight"),
+            &vec![&env],
+        );
+        client.cast_vote(&id, &VoteChoice::For, &delegatee);
+        sac.mint(&delegator, &500);
+        client.cast_vote(&id, &VoteChoice::Against, &delegatee);
+
+        let proposal = client.get_proposal(&id);
+        assert_eq!(proposal.votes_for, 0);
+        assert_eq!(proposal.votes_against, 1_000);
+        let updated_vote = client.get_vote(&id, &delegatee);
+        assert_eq!(updated_vote.choice, VoteChoice::Against);
+        assert_eq!(updated_vote.weight, 1_000);
+        assert_eq!(client.get_delegation(&delegator), Some(delegatee));
     }
 
     #[test]
@@ -2279,15 +2411,19 @@ mod test {
         let actions = vec![&env];
 
         let id = client.create_proposal(&proposer, &title, &desc, &actions);
+        client.cast_vote(&id, &VoteChoice::For, &voter);
 
-        // Fast forward ledger timestamp past voting_ends_at
+        // A re-vote is also forbidden once voting_ends_at has passed.
         env.ledger().set_timestamp(1_000_000 + 86401);
 
         let err = client
-            .try_cast_vote(&id, &VoteChoice::For, &voter)
+            .try_cast_vote(&id, &VoteChoice::Against, &voter)
             .unwrap_err()
             .unwrap();
         assert_eq!(err, GovernanceError::VotingPeriodEnded);
+        let proposal = client.get_proposal(&id);
+        assert_eq!(proposal.votes_for, 500);
+        assert_eq!(proposal.votes_against, 0);
     }
 
     // finalize_proposal tests

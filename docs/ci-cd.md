@@ -17,7 +17,7 @@ expensive jobs run only for the areas that changed:
 | ----------- | ------------------------------------------ | ---------------------------------------------- |
 | `backend`   | `backend/**`                               | `test-backend`, `build`                        |
 | `frontend`  | `frontend/**`                              | `test-frontend`, `build`                       |
-| `contracts` | `contracts/**`, `Cargo.toml`, `Cargo.lock` | `test-contracts`                               |
+| `contracts` | `contracts/**`, `Cargo.toml`, `Cargo.lock`, `backend/src/contracts/generated/**`, `scripts/contracts/generate-governance-bindings.sh` | `test-contracts` |
 | `e2e`       | backend or frontend                        | `e2e`                                          |
 | `docker`    | backend or frontend                        | `docker-build`, then `trivy-scan`              |
 | `scripts`   | `scripts/**`, `deploy/**`, `.github/**`    | `deploy-scripts` (shell and Node script tests) |
@@ -51,7 +51,7 @@ the runtime is a one-line change.
 | `test-backend`   | Jest against real Postgres 16 and Redis 7 service containers; migrations run first; tests run serially (`--runInBand --coverage`) to avoid race conditions on a shared DB. Coverage goes to SonarCloud and, when `CODECOV_TOKEN` is set, Codecov           | 20 min  |
 | `test-frontend`  | Jest (jsdom) for components and hooks (`--runInBand --coverage`), with coverage uploaded to Codecov when `CODECOV_TOKEN` is set                                                                                                                            | 20 min  |
 | `changes`        | Classifies changed paths for the path filters above                                                                                                                                                                                                        | 5 min   |
-| `test-contracts` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and `cargo test --workspace` for the Soroban governance contract crate                                                                                                                       | 20 min  |
+| `test-contracts` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test --workspace`, and a release `wasm32v1-none` build optimized with Binaryen; the optimized WASM must fit the committed governance size budget and its byte size is written to the job summary | 20 min  |
 | `e2e`            | Boots the full Docker Compose stack (`docker-compose.yml` + `docker-compose.e2e.yml`), runs migrations, executes the Playwright suite (`npm run test:e2e`) and uploads the `playwright-report` artifact                                                    | 30 min  |
 | `build`          | `npm run build` for both packages — catches build-only breakage that `tsc --noEmit` alone misses (e.g. Next.js server/client boundary errors)                                                                                                              | —       |
 | `docker-build`   | `docker build` for both `Dockerfile`s (the production image path); also checks the backend image ships the migration runner and its `.sql` files                                                                                                           | —       |
@@ -61,6 +61,11 @@ the runtime is a one-line change.
 | `deploy-scripts` | ShellCheck on `scripts/deploy/*.sh`; tests for health polling, blue/green deploy (migrations, failure, rollback), smoke tests and chat notifications; validates the prod compose and nginx config                                                          | 15 min  |
 | `sonarcloud`     | SonarCloud analysis and quality gate on the backend and frontend, using the lcov reports from the test jobs. Skipped with a warning when `SONAR_TOKEN` is unavailable (see below)                                                                          | 20 min  |
 | `quality-gate`   | Aggregates `changes`, `lint`, `typecheck`, `test-backend`, `test-frontend`, `test-contracts`, `e2e`, `build`, `docker-build`, `trivy-scan`, `deploy-scripts`, `sonarcloud` and `commitlint` into one pass/fail. Point branch protection at this single job | —       |
+
+The optimized governance artifact is capped by `contracts/governance/wasm-size-budget.json`.
+`scripts/check-governance-wasm-size.mjs` prints the size and budget and adds both to the Actions job
+summary. Its Node tests include an over-budget measurement to prove a size regression fails the
+check without needing to commit a deliberately bloated contract.
 
 > **Why `security-audit` is not in `quality-gate`:** A new upstream CVE would
 > immediately block every open PR without giving the team time to triage or

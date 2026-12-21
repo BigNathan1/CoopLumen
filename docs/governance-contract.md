@@ -20,6 +20,48 @@ The build produces
 `target/wasm32v1-none/release/cooplumen_governance.wasm`. The interface command
 is the authoritative way to inspect the ABI embedded in a particular build.
 
+## Repeatable testnet deployment
+
+For a guarded testnet deploy, use `make deploy-governance-testnet`. The script
+builds and optimizes the contract, reuses `GOVERNANCE_CONTRACT_ID` or the local
+`GOVERNANCE_CONTRACT_ALIAS` when provided, and initializes an existing contract
+only if `get_config` shows it is not initialized. It refuses every network other
+than `testnet`.
+
+Set these values in the shell; do not commit a signer secret or `.env` file:
+
+```bash
+export STELLAR_NETWORK=testnet
+export STELLAR_SOURCE_ACCOUNT=wave-testnet-deployer # Stellar CLI key alias
+export GOVERNANCE_ADMIN_ADDRESS=G...                 # public Stellar account
+export GOVERNANCE_TOKEN_ADDRESS=C...                 # token account or contract
+export GOVERNANCE_VOTING_PERIOD=86400
+export GOVERNANCE_QUORUM_BPS=5000
+export GOVERNANCE_TOTAL_SUPPLY=1000000000
+```
+
+Preview the validated settings without building or submitting a transaction:
+
+```bash
+DRY_RUN=true make deploy-governance-testnet
+```
+
+Omit `DRY_RUN` only when you intend to deploy or initialize on the public
+Stellar testnet. The CLI alias is local to the machine; copy the printed
+contract ID into the PR validation notes, never the source account's secret.
+
+## TypeScript bindings
+
+`scripts/contracts/generate-governance-bindings.sh write` builds the WASM, runs
+`stellar contract bindings typescript`, and keeps the SDK-free ABI types and
+function signatures in `backend/src/contracts/generated/governance.ts`. The
+backend's `stellar.ts` imports that ABI so a renamed function or changed
+argument fails `npm run type-check`. `check` mode diffs the committed file
+against a fresh generation, and CI runs it after the WASM build to catch stale
+bindings. The current ABI has no `get_proposals`/`community_id` entry or
+`votes_abstain` field, even though the backend still decodes them; reconciling
+that is a separate follow-up.
+
 ## ABI
 
 All integer types below are Soroban integers. Every function returns a Soroban
@@ -29,7 +71,7 @@ All integer types below are Soroban integers. Every function returns a Soroban
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `initialize`                   | `admin: Address`, `governance_token: Address`, `voting_period: u64`, `quorum_bps: u32`, `total_supply: i128` | `()`                             | One-time configuration. Rejects a zero voting period, quorum above 10,000 basis points, or non-positive supply. It does not require address authorization. |
 | `create_proposal`              | `proposer: Address`, `title: String`, `description: String`, `actions: Vec<String>`                          | `u64` proposal ID                | Requires `proposer` authorization. IDs start at 1. The title must be non-empty.                                                                            |
-| `cast_vote`                    | `proposal_id: u64`, `choice: VoteChoice`, `voter: Address`                                                   | `()`                             | Requires `voter` authorization. Reads the voter's current governance-token balance and permits one vote per proposal.                                      |
+| `cast_vote`                    | `proposal_id: u64`, `choice: VoteChoice`, `voter: Address`                                                   | `()`                             | Requires `voter` authorization. A voter may change their choice while the proposal is active; a re-vote preserves the original represented weight and emits `vote_changed`. |
 | `finalize_proposal`            | `proposal_id: u64`                                                                                           | `ProposalStatus`                 | Permissionless after the voting window. `votes_for > votes_against` passes; a tie rejects.                                                                 |
 | `execute_proposal`             | `proposal_id: u64`, `executor: Address`                                                                      | `()`                             | Requires `executor` authorization. The proposal must be passed and participation must meet quorum.                                                         |
 | `get_config`                   | none                                                                                                         | `Config`                         | Read-only; returns the singleton configuration.                                                                                                            |
