@@ -4,13 +4,10 @@ import Link from 'next/link';
 import { KycStatusBadge } from '@/components/profile/KycStatusBadge';
 import type { Community } from '@/hooks/useCommunities';
 import { useKycStatus } from '@/hooks/useKycStatus';
+import { useTranslation } from '@/hooks/useLocale';
 import styles from './CommunityCard.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
 
-/**
- * A community as rendered on the discovery page: the API shape plus the
- * discovery-only metrics the list endpoint layers on top of it.
- */
 export type DiscoverableCommunity = Community & {
   member_count?: number;
   token_count?: number;
@@ -23,25 +20,26 @@ interface Props {
 }
 
 export function CommunityCard({ community, onJoin }: Props): React.JSX.Element {
+  const { t } = useTranslation();
   const createdDate = new Date(community.created_at).toLocaleDateString();
-  // The issuer's KYC outcome; the badge is omitted while it is unknown.
   const { data: kycData } = useKycStatus(community.issuer_public_key);
 
-  // Fall back to the issuer key while the API is still filling in ids.
   const communityId = community.id || community.issuer_public_key;
 
   const handleJoinClick = (e: React.MouseEvent<HTMLButtonElement>): void => {
-    e.preventDefault(); // Prevents the card's Link wrapper from routing
+    e.preventDefault();
     e.stopPropagation();
     if (onJoin) onJoin(communityId);
   };
+
+  const isJoined = Boolean(community.is_joined);
 
   return (
     <article className={styles.card}>
       <Link
         href={`/communities/${communityId}`}
         className={styles.linkOverlay}
-        aria-label={`View details for ${community.name}`}
+        aria-label={t('community.viewDetails', { name: community.name })}
       />
 
       <div className={styles.content}>
@@ -56,18 +54,18 @@ export function CommunityCard({ community, onJoin }: Props): React.JSX.Element {
         )}
 
         <div className={styles.meta}>
-          <span>Issuer: {community.issuer_public_key.slice(0, 8)}…</span>
-          <span>Created {createdDate}</span>
+          <span>{t('community.issuer')}: {community.issuer_public_key.slice(0, 8)}…</span>
+          <span>{t('community.created')} {createdDate}</span>
         </div>
 
         <div className={styles.metrics}>
           <div className={styles.metric}>
             <span className={styles.metricValue}>{community.member_count ?? 0}</span>
-            <span className={styles.metricLabel}> Members</span>
+            <span className={styles.metricLabel}> {t('community.members')}</span>
           </div>
           <div className={styles.metric}>
             <span className={styles.metricValue}>{community.token_count ?? 0}</span>
-            <span className={styles.metricLabel}> Tokens</span>
+            <span className={styles.metricLabel}> {t('community.tokens')}</span>
           </div>
         </div>
       </div>
@@ -75,11 +73,11 @@ export function CommunityCard({ community, onJoin }: Props): React.JSX.Element {
       <div className={styles.actions}>
         <button
           onClick={handleJoinClick}
-          disabled={community.is_joined}
-          className={community.is_joined ? styles.buttonJoined : styles.buttonJoin}
-          aria-label={community.is_joined ? `Joined ${community.name}` : `Join ${community.name}`}
+          disabled={isJoined}
+          className={isJoined ? styles.buttonJoined : styles.buttonJoin}
+          aria-label={isJoined ? t('community.joinedCommunity', { name: community.name }) : t('community.joinCommunity', { name: community.name })}
         >
-          {community.is_joined ? 'Joined' : 'Join Community'}
+          {isJoined ? t('community.joined') : t('community.joinCommunity')}
         </button>
       </div>
     </article>

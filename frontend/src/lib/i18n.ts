@@ -15,6 +15,10 @@ import en from '../../messages/en.json';
 import sw from '../../messages/sw.json';
 import { inlineJson } from './inlineJson';
 
+/** English catalog and Swahili catalog, kept in lockstep by the i18n tests. */
+const ENGLISH_CATALOG = en as MessageCatalog;
+const SWAHILI_CATALOG = sw as MessageCatalog;
+
 /** A leaf translation. */
 export type MessageValue = string;
 
@@ -116,6 +120,38 @@ export function translate(catalog: MessageCatalog, key: string, vars?: MessageVa
 export function createTranslator(locale: string): (key: string, vars?: MessageVars) => string {
   const catalog = getMessages(locale);
   return (key, vars) => translate(catalog, key, vars);
+}
+
+/**
+ * Translates a message that came from `schemas.ts` zod rules.
+ *
+ * Schema messages are authored in English in `schemas.ts` and shown verbatim
+ * under the field. They live in the `validation` group, so the English text is
+ * matched against the English catalog to find the key, and the active catalog's
+ * value for that key is returned. Unknown (e.g. backend-generated) messages are
+ * returned unchanged.
+ */
+export function translateSchemaMessage(
+  message: string,
+  locale: string = DEFAULT_LOCALE
+): MessageValue {
+  const english = ENGLISH_CATALOG.validation;
+  const target = getMessages(locale).validation;
+
+  if (
+    english &&
+    typeof english === 'object' &&
+    target &&
+    typeof target === 'object'
+  ) {
+    for (const [key, value] of Object.entries(english)) {
+      if (value === message) {
+        const translated = target[key];
+        if (typeof translated === 'string') return translated;
+      }
+    }
+  }
+  return message;
 }
 
 /** Reads the stored locale, or `null` when none is stored. */

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCommunity } from '@/hooks/useCommunities';
 import { TokenManagement } from './TokenManagement';
+import { useTranslation } from '@/hooks/useLocale';
 import styles from './CommunityTokensView.module.css';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function CommunityTokensView({ communityId }: Props) {
+  const { t } = useTranslation();
   const { data: community, error, isLoading } = useCommunity(communityId);
 
   return (
@@ -19,13 +21,15 @@ export function CommunityTokensView({ communityId }: Props) {
       </Link>
 
       <div className={styles.header}>
-        <h1 className={styles.title}>{isLoading ? 'Loading…' : (community?.name ?? 'Tokens')}</h1>
-        <p className={styles.subtitle}>Tokens issued for this community.</p>
+        <h1 className={styles.title}>
+          {isLoading ? 'Loading…' : community?.name ?? 'Tokens'}
+        </h1>
+        <p className={styles.subtitle}>{t('tokens.tokensIssuedForCommunity')}</p>
       </div>
 
       {error && (
         <div className={styles.communityError} role="alert">
-          Could not load this community.
+          {t('tokens.couldNotLoadCommunity')}
         </div>
       )}
 

@@ -104,6 +104,16 @@ export function useTranslation(): {
   locale: Locale;
   direction: Direction;
 } {
-  const { t, locale, direction } = useLocale();
+  const context = useContext(LocaleContext);
+  if (!context) {
+    // Isolated rendering (unit tests, storybook) still works by falling back
+    // to the English catalog; inside the app LocaleProvider is always present.
+    return {
+      t: createTranslator(DEFAULT_LOCALE),
+      locale: DEFAULT_LOCALE,
+      direction: getDirection(DEFAULT_LOCALE),
+    };
+  }
+  const { t, locale, direction } = context;
   return { t, locale, direction };
 }

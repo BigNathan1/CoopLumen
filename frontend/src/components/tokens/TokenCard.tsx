@@ -3,21 +3,16 @@
 import type { Token } from '@/hooks/useTokens';
 import styles from './TokenCard.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
+import { useTranslation } from '@/hooks/useLocale';
 
 interface Props {
   token: Token;
 }
 
-/** Shortens a Stellar address to `GABC…WXYZ` for compact display. */
 function shortAddress(address: string): string {
   return address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
 
-/**
- * Groups the integer part and rounds the fraction to `decimals` places, working
- * in BigInt so large fixed-point supplies keep every digit (a JavaScript number
- * cannot hold 999999999999.1234567 exactly).
- */
 function formatSupply(value: string, decimals: number | null): string {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
   if (!match) return value;
@@ -34,11 +29,15 @@ function formatSupply(value: string, decimals: number | null): string {
 }
 
 export function TokenCard({ token }: Props) {
+  const { t } = useTranslation();
+
   return (
     <article className={styles.card}>
       <div className={styles.header}>
         <span className={styles.code}>{token.asset_code}</span>
-        {token.name && <span className={styles.name}>{sanitizeUserText(token.name)}</span>}
+        {token.name && (
+          <span className={styles.name}>{sanitizeUserText(token.name)}</span>
+        )}
       </div>
 
       {token.description && (
@@ -46,19 +45,17 @@ export function TokenCard({ token }: Props) {
       )}
 
       <div className={styles.supply}>
-        <span className={styles.supplyValue}>
-          {formatSupply(token.total_supply, token.decimals)}
-        </span>
-        <span className={styles.supplyLabel}>total supply</span>
+        <span className={styles.supplyValue}>{formatSupply(token.total_supply, token.decimals)}</span>
+        <span className={styles.supplyLabel}>{t('tokens.totalSupply')}</span>
       </div>
 
       <dl className={styles.meta}>
         <div className={styles.metaRow}>
-          <dt>Issuer</dt>
+          <dt>{t('tokens.issuerLabel')}</dt>
           <dd title={token.asset_issuer}>{shortAddress(token.asset_issuer)}</dd>
         </div>
         <div className={styles.metaRow}>
-          <dt>Distributor</dt>
+          <dt>{t('tokens.distributorLabel')}</dt>
           <dd title={token.distributor_address}>{shortAddress(token.distributor_address)}</dd>
         </div>
       </dl>

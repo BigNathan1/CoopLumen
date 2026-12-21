@@ -1,4 +1,17 @@
+import { translateSchemaMessage } from './i18n';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
+
+export function translateFieldErrors(
+  errors: Record<string, string>,
+  locale: string
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(errors).map(([path, message]) => [
+      path,
+      translateSchemaMessage(message, locale),
+    ])
+  );
+}
 
 /**
  * Maps a field-to-message validation result onto react-hook-form while keeping
