@@ -2,6 +2,7 @@ import { Request, Response, NextFunction, Router } from 'express';
 import { z } from 'zod';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
 import { StellarService } from '../../contracts/stellar';
+import { deserializeXdr, type XdrTransactionDetails } from '../../contracts/xdrDetails';
 import {
   unsignedPaymentSchema,
   submitTransactionSchema,
@@ -295,6 +296,59 @@ transactionRouter.get(
     try {
       const { hash } = req.params;
       const transaction = await StellarService.getTransaction(hash);
+
+      let decoded: XdrTransactionDetails | undefined;
+      if (typeof transaction.envelope_xdr === 'string' && transaction.envelope_xdr.trim()) {
+        try {
+          decoded = deserializeXdr(transaction.envelope_xdr);
+        } catch {
+          // Return the Horizon record even when XDR decoding is unavailable.
+        }
+      }
+
+      const [loans, proposals] = await Promise.all([
+        db
+          .query<{ loan_id: string; community_id: string | null }>(
+            `SELECT lr.loan_id, l.community_id
+             FROM loan_repayments lr
+             LEFT JOIN loans l ON l.id = lr.loan_id
+             WHERE lr.stellar_tx_hash = $1
+             LIMIT 5`,
+            [hash]
+          )
+          .catch(() => []),
+        db
+          .query<{ id: string; title: string; community_id: string }>(
+            `SELECT id, title, community_id
+             FROM proposals
+             WHERE stellar_tx_hash = $1
+             LIMIT 5`,
+            [hash]
+          )
+          .catch(() => []),
+      ]);
+
+      const related = {
+        loans: loans.map((row) => ({ id: row.loan_id, communityId: row.community_id })),
+        proposals: proposals.map((row) => ({
+          id: row.id,
+          title: row.title,
+          communityId: row.community_id,
+        })),
+      };
+      const hasRelated = related.loans.length > 0 || related.proposals.length > 0;
+
+      if (decoded || hasRelated) {
+        res.status(200).json({
+          data: transaction,
+          meta: {
+            ...(decoded ? { decoded } : {}),
+            ...(hasRelated ? { related } : {}),
+          },
+        });
+        return;
+      }
+
       res.status(200).json({ data: transaction });
     } catch (error) {
       const mapped = mapHorizonError(error);
