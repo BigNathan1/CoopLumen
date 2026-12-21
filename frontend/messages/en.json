@@ -41,5 +41,30 @@
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "network": "Unable to reach the CoopLumen API. Check your connection and try again."
+  },
+  "membership": {
+    "requestTitle": "Join this community",
+    "messageLabel": "Message (optional)",
+    "messagePlaceholder": "Tell the admins why you would like to join…",
+    "requestButton": "Request to join",
+    "submitting": "Sending request…",
+    "statusPending": "Your join request is pending admin review.",
+    "statusApproved": "Your join request was approved.",
+    "statusDeclined": "Your join request was declined.",
+    "requestError": "Could not send join request.",
+    "queueTitle": "Pending join requests",
+    "queueLoading": "Loading join requests…",
+    "queueEmpty": "No pending join requests.",
+    "queueError": "Could not load join requests.",
+    "approve": "Approve",
+    "approving": "Approving…",
+    "decline": "Decline",
+    "declining": "Declining…",
+    "declineReasonLabel": "Reason for declining",
+    "declineReasonPlaceholder": "Share a brief reason…",
+    "declineReasonRequired": "Please enter a reason before declining.",
+    "approvedFeedback": "Request approved and member added.",
+    "declinedFeedback": "Request declined.",
+    "actionError": "Could not update join request."
   }
 }
