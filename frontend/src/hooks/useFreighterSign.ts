@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { isConnected, isAllowed, signTransaction } from '@stellar/freighter-api';
+import { isConnected, isAllowed, getNetworkDetails, signTransaction } from '@stellar/freighter-api';
 
 const DEFAULT_NETWORK = process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? 'TESTNET';
 
@@ -66,8 +66,26 @@ export function useFreighterSign(defaultXdr?: string): UseFreighterSignResult {
           throw new Error('Freighter is not authorized for this application.');
         }
 
+        const expectedPassphrase = NETWORK_PASSPHRASES[network] ?? network;
+        if (typeof getNetworkDetails === 'function') {
+          const walletNetwork = await getNetworkDetails();
+          if (walletNetwork.error) {
+            throw new Error(walletNetwork.error.message);
+          }
+          if (
+            walletNetwork.networkPassphrase &&
+            walletNetwork.networkPassphrase !== expectedPassphrase
+          ) {
+            const actualLabel = walletNetwork.network || 'a different network';
+            const expectedLabel = network === 'PUBLIC' ? 'MAINNET' : network;
+            throw new Error(
+              `Wrong network: Freighter is connected to ${actualLabel}, but this app expects ${expectedLabel}. Switch networks in Freighter before signing.`
+            );
+          }
+        }
+
         const { signedTxXdr, error: signError } = await signTransaction(targetXdr, {
-          networkPassphrase: NETWORK_PASSPHRASES[network] ?? network,
+          networkPassphrase: expectedPassphrase,
         });
         if (signError) {
           throw new Error(signError.message);
