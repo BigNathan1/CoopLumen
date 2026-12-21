@@ -69,3 +69,32 @@ export const adminTokensQuerySchema = z.object({
 });
 
 export type AdminTokensQuery = z.infer<typeof adminTokensQuerySchema>;
+
+export const swapQuoteQuerySchema = z.object({
+  sourceCode: assetCode,
+  sourceIssuer: stellarPublicKey.optional(),
+  destCode: assetCode,
+  destIssuer: stellarPublicKey.optional(),
+  amount,
+  slippageBps: z.coerce.number().int().min(0).max(5_000).default(50),
+});
+
+export const swapBuildSchema = z.object({
+  senderPublicKey: stellarPublicKey,
+  sourceCode: assetCode,
+  sourceIssuer: stellarPublicKey.optional(),
+  destCode: assetCode,
+  destIssuer: stellarPublicKey.optional(),
+  amount,
+  destMin: amount,
+  path: z
+    .array(
+      z.object({
+        assetType: z.string().min(1),
+        assetCode: assetCode.optional(),
+        assetIssuer: stellarPublicKey.optional(),
+      })
+    )
+    .max(5)
+    .optional(),
+});

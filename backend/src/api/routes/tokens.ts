@@ -1,6 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { z } from 'zod';
+import {
+  buildUnsignedSwapTransaction,
+  findStrictSendSwapQuote,
+  type SwapPathAsset,
+} from '../../contracts/dex';
 import { buildUnsignedIssueAsset, getAssetHolders, getTotalSupply } from '../../contracts/assets';
 import { buildUnsignedTrustline } from '../../contracts/trustlines';
 import { buildBatchPayment } from '../../contracts/batchPayments';
@@ -16,6 +21,8 @@ import {
   buildIssueTokenSchema,
   buildTrustlineTokenSchema,
   submitTokenXdrSchema,
+  swapBuildSchema,
+  swapQuoteQuerySchema,
   adminTokensQuerySchema,
 } from '../schemas/token';
 import { isValidStellarPublicKey } from '../utils/stellar';
@@ -513,6 +520,109 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
     res.status(mapped.status).json({ data: null, error: mapped.message });
   }
 });
+
+/**
+ * GET /api/v1/tokens/swap/quote
+ * Quotes a strict-send DEX swap between two Stellar assets using Horizon paths.
+ * Returns `{ data: null, meta: { emptyReason: 'no_path' } }` when no market path exists.
+ */
+tokenRouter.get('/swap/quote', async (req: Request, res: Response, next: NextFunction) => {
+  const parsed = swapQuoteQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({
+      data: null,
+      error: 'Invalid query parameters',
+      meta: {
+        errors: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      },
+    });
+    return;
+  }
+
+  const { sourceCode, sourceIssuer, destCode, destIssuer, amount, slippageBps } = parsed.data;
+  try {
+    const quote = await findStrictSendSwapQuote({
+      sourceAsset: { code: sourceCode, issuer: sourceIssuer },
+      destAsset: { code: destCode, issuer: destIssuer },
+      sourceAmount: amount,
+      slippageBps,
+    });
+
+    if (!quote) {
+      res.status(200).json({ data: null, meta: { emptyReason: 'no_path' } });
+      return;
+    }
+
+    res.status(200).json({ data: quote });
+  } catch (err) {
+    if ((err as { response?: unknown }).response) {
+      const mapped = mapHorizonError(err);
+      res.status(mapped.status).json({ data: null, error: mapped.message });
+      return;
+    }
+    if ((err as { status?: number }).status === 400) {
+      res.status(400).json({ data: null, error: (err as Error).message });
+      return;
+    }
+    next(err);
+  }
+});
+
+/**
+ * POST /api/v1/tokens/swap/build
+ * Builds an unsigned `pathPaymentStrictSend` XDR transaction for wallet signing.
+ */
+tokenRouter.post(
+  '/swap/build',
+  validateBody(swapBuildSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    const {
+      senderPublicKey,
+      sourceCode,
+      sourceIssuer,
+      destCode,
+      destIssuer,
+      amount,
+      destMin,
+      path,
+    } = req.body as {
+      senderPublicKey: string;
+      sourceCode: string;
+      sourceIssuer?: string;
+      destCode: string;
+      destIssuer?: string;
+      amount: string;
+      destMin: string;
+      path?: SwapPathAsset[];
+    };
+
+    try {
+      const xdr = await buildUnsignedSwapTransaction({
+        senderPublicKey,
+        sourceAsset: { code: sourceCode, issuer: sourceIssuer },
+        destAsset: { code: destCode, issuer: destIssuer },
+        sourceAmount: amount,
+        destMin,
+        path,
+      });
+      res.status(200).json({ data: { xdr } });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      if ((err as { status?: number }).status === 400) {
+        res.status(400).json({ data: null, error: (err as Error).message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
 
 /**
  * GET /api/v1/tokens/:assetCode/:issuer
