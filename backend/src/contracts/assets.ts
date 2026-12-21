@@ -1,5 +1,8 @@
 import {
   Asset,
+  AuthClawbackEnabledFlag,
+  AuthFlag,
+  AuthRevocableFlag,
   Keypair,
   Memo,
   TransactionBuilder,
@@ -11,7 +14,7 @@ import { MemoInput, buildMemo } from './memo';
 import { TimeBoundsInput, applyTimeBounds, resolveTimeBounds } from './timeBounds';
 import { invalidateBalanceCache } from '../cache/balances';
 import { withSequenceRetry } from './sequenceCache';
-import { invalidInput, withMappedHorizonError } from './errors';
+import { StellarError, invalidInput, withMappedHorizonError } from './errors';
 import {
   assertAssetCode,
   assertPositiveAmount,
@@ -27,6 +30,34 @@ export interface IssueAssetParams {
   amount: string;
   memo?: MemoInput;
   timeBounds?: TimeBoundsInput;
+  /**
+   * Opt-in Stellar `AUTH_CLAWBACK_ENABLED` (with required `AUTH_REVOCABLE`)
+   * set atomically on the issuer before the initial supply payment.
+   * Trade-off: allows the issuing community to recover tokens from any holder
+   * wallet (e.g. lost keys), meaning holders must trust the issuer not to
+   * claw back tokens arbitrarily.
+   */
+  clawbackEnabled?: boolean;
+}
+
+export interface BuildUnsignedClawbackRecoveryParams {
+  issuerPublicKey: string;
+  assetCode: string;
+  fromPublicKey: string;
+  toPublicKey: string;
+  amount: string;
+  memo?: MemoInput;
+}
+
+/**
+ * Computes Stellar issuer `setFlags` when clawback is explicitly opted into.
+ * Stellar requires `AUTH_REVOCABLE` alongside `AUTH_CLAWBACK_ENABLED`.
+ */
+export function resolveClawbackSetFlags(clawbackEnabled?: boolean): AuthFlag | undefined {
+  if (!clawbackEnabled) {
+    return undefined;
+  }
+  return (AuthRevocableFlag | AuthClawbackEnabledFlag) as AuthFlag;
 }
 
 export interface BurnAssetParams {
@@ -87,10 +118,11 @@ function parseIssueAssetParams(params: IssueAssetParams): Keypair {
  */
 export async function issueAsset(params: IssueAssetParams): Promise<string> {
   const operation = 'issueAsset';
-  const { assetCode, distributorPublicKey, amount, memo, timeBounds } = params;
+  const { assetCode, distributorPublicKey, amount, memo, timeBounds, clawbackEnabled } = params;
 
   const issuerKeypair = parseIssueAssetParams(params);
   const issuerPublicKey = issuerKeypair.publicKey();
+  const clawbackFlags = resolveClawbackSetFlags(clawbackEnabled);
   const logContext = {
     operation,
     assetCode,
@@ -98,6 +130,7 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
     distributorPublicKey,
     amount,
     hasMemo: memo !== undefined,
+    clawbackEnabled: Boolean(clawbackEnabled),
   };
 
   logger.info('Issuing community token', logContext);
@@ -123,6 +156,10 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
 
       if (builtMemo) {
         txBuilder.addMemo(builtMemo);
+      }
+
+      if (clawbackFlags !== undefined) {
+        txBuilder.addOperation(Operation.setOptions({ setFlags: clawbackFlags }));
       }
 
       txBuilder.addOperation(
@@ -168,6 +205,11 @@ export interface BuildUnsignedIssueAssetParams {
   distributorPublicKey: string;
   amount: string;
   memo?: MemoInput;
+  /**
+   * Opt-in Stellar `AUTH_CLAWBACK_ENABLED` (with required `AUTH_REVOCABLE`)
+   * set atomically on the issuer before the initial supply payment.
+   */
+  clawbackEnabled?: boolean;
 }
 
 /**
@@ -181,22 +223,101 @@ export interface BuildUnsignedIssueAssetParams {
 export async function buildUnsignedIssueAsset(
   params: BuildUnsignedIssueAssetParams
 ): Promise<string> {
-  const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo } = params;
+  const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo, clawbackEnabled } =
+    params;
 
   const network = StellarService.getNetwork();
   const account = await StellarService.loadAccount(issuerPublicKey);
   const asset = new Asset(assetCode, issuerPublicKey);
+  const clawbackFlags = resolveClawbackSetFlags(clawbackEnabled);
 
   const txBuilder = new TransactionBuilder(account, {
     fee: BASE_FEE,
     networkPassphrase: network,
-  }).addOperation(
+  });
+
+  if (clawbackFlags !== undefined) {
+    txBuilder.addOperation(Operation.setOptions({ setFlags: clawbackFlags }));
+  }
+
+  txBuilder.addOperation(
     Operation.payment({
       destination: distributorPublicKey,
       asset,
       amount,
     })
   );
+
+  const builtMemo = buildMemo(memo);
+  if (builtMemo) {
+    txBuilder.addMemo(builtMemo);
+  }
+
+  return txBuilder.setTimeout(30).build().toXDR();
+}
+
+/**
+ * Builds an unsigned atomic recovery transaction that claws back tokens from a
+ * lost/compromised wallet (`Operation.clawback`) and immediately pays the same
+ * amount to the member's replacement wallet (`Operation.payment`).
+ *
+ * Requires the issuer account to have `AUTH_CLAWBACK_ENABLED` set on-chain.
+ * The caller MUST enforce governance proposal or multisig approval before
+ * building and record the attempt in `audit_log`.
+ */
+export async function buildUnsignedClawbackRecovery(
+  params: BuildUnsignedClawbackRecoveryParams
+): Promise<string> {
+  const operation = 'buildUnsignedClawbackRecovery';
+  const { issuerPublicKey, assetCode, fromPublicKey, toPublicKey, amount, memo } = params;
+
+  assertPublicKey(operation, 'issuerPublicKey', issuerPublicKey);
+  assertAssetCode(operation, 'assetCode', assetCode);
+  assertPublicKey(operation, 'fromPublicKey', fromPublicKey);
+  assertPublicKey(operation, 'toPublicKey', toPublicKey);
+  assertPositiveAmount(operation, 'amount', amount);
+
+  if (fromPublicKey === toPublicKey) {
+    throw invalidInput(operation, 'toPublicKey must differ from fromPublicKey.');
+  }
+  if (fromPublicKey === issuerPublicKey || toPublicKey === issuerPublicKey) {
+    throw invalidInput(
+      operation,
+      'fromPublicKey and toPublicKey must differ from the issuing account.'
+    );
+  }
+
+  const network = StellarService.getNetwork();
+  const issuerAccount = await StellarService.loadAccount(issuerPublicKey);
+
+  const flags = (issuerAccount as { flags?: { auth_clawback_enabled?: boolean } }).flags;
+  if (!flags?.auth_clawback_enabled) {
+    throw new StellarError(
+      `${operation} failed: issuer account does not have AUTH_CLAWBACK_ENABLED set.`,
+      { status: 409 }
+    );
+  }
+
+  const asset = new Asset(assetCode, issuerPublicKey);
+
+  const txBuilder = new TransactionBuilder(issuerAccount, {
+    fee: BASE_FEE,
+    networkPassphrase: network,
+  })
+    .addOperation(
+      Operation.clawback({
+        asset,
+        from: fromPublicKey,
+        amount,
+      })
+    )
+    .addOperation(
+      Operation.payment({
+        destination: toPublicKey,
+        asset,
+        amount,
+      })
+    );
 
   const builtMemo = buildMemo(memo);
   if (builtMemo) {

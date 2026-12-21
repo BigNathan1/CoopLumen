@@ -1226,6 +1226,10 @@ paths:
                 amount:
                   { type: string, description: Decimal string amount with up to 7 decimal places }
                 memo: { type: string, maxLength: 28 }
+                clawbackEnabled:
+                  type: boolean
+                  description: >-
+                    Opt in to AUTH_CLAWBACK_ENABLED (with required AUTH_REVOCABLE) atomically before initial issuance. Trade-off: allows the issuer to take tokens back from holder wallets.
       responses:
         '200':
           description: Unsigned issuance transaction built successfully
@@ -1246,6 +1250,59 @@ paths:
         '401': { $ref: '#/components/schemas/ErrorResponse' }
         '403': { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/tokens/clawback/build-recovery:
+    post:
+      tags: [Tokens]
+      summary: Build an unsigned clawback recovery transaction for a lost wallet
+      description: >-
+        Builds an atomic unsigned transaction containing `Operation.clawback` from the old wallet followed by `Operation.payment` to the replacement wallet. Requires `AUTH_CLAWBACK_ENABLED` on the issuer, `admin` or `treasurer` role, and either a passed/executed governance proposal or an approved/executed multisig request for the community. Records every recovery in `audit_log`.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                [communityId, issuerPublicKey, assetCode, fromPublicKey, toPublicKey, amount]
+              properties:
+                communityId: { type: string, format: uuid }
+                issuerPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                fromPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                toPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                amount:
+                  { type: string, description: Decimal string amount with up to 7 decimal places }
+                proposalId: { type: string, format: uuid }
+                multisigRequestId: { type: string, format: uuid }
+                memo: { type: string, maxLength: 28 }
+      responses:
+        '200':
+          description: Unsigned clawback recovery transaction built and audit-logged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      xdr: { type: string }
+                      approvedBy:
+                        type: object
+                        properties:
+                          type: { type: string, enum: [proposal, multisig] }
+                          id: { type: string, format: uuid }
+                          status: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/schemas/ErrorResponse' }
+        '409': { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/tokens/build-trustline:
     post:

@@ -1,7 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { z } from 'zod';
-import { buildUnsignedIssueAsset, getAssetHolders, getTotalSupply } from '../../contracts/assets';
+import {
+  buildUnsignedClawbackRecovery,
+  buildUnsignedIssueAsset,
+  getAssetHolders,
+  getTotalSupply,
+} from '../../contracts/assets';
+import { StellarError } from '../../contracts/errors';
 import { buildUnsignedTrustline } from '../../contracts/trustlines';
 import { buildBatchPayment } from '../../contracts/batchPayments';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
@@ -13,6 +19,7 @@ import { requireAdmin, requireAuth, requireRole } from '../middleware/auth';
 import {
   buildAirdropSchema,
   buildBurnTokenSchema,
+  buildClawbackRecoverySchema,
   buildIssueTokenSchema,
   buildTrustlineTokenSchema,
   submitTokenXdrSchema,
@@ -162,21 +169,26 @@ tokenRouter.post(
   requireRole(['admin', 'treasurer']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo } = req.body as {
-        issuerPublicKey: string;
-        assetCode: string;
-        distributorPublicKey: string;
-        amount: string;
-        memo?: string;
-      };
+      const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo, clawbackEnabled } =
+        req.body as {
+          issuerPublicKey: string;
+          assetCode: string;
+          distributorPublicKey: string;
+          amount: string;
+          memo?: string;
+          clawbackEnabled?: boolean;
+        };
 
-      const xdr = await buildUnsignedIssueAsset({
+      const issueParams = {
         issuerPublicKey,
         assetCode,
         distributorPublicKey,
         amount,
         memo,
-      });
+        ...(clawbackEnabled !== undefined ? { clawbackEnabled } : {}),
+      };
+
+      const xdr = await buildUnsignedIssueAsset(issueParams);
 
       res.status(200).json({ data: { xdr } });
     } catch (err) {
@@ -513,6 +525,159 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
     res.status(mapped.status).json({ data: null, error: mapped.message });
   }
 });
+
+/**
+ * POST /api/v1/tokens/clawback/build-recovery
+ * Builds an unsigned atomic clawback-and-reissue transaction to recover a
+ * member's tokens from a lost or compromised wallet to their new wallet.
+ *
+ * Authorization requires:
+ * 1. Authenticated community admin or treasurer.
+ * 2. Either a passed/executed governance proposal OR an approved/executed
+ *    multisig request belonging to the same community.
+ *
+ * Every built recovery is recorded in `audit_log`.
+ */
+tokenRouter.post(
+  '/clawback/build-recovery',
+  requireAuth,
+  validateBody(buildClawbackRecoverySchema),
+  requireRole(['admin', 'treasurer']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const {
+        communityId,
+        issuerPublicKey,
+        assetCode,
+        fromPublicKey,
+        toPublicKey,
+        amount,
+        proposalId,
+        multisigRequestId,
+        memo,
+      } = req.body as {
+        communityId: string;
+        issuerPublicKey: string;
+        assetCode: string;
+        fromPublicKey: string;
+        toPublicKey: string;
+        amount: string;
+        proposalId?: string;
+        multisigRequestId?: string;
+        memo?: string;
+      };
+
+      const [community] = await db.query<CommunityRow>(
+        `SELECT asset_code, asset_issuer FROM communities WHERE id = $1 AND deleted_at IS NULL`,
+        [communityId]
+      );
+
+      if (!community) {
+        res.status(404).json({ data: null, error: 'Community not found' });
+        return;
+      }
+
+      if (community.asset_issuer !== issuerPublicKey || community.asset_code !== assetCode) {
+        res.status(400).json({
+          data: null,
+          error: 'Asset code and issuer must match the community token',
+        });
+        return;
+      }
+
+      let approvedBy: { type: 'proposal' | 'multisig'; id: string; status: string } | null = null;
+
+      if (proposalId) {
+        const [proposal] = await db.query<{ id: string; status: string }>(
+          `SELECT id, status FROM proposals WHERE id = $1 AND community_id = $2`,
+          [proposalId, communityId]
+        );
+        if (proposal && (proposal.status === 'passed' || proposal.status === 'executed')) {
+          approvedBy = { type: 'proposal', id: proposal.id, status: proposal.status };
+        } else if (!multisigRequestId) {
+          res.status(proposal ? 403 : 404).json({
+            data: null,
+            error: proposal
+              ? 'Governance proposal must be passed before clawback recovery can be built'
+              : 'Governance proposal not found for this community',
+          });
+          return;
+        }
+      }
+
+      if (!approvedBy && multisigRequestId) {
+        const [multisig] = await db.query<{ id: string; status: string }>(
+          `SELECT id, status FROM multisig_requests WHERE id = $1 AND community_id = $2`,
+          [multisigRequestId, communityId]
+        );
+        if (multisig && (multisig.status === 'approved' || multisig.status === 'executed')) {
+          approvedBy = { type: 'multisig', id: multisig.id, status: multisig.status };
+        } else {
+          res.status(multisig ? 403 : 404).json({
+            data: null,
+            error: multisig
+              ? 'Multisig request must be approved before clawback recovery can be built'
+              : 'Multisig request not found for this community',
+          });
+          return;
+        }
+      }
+
+      if (!approvedBy) {
+        res.status(403).json({
+          data: null,
+          error:
+            'Clawback recovery requires a passed governance proposal or approved multisig request',
+        });
+        return;
+      }
+
+      const xdr = await buildUnsignedClawbackRecovery({
+        issuerPublicKey,
+        assetCode,
+        fromPublicKey,
+        toPublicKey,
+        amount,
+        memo,
+      });
+
+      await db.query(
+        `INSERT INTO audit_log (actor_address, ip_address, action, resource_type, resource_id, before_state, after_state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          req.auth?.address ?? null,
+          req.ip ?? null,
+          'token_clawback_recovery',
+          'token',
+          `${assetCode}:${issuerPublicKey}`,
+          JSON.stringify({ communityId, fromPublicKey }),
+          JSON.stringify({
+            communityId,
+            assetCode,
+            issuerPublicKey,
+            fromPublicKey,
+            toPublicKey,
+            amount,
+            approvedBy,
+          }),
+        ]
+      );
+
+      res.status(200).json({ data: { xdr, approvedBy } });
+    } catch (err) {
+      if (err instanceof StellarError) {
+        res.status(err.status).json({ data: null, error: err.message });
+        return;
+      }
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
 
 /**
  * GET /api/v1/tokens/:assetCode/:issuer
