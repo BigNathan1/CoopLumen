@@ -53,6 +53,8 @@ pub enum GovernanceError {
     ProtocolPaused = 25,
     /// A pending upgrade already exists for this proposal id.
     UpgradeAlreadyPending = 26,
+    /// Proposer's voting power (including direct delegations) is below `proposal_threshold`.
+    BelowProposalThreshold = 27,
 }
 
 /// Lifecycle status of an on-chain proposal.
@@ -85,6 +87,8 @@ pub struct Config {
     /// The standard token interface has no `total_supply` accessor, so this
     /// is supplied at initialization time and trusted from there.
     pub total_supply: i128,
+    /// Minimum token balance (including direct delegations) required to create a proposal.
+    pub proposal_threshold: i128,
 }
 
 /// On-chain proposal record.
@@ -381,6 +385,27 @@ pub struct UpgradeExpiredEvent {
     pub proposal_id: String,
 }
 
+/// Computes an account's current voting power: its own balance plus direct delegators.
+fn effective_voting_power(
+    env: &Env,
+    config: &Config,
+    account: &Address,
+) -> Result<i128, GovernanceError> {
+    let token_client = token::Client::new(env, &config.governance_token);
+    let mut weight = token_client.balance(account);
+    let delegators: Vec<Address> = env
+        .storage()
+        .instance()
+        .get(&DataKey::Delegators(account.clone()))
+        .unwrap_or(Vec::new(env));
+    for delegator in delegators.iter() {
+        weight = weight
+            .checked_add(token_client.balance(&delegator))
+            .ok_or(GovernanceError::Overflow)?;
+    }
+    Ok(weight)
+}
+
 /// On-chain Governance smart contract for CoopLumen.
 #[contract]
 pub struct GovernanceContract;
@@ -395,11 +420,13 @@ impl GovernanceContract {
         voting_period: u64,
         quorum_bps: u32,
         total_supply: i128,
+        proposal_threshold: i128,
     ) -> Result<(), GovernanceError> {
         if env.storage().instance().has(&DataKey::Config) {
             return Err(GovernanceError::AlreadyInitialized);
         }
-        if voting_period == 0 || quorum_bps > 10_000 || total_supply <= 0 {
+        if voting_period == 0 || quorum_bps > 10_000 || total_supply <= 0 || proposal_threshold < 0
+        {
             return Err(GovernanceError::InvalidInput);
         }
 
@@ -409,6 +436,7 @@ impl GovernanceContract {
             voting_period,
             quorum_bps,
             total_supply,
+            proposal_threshold,
         };
         env.storage().instance().set(&DataKey::Config, &config);
 
@@ -444,6 +472,13 @@ impl GovernanceContract {
 
         if title.is_empty() {
             return Err(GovernanceError::InvalidInput);
+        }
+
+        if config.proposal_threshold > 0 {
+            let weight = effective_voting_power(&env, &config, &proposer)?;
+            if weight < config.proposal_threshold {
+                return Err(GovernanceError::BelowProposalThreshold);
+            }
         }
 
         let count: u64 = env
@@ -1995,7 +2030,7 @@ mod test {
         let contract_id = env.register(GovernanceContract, ());
         let client = GovernanceContractClient::new(&env, &contract_id);
 
-        client.initialize(&admin, &token, &86400, &5000, &10_000);
+        client.initialize(&admin, &token, &86400, &5000, &10_000, &0);
 
         (env, admin, token_admin, token, client)
     }
@@ -2516,7 +2551,7 @@ mod test {
         let client = GovernanceContractClient::new(&env, &contract_id);
 
         // quorum_bps = 0 → required = 0
-        client.initialize(&admin, &token, &86400, &0, &1_000_000);
+        client.initialize(&admin, &token, &86400, &0, &1_000_000, &0);
 
         let proposer = Address::generate(&env);
         let voter = Address::generate(&env);
@@ -3118,5 +3153,81 @@ mod test {
 
         let limited = client.get_pending_upgrades(&None, &Some(2));
         assert_eq!(limited.len(), 2);
+    }
+
+    #[test]
+    fn test_proposal_threshold_below_at_above_and_delegated() {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(1_000_000);
+
+        let admin = Address::generate(&env);
+        let token_admin = Address::generate(&env);
+        let token = env
+            .register_stellar_asset_contract_v2(token_admin)
+            .address();
+        let contract_id = env.register(GovernanceContract, ());
+        let client = GovernanceContractClient::new(&env, &contract_id);
+        let token_client = StellarAssetClient::new(&env, &token);
+
+        client.initialize(&admin, &token, &86400, &5000, &10_000, &100);
+
+        let below = Address::generate(&env);
+        let exact = Address::generate(&env);
+        let above = Address::generate(&env);
+        let delegatee = Address::generate(&env);
+        let delegator = Address::generate(&env);
+
+        token_client.mint(&below, &99);
+        token_client.mint(&exact, &100);
+        token_client.mint(&above, &150);
+        token_client.mint(&delegatee, &60);
+        token_client.mint(&delegator, &40);
+
+        let title = String::from_str(&env, "Threshold check");
+        let desc = String::from_str(&env, "Ensure spam proposals are blocked");
+        let actions = vec![&env, String::from_str(&env, "noop")];
+
+        // Below threshold fails
+        assert_eq!(
+            client
+                .try_create_proposal(&below, &title, &desc, &actions)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::BelowProposalThreshold
+        );
+
+        // Exactly at threshold succeeds
+        assert_eq!(client.create_proposal(&exact, &title, &desc, &actions), 1);
+
+        // Above threshold succeeds
+        assert_eq!(client.create_proposal(&above, &title, &desc, &actions), 2);
+
+        // Delegated power counts toward the threshold
+        client.delegate(&delegator, &delegatee);
+        assert_eq!(
+            client.create_proposal(&delegatee, &title, &desc, &actions),
+            3
+        );
+    }
+
+    #[test]
+    fn test_initialize_rejects_negative_proposal_threshold() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        let token = env
+            .register_stellar_asset_contract_v2(Address::generate(&env))
+            .address();
+        let contract_id = env.register(GovernanceContract, ());
+        let client = GovernanceContractClient::new(&env, &contract_id);
+
+        assert_eq!(
+            client
+                .try_initialize(&admin, &token, &86400, &5000, &10_000, &-1)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::InvalidInput
+        );
     }
 }
