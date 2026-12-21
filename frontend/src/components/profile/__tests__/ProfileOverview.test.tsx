@@ -11,6 +11,9 @@ jest.mock('@/hooks/useWallet');
 jest.mock('@/hooks/useBalances');
 jest.mock('@/hooks/useMemberships');
 jest.mock('@/hooks/useKycStatus');
+jest.mock('@/components/profile/ClaimableBalances', () => ({
+  ClaimableBalances: () => null,
+}));
 // Only the price hook is stubbed; `toUsdEquivalent` stays real so the test
 // asserts on the same formatting the component uses.
 jest.mock('@/hooks/useXlmPrice', () => ({

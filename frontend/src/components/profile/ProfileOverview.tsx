@@ -8,6 +8,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { KycStatusBadge } from '@/components/profile/KycStatusBadge';
+import { ClaimableBalances } from '@/components/profile/ClaimableBalances';
 import { useBalances, type Balance } from '@/hooks/useBalances';
 import { useKycStatus } from '@/hooks/useKycStatus';
 import { useMemberships, type Membership } from '@/hooks/useMemberships';
@@ -223,6 +224,8 @@ export function ProfileOverview() {
             })}
           </ul>
         )}
+
+        <ClaimableBalances publicKey={publicKey} />
       </Card>
 
       <Card className={styles.card}>

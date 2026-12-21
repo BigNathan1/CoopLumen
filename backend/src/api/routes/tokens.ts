@@ -322,6 +322,7 @@ tokenRouter.post(
           amount,
         })),
         memo,
+        useClaimableBalanceFallback: true,
       });
 
       res.status(200).json({ data: { xdr, recipientCount: members.length, amount } });
