@@ -1280,6 +1280,52 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/trustlines/build-sponsored:
+    post:
+      tags: [Transactions, Tokens]
+      summary: Build a CAP-33 sponsored-reserve trustline transaction signed by the community sponsor
+      description: >-
+        Produces a 3-operation transaction (`beginSponsoringFutureReserves`, `changeTrust`, `endSponsoringFutureReserves`), signs it with the community reserve sponsor key, enforces `RESERVE_SPONSOR_MAX_PER_COMMUNITY`, and returns the partially signed XDR for the member's wallet to co-sign and submit.
+      security:
+        - SessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [communityId, accountPublicKey, assetCode, assetIssuer]
+              properties:
+                communityId: { type: string, format: uuid }
+                accountPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                assetIssuer: { $ref: '#/components/schemas/StellarKey' }
+                limit: { type: string }
+      responses:
+        '200':
+          description: Sponsored trustline XDR built and signed by sponsor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [xdr, sponsorPublicKey, reserveXlm, remainingSponsored]
+                    properties:
+                      xdr: { type: string }
+                      sponsorPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                      reserveXlm: { type: string }
+                      remainingSponsored: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/schemas/ErrorResponse' }
+        '503': { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/tokens/build-airdrop:
     post:
       tags: [Tokens]
