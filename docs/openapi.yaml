@@ -910,6 +910,78 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/fees/sponsor:
+    post:
+      tags: [Fees]
+      summary: Sponsor network fees for a member-signed transaction via a fee-bump envelope
+      description: >
+        Verifies the member-signed inner transaction against community fee-sponsorship policy (allowed operation types, member source and signature, maximum fee, active community membership, and daily caps), records an audit log entry, wraps the inner transaction in a CAP-0015 fee-bump transaction signed by the configured community fee account, and submits it to Horizon.
+      security:
+        - SessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [communityId, signedXdr]
+              properties:
+                communityId:
+                  type: string
+                  format: uuid
+                signedXdr:
+                  type: string
+                  minLength: 1
+                  maxLength: 100000
+                  description: Base64-encoded inner transaction XDR signed by the authenticated member.
+      responses:
+        '200':
+          description: Sponsored fee-bump transaction submitted to Horizon
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [txHash, sponsorPublicKey, feeStroops, operationTypes, auditLogId]
+                    properties:
+                      txHash: { type: string }
+                      sponsorPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                      feeStroops: { type: string }
+                      operationTypes:
+                        type: array
+                        items: { type: string }
+                      auditLogId: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Non-member, source mismatch, or disallowed operation type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429':
+          description: Daily sponsored transaction or fee cap exceeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502':
+          description: Horizon unavailable or rejected submission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: Fee sponsorship key is not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/stream/payments:
     get:
       tags: [Stream]

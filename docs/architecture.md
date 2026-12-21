@@ -106,6 +106,30 @@ Member fills transfer form → POST /api/v1/transactions/unsigned
   → Balance updates via SWR poll
 ```
 
+### Sponsor fees for members without XLM (CAP-0015 fee-bump)
+
+New members with zero XLM cannot pay Stellar network fees on their own. The community fee account covers the network fee without ever seeing the member's private key:
+
+```
+Member signs inner XDR locally → POST /api/v1/fees/sponsor { communityId, signedXdr }
+  → Policy check (offline):
+      · Valid non-expired inner Transaction (not already a FeeBumpTransaction)
+      · Inner source (and any operation-level source) equals authenticated member
+      · Valid Ed25519 signature by the member over the inner transaction hash
+      · Every operation is in FEE_SPONSOR_ALLOWED_OPS (changeTrust, payment, pathPaymentStrictSend,
+        pathPaymentStrictReceive, claimClaimableBalance, invokeHostFunction)
+      · Outer CAP-0015 fee <= FEE_SPONSOR_MAX_FEE_STROOPS
+  → Policy check (transactional DB + advisory lock):
+      · Caller is an active member of communityId
+      · Member has not exceeded FEE_SPONSOR_DAILY_TX_CAP or FEE_SPONSOR_DAILY_STROOPS_CAP today (UTC)
+      · Writes `fee_bump_sponsored` reservation row to `audit_log`
+  → contracts/feeBump.submitFeeBumpTransaction() wraps & signs outer FeeBumpTransaction
+    with the community fee sponsor key (FEE_SPONSOR_COMMUNITY_SECRETS or FEE_SPONSOR_SECRET;
+    never logged or echoed in errors)
+  → Submits to Horizon and finalizes `audit_log` entry with `status: "submitted"` and `txHash`
+    (or `status: "failed"` on Horizon error so the daily cap is released)
+```
+
 ---
 
 ## Directory Structure
