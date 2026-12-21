@@ -98,3 +98,29 @@ CoopLumen's compliance mechanisms are deliberately focused on core safety primit
    - Daily allowances reset at UTC midnight rather than a sliding 24-hour window.
 5. **Mainnet Regulatory Compliance**:
    - Prior to operating on public mainnet with fiat-pegged anchors, communities must configure legal entities and establish partnerships with licensed anchors in their target operating jurisdictions.
+
+
+---
+
+## 6. Data Retention
+
+Grow-only tables are swept by a periodic retention job
+(`backend/src/jobs/retention.ts`, started from `backend/src/index.ts` every
+`RETENTION_INTERVAL_MS`, default 1 hour). Deletes run in batches of
+`RETENTION_BATCH_SIZE` rows (default 500) so no single statement locks a
+table for long, and the run holds a transaction-level advisory lock, so when
+several instances run the job only one sweeps and the rest skip. The job is
+idempotent.
+
+| Data                                    | Retention (default) | Config variable                    |
+| --------------------------------------- | ------------------- | ---------------------------------- |
+| `idempotency_keys` rows                 | 30 days from creation | `RETENTION_IDEMPOTENCY_KEY_DAYS` |
+| Read `notifications` (`read_at` set)    | 90 days from `read_at` | `RETENTION_READ_NOTIFICATION_DAYS` |
+| Unread `notifications`                  | Kept until read, then the row above applies | — |
+| Auth challenges                         | Not stored: in-memory only, 5-minute TTL, pruned on issue | — |
+
+After an idempotency key is deleted, a request retried with that key is
+treated as new rather than replaying the original response; clients must not
+retry writes beyond the retention window. Retention periods are operational
+defaults, not legal advice — communities should confirm them against the
+requirements of their jurisdiction before mainnet use.
