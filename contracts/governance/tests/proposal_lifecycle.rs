@@ -337,3 +337,112 @@ fn cancel_after_a_vote_is_rejected() {
         ProposalStatus::Active
     );
 }
+
+#[test]
+fn executed_config_proposal_changes_rules_for_later_proposals_only() {
+    let (env, token, contract) = configured_contract();
+    let client = GovernanceContractClient::new(&env, &contract);
+    let proposer = Address::generate(&env);
+    let voter = Address::generate(&env);
+    let executor = Address::generate(&env);
+    StellarAssetClient::new(&env, &token).mint(&voter, &600);
+
+    // In-flight proposal under the original rules: quorum 5_000 bps of the
+    // 1_000 supply requires 500 participation; it only gets 400.
+    let small_voter = Address::generate(&env);
+    StellarAssetClient::new(&env, &token).mint(&small_voter, &400);
+    let in_flight = create_simple_proposal(&env, &client, &proposer);
+    client.cast_vote(&in_flight, &VoteChoice::For, &small_voter);
+    assert_eq!(client.get_proposal(&in_flight).quorum_bps, 5_000);
+
+    // Config proposal: quorum 5_000 -> 1_000 bps, period 60 -> 120s.
+    let config_proposal = client.create_config_proposal(
+        &proposer,
+        &String::from_str(&env, "Lower quorum, longer voting"),
+        &String::from_str(&env, "Rule change"),
+        &Some(1_000),
+        &Some(120),
+    );
+    assert_eq!(
+        client
+            .get_config_change(&config_proposal)
+            .unwrap()
+            .new_quorum_bps,
+        Some(1_000)
+    );
+    client.cast_vote(&config_proposal, &VoteChoice::For, &voter);
+
+    env.ledger().set_timestamp(START_TIME + VOTING_PERIOD + 1);
+    assert_eq!(client.finalize_proposal(&in_flight), ProposalStatus::Passed);
+    assert_eq!(
+        client.finalize_proposal(&config_proposal),
+        ProposalStatus::Passed
+    );
+    client.execute_proposal(&config_proposal, &executor);
+
+    let config = client.get_config();
+    assert_eq!(config.quorum_bps, 1_000);
+    assert_eq!(config.voting_period, 120);
+    assert!(client.get_config_change(&config_proposal).is_none());
+
+    // The in-flight proposal keeps its original quorum snapshot: 400
+    // participation would clear the new 1_000 bps bar (100) but not the
+    // original 5_000 bps bar (500), and its window is unchanged.
+    assert_eq!(
+        client.get_proposal(&in_flight).voting_ends_at,
+        START_TIME + VOTING_PERIOD
+    );
+    assert_eq!(
+        client
+            .try_execute_proposal(&in_flight, &executor)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::InsufficientQuorum
+    );
+
+    // Proposals created afterwards use the new rules.
+    let later = create_simple_proposal(&env, &client, &proposer);
+    let later_proposal = client.get_proposal(&later);
+    assert_eq!(later_proposal.quorum_bps, 1_000);
+    assert_eq!(
+        later_proposal.voting_ends_at,
+        START_TIME + VOTING_PERIOD + 1 + 120
+    );
+}
+
+#[test]
+fn config_proposal_rejects_out_of_bounds_values() {
+    let (env, _token, contract) = configured_contract();
+    let client = GovernanceContractClient::new(&env, &contract);
+    let proposer = Address::generate(&env);
+    let title = String::from_str(&env, "Bad rules");
+    let description = String::from_str(&env, "Out of bounds");
+
+    for (quorum, period) in [
+        (Some(0), None),
+        (Some(10_001), None),
+        (None, Some(0)),
+        (None, Some(59)),
+        (None, Some(90 * 86_400 + 1)),
+        (None, None),
+    ] {
+        assert_eq!(
+            client
+                .try_create_config_proposal(&proposer, &title, &description, &quorum, &period)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::InvalidInput
+        );
+    }
+
+    // Boundary values are accepted.
+    assert!(client
+        .try_create_config_proposal(
+            &proposer,
+            &title,
+            &description,
+            &Some(10_000),
+            &Some(90 * 86_400),
+        )
+        .is_ok());
+}

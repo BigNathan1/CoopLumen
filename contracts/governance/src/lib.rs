@@ -111,6 +111,11 @@ pub struct Proposal {
     pub status: ProposalStatus,
     pub created_at: u64,
     pub voting_ends_at: u64,
+    /// Quorum in force when the proposal was created. Execution checks this
+    /// snapshot, so a later governance config change never rewrites the
+    /// rules of a proposal already in flight (the voting window is likewise
+    /// fixed by `voting_ends_at`).
+    pub quorum_bps: u32,
 }
 
 /// Individual vote record cast by an account.
@@ -243,6 +248,18 @@ pub struct PendingAdminTransfer {
     pub expires_at: u64,
 }
 
+/// A governance config change carried by one proposal.
+///
+/// `None` leaves that setting unchanged. Applied by `execute_proposal` when
+/// the carrying proposal passes and is executed; proposals created afterwards
+/// pick up the new values, in-flight proposals keep their snapshots.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConfigChange {
+    pub new_quorum_bps: Option<u32>,
+    pub new_voting_period: Option<u64>,
+}
+
 /// Contract storage keys.
 #[contracttype]
 pub enum DataKey {
@@ -275,6 +292,8 @@ pub enum DataKey {
     PendingUpgradeHashes,
     /// The accounts that approved one pending upgrade.
     UpgradeApprovals(String),
+    /// Config change carried by a proposal, addressed by proposal id.
+    ConfigChange(u64),
 }
 
 // Event topic symbols
@@ -330,6 +349,18 @@ pub struct ProposalCancelledEvent {
     pub proposer: Address,
 }
 
+/// Emitted when an executed proposal changes governance config.
+/// Carries old and new values for both settings, changed or not.
+#[contractevent(topics = ["config_changed"])]
+pub struct GovernanceConfigChangedEvent {
+    #[topic]
+    pub proposal_id: u64,
+    pub old_quorum_bps: u32,
+    pub new_quorum_bps: u32,
+    pub old_voting_period: u64,
+    pub new_voting_period: u64,
+}
+
 /// Emitted when an account delegates its voting power.
 #[contractevent(topics = ["delegated"])]
 pub struct VotingPowerDelegatedEvent {
@@ -361,6 +392,15 @@ const REASON_CANCELLED: &str = "Cancelled";
 
 /// Terminal reason of an admin transfer that lapsed.
 const REASON_EXPIRED: &str = "Expired";
+
+/// Lowest quorum a config-change proposal may set (0.01%).
+const MIN_QUORUM_BPS: u32 = 1;
+/// Highest quorum a config-change proposal may set (100%).
+const MAX_QUORUM_BPS: u32 = 10_000;
+/// Shortest voting period a config-change proposal may set, in seconds.
+const MIN_VOTING_PERIOD: u64 = 60;
+/// Longest voting period a config-change proposal may set (90 days).
+const MAX_VOTING_PERIOD: u64 = 90 * 86_400;
 
 /// Number of rows a bounded query returns when no limit is given.
 const DEFAULT_QUERY_LIMIT: u32 = 50;
@@ -558,6 +598,7 @@ impl GovernanceContract {
             status: ProposalStatus::Active,
             created_at: now,
             voting_ends_at,
+            quorum_bps: config.quorum_bps,
         };
 
         env.storage()
@@ -577,6 +618,44 @@ impl GovernanceContract {
         .publish(&env);
 
         Ok(proposal_id)
+    }
+
+    /// Create a proposal that changes quorum and/or voting period if executed.
+    ///
+    /// At least one of `new_quorum_bps` / `new_voting_period` must be set, and
+    /// each set value must be within the safe bounds (`MIN_QUORUM_BPS..=
+    /// MAX_QUORUM_BPS`, `MIN_VOTING_PERIOD..=MAX_VOTING_PERIOD` seconds);
+    /// out-of-bounds values are rejected here rather than at execution, so
+    /// voters never ballot on a change that cannot apply. The change itself
+    /// is applied by `execute_proposal` and only affects proposals created
+    /// afterwards.
+    pub fn create_config_proposal(
+        env: Env,
+        proposer: Address,
+        title: String,
+        description: String,
+        new_quorum_bps: Option<u32>,
+        new_voting_period: Option<u64>,
+    ) -> Result<u64, GovernanceError> {
+        validate_config_change(new_quorum_bps, new_voting_period)?;
+
+        let proposal_id =
+            Self::create_proposal(env.clone(), proposer, title, description, Vec::new(&env))?;
+        env.storage().instance().set(
+            &DataKey::ConfigChange(proposal_id),
+            &ConfigChange {
+                new_quorum_bps,
+                new_voting_period,
+            },
+        );
+        Ok(proposal_id)
+    }
+
+    /// Read the config change carried by a proposal, if any.
+    pub fn get_config_change(env: Env, proposal_id: u64) -> Option<ConfigChange> {
+        env.storage()
+            .instance()
+            .get(&DataKey::ConfigChange(proposal_id))
     }
 
     /// Delegate all current governance-token voting power to another account.
@@ -1009,7 +1088,7 @@ impl GovernanceContract {
 
         // required_participation = total_supply * quorum_bps / 10_000
         // Cast quorum_bps to i128 for the multiplication.
-        let quorum_bps_i128 = i128::from(config.quorum_bps);
+        let quorum_bps_i128 = i128::from(proposal.quorum_bps);
         let required = total_supply
             .checked_mul(quorum_bps_i128)
             .ok_or(GovernanceError::Overflow)?
@@ -1050,6 +1129,38 @@ impl GovernanceContract {
             #[allow(deprecated)]
             env.events()
                 .publish((TOPIC_PROPOSAL_EXECUTED, proposal_id), action.clone());
+        }
+
+        // 5. Governance config change, if this proposal carries one. Bounds
+        // were validated at creation; re-validating here keeps execution safe
+        // even if the bounds constants ever change between the two. The new
+        // values apply to proposals created from now on — in-flight proposals
+        // keep their quorum snapshot and voting window.
+        let change: Option<ConfigChange> = env
+            .storage()
+            .instance()
+            .get(&DataKey::ConfigChange(proposal_id));
+        if let Some(change) = change {
+            validate_config_change(change.new_quorum_bps, change.new_voting_period)?;
+            let mut updated = config.clone();
+            if let Some(quorum_bps) = change.new_quorum_bps {
+                updated.quorum_bps = quorum_bps;
+            }
+            if let Some(voting_period) = change.new_voting_period {
+                updated.voting_period = voting_period;
+            }
+            env.storage().instance().set(&DataKey::Config, &updated);
+            env.storage()
+                .instance()
+                .remove(&DataKey::ConfigChange(proposal_id));
+            GovernanceConfigChangedEvent {
+                proposal_id,
+                old_quorum_bps: config.quorum_bps,
+                new_quorum_bps: updated.quorum_bps,
+                old_voting_period: config.voting_period,
+                new_voting_period: updated.voting_period,
+            }
+            .publish(&env);
         }
 
         Ok(())
@@ -1913,6 +2024,27 @@ impl GovernanceContract {
 
         result
     }
+}
+
+/// Bounds check shared by config-proposal creation and execution.
+fn validate_config_change(
+    new_quorum_bps: Option<u32>,
+    new_voting_period: Option<u64>,
+) -> Result<(), GovernanceError> {
+    if new_quorum_bps.is_none() && new_voting_period.is_none() {
+        return Err(GovernanceError::InvalidInput);
+    }
+    if let Some(quorum_bps) = new_quorum_bps {
+        if !(MIN_QUORUM_BPS..=MAX_QUORUM_BPS).contains(&quorum_bps) {
+            return Err(GovernanceError::InvalidInput);
+        }
+    }
+    if let Some(voting_period) = new_voting_period {
+        if !(MIN_VOTING_PERIOD..=MAX_VOTING_PERIOD).contains(&voting_period) {
+            return Err(GovernanceError::InvalidInput);
+        }
+    }
+    Ok(())
 }
 
 fn remove_delegator(env: &Env, delegatee: &Address, delegator: &Address) {
