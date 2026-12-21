@@ -1225,6 +1225,12 @@ paths:
                 distributorPublicKey: { $ref: '#/components/schemas/StellarKey' }
                 amount:
                   { type: string, description: Decimal string amount with up to 7 decimal places }
+                homeDomain:
+                  {
+                    type: string,
+                    maxLength: 32,
+                    description: Optional issuer home_domain hostname (defaults to STELLAR_HOME_DOMAIN),
+                  }
                 memo: { type: string, maxLength: 28 }
       responses:
         '200':
@@ -1242,6 +1248,50 @@ paths:
                           type: string,
                           description: Base64-encoded unsigned Stellar transaction XDR,
                         }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/tokens/build-home-domain:
+    post:
+      tags: [Tokens]
+      summary: Build an unsigned setOptions transaction to set an issuer's home_domain
+      description: >-
+        Builds an unsigned XDR transaction with a `setOptions` operation setting `home_domain` on an already-issued token's issuer account. Requires `admin` or `treasurer` role in the community.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [issuerPublicKey]
+              properties:
+                communityId: { type: string, format: uuid, description: Optional community UUID }
+                issuerPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                homeDomain:
+                  {
+                    type: string,
+                    maxLength: 32,
+                    description: Optional hostname override (defaults to STELLAR_HOME_DOMAIN),
+                  }
+      responses:
+        '200':
+          description: Unsigned setOptions transaction built successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      xdr: { type: string }
+                      homeDomain: { type: string }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/schemas/ErrorResponse' }
         '403': { $ref: '#/components/schemas/ErrorResponse' }

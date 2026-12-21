@@ -1,7 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { z } from 'zod';
-import { buildUnsignedIssueAsset, getAssetHolders, getTotalSupply } from '../../contracts/assets';
+import {
+  buildUnsignedIssueAsset,
+  buildUnsignedSetHomeDomain,
+  getAssetHolders,
+  getTotalSupply,
+} from '../../contracts/assets';
 import { buildUnsignedTrustline } from '../../contracts/trustlines';
 import { buildBatchPayment } from '../../contracts/batchPayments';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
@@ -14,6 +19,7 @@ import {
   buildAirdropSchema,
   buildBurnTokenSchema,
   buildIssueTokenSchema,
+  buildSetHomeDomainSchema,
   buildTrustlineTokenSchema,
   submitTokenXdrSchema,
   adminTokensQuerySchema,
@@ -162,24 +168,69 @@ tokenRouter.post(
   requireRole(['admin', 'treasurer']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo } = req.body as {
-        issuerPublicKey: string;
-        assetCode: string;
-        distributorPublicKey: string;
-        amount: string;
-        memo?: string;
-      };
+      const { issuerPublicKey, assetCode, distributorPublicKey, amount, homeDomain, memo } =
+        req.body as {
+          issuerPublicKey: string;
+          assetCode: string;
+          distributorPublicKey: string;
+          amount: string;
+          homeDomain?: string;
+          memo?: string;
+        };
 
       const xdr = await buildUnsignedIssueAsset({
         issuerPublicKey,
         assetCode,
         distributorPublicKey,
         amount,
+        ...(homeDomain !== undefined && { homeDomain }),
         memo,
       });
 
       res.status(200).json({ data: { xdr } });
     } catch (err) {
+      if ((err as { status?: number }).status === 400) {
+        res.status(400).json({ data: null, error: (err as Error).message });
+        return;
+      }
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/tokens/build-home-domain
+ * Builds an unsigned setOptions transaction setting `home_domain` on an
+ * already-issued token's issuer account, for client-side signing.
+ */
+tokenRouter.post(
+  '/build-home-domain',
+  requireAuth,
+  validateBody(buildSetHomeDomainSchema),
+  requireRole(['admin', 'treasurer']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { issuerPublicKey, homeDomain } = req.body as {
+        issuerPublicKey: string;
+        homeDomain?: string;
+      };
+
+      const result = await buildUnsignedSetHomeDomain({
+        issuerPublicKey,
+        ...(homeDomain !== undefined && { homeDomain }),
+      });
+
+      res.status(200).json({ data: result });
+    } catch (err) {
+      if ((err as { status?: number }).status === 400) {
+        res.status(400).json({ data: null, error: (err as Error).message });
+        return;
+      }
       if ((err as { response?: unknown }).response) {
         const mapped = mapHorizonError(err);
         res.status(mapped.status).json({ data: null, error: mapped.message });
