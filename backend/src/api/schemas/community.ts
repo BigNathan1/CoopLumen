@@ -71,6 +71,26 @@ export const communityIdParamsSchema = z.object({
   id: z.string().uuid({ message: 'Community ID must be a valid UUID' }),
 });
 
+export const inviteIdParamsSchema = z.object({
+  id: z.string().uuid({ message: 'Community ID must be a valid UUID' }),
+  inviteId: z.string().uuid({ message: 'Invite ID must be a valid UUID' }),
+});
+
+export const createInviteSchema = z.object({
+  maxUses: z.number().int().positive().max(10_000).nullable().optional(),
+  expiresInHours: z
+    .number()
+    .positive()
+    .max(24 * 365)
+    .nullable()
+    .optional(),
+});
+
+export const redeemInviteSchema = z.object({
+  token: z.string().trim().min(10, { message: 'Invite token is required' }).max(200),
+  message: z.string().trim().max(500).optional(),
+});
+
 export const getCommunitiesQuerySchema = z.object({
   page: z.coerce
     .number()

@@ -9,6 +9,7 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimiter } from '../middleware/rateLimit';
 import { isValidStellarPublicKey } from '../utils/stellar';
 import { mapHorizonError } from '../utils/horizonError';
+import { checkInviteUsability, generateInviteToken, hashInviteToken } from '../utils/inviteToken';
 import {
   createCommunitySchema,
   updateCommunitySchema,
@@ -16,6 +17,9 @@ import {
   updateMemberSchema,
   setAvatarSchema,
   communityIdParamsSchema,
+  inviteIdParamsSchema,
+  createInviteSchema,
+  redeemInviteSchema,
   getCommunitiesQuerySchema,
 } from '../schemas/community';
 
@@ -806,6 +810,235 @@ communityRouter.post(
       }
       res.json({ data: result[0] });
     } catch (err) {
+      next(err);
+    }
+  }
+);
+
+interface CommunityInviteRow {
+  id: string;
+  community_id: string;
+  token_hash?: string;
+  created_by: string;
+  max_uses: number | null;
+  uses_count: number;
+  expires_at: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  created_at: string;
+}
+
+/**
+ * POST /api/v1/communities/:id/invites
+ * Creates a shareable invite link for admins. Only the token hash is stored.
+ */
+communityRouter.post(
+  '/:id/invites',
+  requireAuth,
+  requireRole(['admin']),
+  writeLimiter,
+  validateParams(communityIdParamsSchema),
+  validateBody(createInviteSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { maxUses = null, expiresInHours = null } = req.body as {
+        maxUses?: number | null;
+        expiresInHours?: number | null;
+      };
+      const [community] = await db.query<{ id: string }>(
+        'SELECT id FROM communities WHERE id = $1 AND deleted_at IS NULL',
+        [req.params.id]
+      );
+      if (!community) {
+        res.status(404).json({ data: null, error: 'Community not found' });
+        return;
+      }
+
+      const rawToken = generateInviteToken();
+      const tokenHash = hashInviteToken(rawToken);
+      const expiresAt =
+        expiresInHours !== null ? new Date(Date.now() + expiresInHours * 3_600_000) : null;
+
+      const [created] = await db.query<CommunityInviteRow>(
+        `INSERT INTO community_invites (community_id, token_hash, created_by, max_uses, expires_at)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, community_id, created_by, max_uses, uses_count, expires_at, revoked_at, revoked_by, created_at`,
+        [req.params.id, tokenHash, req.auth!.address, maxUses, expiresAt]
+      );
+
+      res.status(201).json({
+        data: {
+          ...created,
+          token: rawToken,
+          inviteUrl: `/communities/${req.params.id}/join?token=${encodeURIComponent(rawToken)}`,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/communities/:id/invites
+ * Lists invites for a community (admins only; never returns token hashes).
+ */
+communityRouter.get(
+  '/:id/invites',
+  requireAuth,
+  requireRole(['admin']),
+  validateParams(communityIdParamsSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rows = await db.query<CommunityInviteRow>(
+        `SELECT id, community_id, created_by, max_uses, uses_count, expires_at, revoked_at, revoked_by, created_at
+           FROM community_invites
+          WHERE community_id = $1
+          ORDER BY created_at DESC`,
+        [req.params.id]
+      );
+      res.json({ data: rows });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * DELETE /api/v1/communities/:id/invites/:inviteId
+ * Revokes an invite link (admins only).
+ */
+communityRouter.delete(
+  '/:id/invites/:inviteId',
+  requireAuth,
+  requireRole(['admin']),
+  writeLimiter,
+  validateParams(inviteIdParamsSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [revoked] = await db.query<CommunityInviteRow>(
+        `UPDATE community_invites
+            SET revoked_at = COALESCE(revoked_at, NOW()),
+                revoked_by = COALESCE(revoked_by, $1)
+          WHERE id = $2 AND community_id = $3
+          RETURNING id, community_id, created_by, max_uses, uses_count, expires_at, revoked_at, revoked_by, created_at`,
+        [req.auth!.address, req.params.inviteId, req.params.id]
+      );
+      if (!revoked) {
+        res.status(404).json({ data: null, error: 'Invite not found' });
+        return;
+      }
+      res.json({ data: revoked });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/communities/:id/invites/redeem
+ * Redeems a valid invite token while authenticated to join (or request to join).
+ */
+communityRouter.post(
+  '/:id/invites/redeem',
+  requireAuth,
+  writeLimiter,
+  validateParams(communityIdParamsSchema),
+  validateBody(redeemInviteSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const caller = req.auth!.address;
+      const { token, message } = req.body as { token: string; message?: string };
+      const tokenHash = hashInviteToken(token);
+
+      const outcome = await db.transaction(async (client) => {
+        const communityRes = await client.query<{
+          id: string;
+          settings: { inviteMode?: string } | null;
+        }>('SELECT id, settings FROM communities WHERE id = $1 AND deleted_at IS NULL', [
+          req.params.id,
+        ]);
+        const community = communityRes.rows[0];
+        if (!community) {
+          return { status: 404, error: 'Community not found' as const };
+        }
+
+        const inviteRes = await client.query<CommunityInviteRow>(
+          `SELECT id, community_id, created_by, max_uses, uses_count, expires_at, revoked_at, revoked_by, created_at
+             FROM community_invites
+            WHERE community_id = $1 AND token_hash = $2
+            FOR UPDATE`,
+          [req.params.id, tokenHash]
+        );
+        const invite = inviteRes.rows[0];
+        if (!invite) {
+          return { status: 404, error: 'Invite link is invalid' as const };
+        }
+
+        const usability = checkInviteUsability(invite);
+        if (usability === 'revoked') {
+          return { status: 410, error: 'This invite link has been revoked' as const };
+        }
+        if (usability === 'expired') {
+          return { status: 410, error: 'This invite link has expired' as const };
+        }
+        if (usability === 'exhausted') {
+          return { status: 410, error: 'This invite link has reached its use limit' as const };
+        }
+
+        const memberCheck = await client.query<{ stellar_address: string }>(
+          `SELECT stellar_address FROM members
+            WHERE community_id = $1 AND stellar_address = $2 AND deleted_at IS NULL`,
+          [req.params.id, caller]
+        );
+        if (memberCheck.rows.length > 0) {
+          return { status: 409, error: 'Already a member of this community' as const };
+        }
+
+        await client.query(
+          `UPDATE community_invites SET uses_count = uses_count + 1 WHERE id = $1`,
+          [invite.id]
+        );
+
+        if (community.settings?.inviteMode === 'request') {
+          const reqRes = await client.query<Record<string, unknown>>(
+            `INSERT INTO membership_requests (community_id, stellar_address, message)
+             VALUES ($1, $2, $3)
+             RETURNING *`,
+            [req.params.id, caller, message ?? 'Joined via invite link']
+          );
+          return { status: 201, data: { mode: 'request' as const, request: reqRes.rows[0] } };
+        }
+
+        const memberRes = await client.query<{
+          stellar_address: string;
+          role: string;
+          joined_at: string;
+        }>(
+          `INSERT INTO members (community_id, stellar_address, role)
+           VALUES ($1, $2, 'member')
+           ON CONFLICT (community_id, stellar_address)
+           DO UPDATE SET deleted_at = NULL
+           RETURNING stellar_address, role, joined_at`,
+          [req.params.id, caller]
+        );
+        return { status: 200, data: { mode: 'join' as const, member: memberRes.rows[0] } };
+      });
+
+      if ('error' in outcome) {
+        res.status(outcome.status).json({ data: null, error: outcome.error });
+        return;
+      }
+
+      res.status(outcome.status).json({ data: outcome.data });
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        res.status(409).json({
+          data: null,
+          error: 'A pending membership request already exists for this community',
+        });
+        return;
+      }
       next(err);
     }
   }
