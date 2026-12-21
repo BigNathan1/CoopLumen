@@ -57,6 +57,8 @@ pub enum GovernanceError {
     BelowProposalThreshold = 27,
     /// Delegatee has reached the maximum number of delegators allowed.
     TooManyDelegators = 28,
+    /// A proposal with votes cast can no longer be cancelled.
+    ProposalHasVotes = 29,
 }
 
 /// Lifecycle status of an on-chain proposal.
@@ -67,6 +69,8 @@ pub enum ProposalStatus {
     Passed,
     Rejected,
     Executed,
+    /// Withdrawn by the proposer before any vote was cast. Terminal.
+    Cancelled,
 }
 
 /// Choice made by a voter when casting a vote.
@@ -128,6 +132,7 @@ pub struct GovernanceAnalytics {
     pub passed_proposals: u64,
     pub rejected_proposals: u64,
     pub executed_proposals: u64,
+    pub cancelled_proposals: u64,
     pub total_voting_power_cast: i128,
     /// Average participation across every proposal, in basis points.
     pub voter_turnout_bps: u32,
@@ -315,6 +320,14 @@ pub struct ProposalFinalizedEvent {
     pub status: ProposalStatus,
     pub votes_for: i128,
     pub votes_against: i128,
+}
+
+/// Emitted when a proposer cancels a proposal before any vote is cast.
+#[contractevent(topics = ["prop_cancelled"])]
+pub struct ProposalCancelledEvent {
+    #[topic]
+    pub proposal_id: u64,
+    pub proposer: Address,
 }
 
 /// Emitted when an account delegates its voting power.
@@ -829,6 +842,54 @@ impl GovernanceContract {
         Ok(())
     }
 
+    /// Cancel a proposal before any vote is cast.
+    ///
+    /// Only the proposer may cancel, only while the proposal is `Active`, and
+    /// only with zero votes for and against — once anyone has voted the
+    /// proposal must run its course. `Cancelled` is terminal: voting,
+    /// finalising and executing all reject it through their status gates, and
+    /// the backend read model and UI already treat `cancelled` as terminal.
+    pub fn cancel_proposal(
+        env: Env,
+        proposal_id: u64,
+        proposer: Address,
+    ) -> Result<(), GovernanceError> {
+        proposer.require_auth();
+
+        if !env.storage().instance().has(&DataKey::Config) {
+            return Err(GovernanceError::NotInitialized);
+        }
+
+        let mut proposal: Proposal = env
+            .storage()
+            .instance()
+            .get(&DataKey::Proposal(proposal_id))
+            .ok_or(GovernanceError::ProposalNotFound)?;
+
+        if proposal.proposer != proposer {
+            return Err(GovernanceError::Unauthorized);
+        }
+        if proposal.status != ProposalStatus::Active {
+            return Err(GovernanceError::ProposalNotActive);
+        }
+        if proposal.votes_for != 0 || proposal.votes_against != 0 {
+            return Err(GovernanceError::ProposalHasVotes);
+        }
+
+        proposal.status = ProposalStatus::Cancelled;
+        env.storage()
+            .instance()
+            .set(&DataKey::Proposal(proposal_id), &proposal);
+
+        ProposalCancelledEvent {
+            proposal_id,
+            proposer,
+        }
+        .publish(&env);
+
+        Ok(())
+    }
+
     /// Finalise a proposal whose voting period has elapsed.
     ///
     /// Transitions the status from `Active` to `Passed` (votes_for > votes_against)
@@ -1025,6 +1086,7 @@ impl GovernanceContract {
         let mut passed_proposals = 0_u64;
         let mut rejected_proposals = 0_u64;
         let mut executed_proposals = 0_u64;
+        let mut cancelled_proposals = 0_u64;
         let mut total_voting_power_cast = 0_i128;
         let mut turnout_bps_total = 0_u64;
         let mut finalized_quorum_bps_total = 0_u64;
@@ -1067,6 +1129,9 @@ impl GovernanceContract {
                     executed_proposals += 1;
                     finalized_quorum_bps_total += u64::from(participation_bps);
                 }
+                // Terminal, but never put to a vote: counted on its own and
+                // kept out of the finalized/quorum/pass-rate denominators.
+                ProposalStatus::Cancelled => cancelled_proposals += 1,
             }
 
             proposal_id = proposal_id
@@ -1095,6 +1160,7 @@ impl GovernanceContract {
             passed_proposals,
             rejected_proposals,
             executed_proposals,
+            cancelled_proposals,
             total_voting_power_cast,
             voter_turnout_bps,
             average_quorum_bps,
@@ -2817,6 +2883,7 @@ mod test {
                 passed_proposals: 0,
                 rejected_proposals: 0,
                 executed_proposals: 0,
+                cancelled_proposals: 0,
                 total_voting_power_cast: 0,
                 voter_turnout_bps: 0,
                 average_quorum_bps: 0,

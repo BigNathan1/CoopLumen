@@ -245,3 +245,95 @@ fn proposal_creation_and_initialization_input_validation() {
         .unwrap();
     assert_eq!(err_title, GovernanceError::InvalidInput);
 }
+
+fn create_simple_proposal(env: &Env, client: &GovernanceContractClient, proposer: &Address) -> u64 {
+    client.create_proposal(
+        proposer,
+        &String::from_str(env, "Typo in the amount"),
+        &String::from_str(env, "Withdraw and recreate with the right figure"),
+        &vec![env, String::from_str(env, "action:noop")],
+    )
+}
+
+#[test]
+fn proposer_can_cancel_before_any_vote_and_cancelled_is_terminal() {
+    let (env, token, contract) = configured_contract();
+    let client = GovernanceContractClient::new(&env, &contract);
+    let proposer = Address::generate(&env);
+    let voter = Address::generate(&env);
+    StellarAssetClient::new(&env, &token).mint(&voter, &600);
+
+    let proposal_id = create_simple_proposal(&env, &client, &proposer);
+    client.cancel_proposal(&proposal_id, &proposer);
+
+    assert_eq!(
+        client.get_proposal(&proposal_id).status,
+        ProposalStatus::Cancelled
+    );
+    assert_eq!(client.get_analytics().cancelled_proposals, 1);
+
+    // Vote after cancel is rejected.
+    let error = client
+        .try_cast_vote(&proposal_id, &VoteChoice::For, &voter)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(error, GovernanceError::ProposalNotActive);
+
+    // Finalising and re-cancelling are rejected too.
+    env.ledger().set_timestamp(START_TIME + VOTING_PERIOD + 1);
+    assert_eq!(
+        client
+            .try_finalize_proposal(&proposal_id)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::ProposalNotActive
+    );
+    assert_eq!(
+        client
+            .try_cancel_proposal(&proposal_id, &proposer)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::ProposalNotActive
+    );
+}
+
+#[test]
+fn non_proposer_cannot_cancel() {
+    let (env, _token, contract) = configured_contract();
+    let client = GovernanceContractClient::new(&env, &contract);
+    let proposer = Address::generate(&env);
+    let stranger = Address::generate(&env);
+
+    let proposal_id = create_simple_proposal(&env, &client, &proposer);
+    let error = client
+        .try_cancel_proposal(&proposal_id, &stranger)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(error, GovernanceError::Unauthorized);
+    assert_eq!(
+        client.get_proposal(&proposal_id).status,
+        ProposalStatus::Active
+    );
+}
+
+#[test]
+fn cancel_after_a_vote_is_rejected() {
+    let (env, token, contract) = configured_contract();
+    let client = GovernanceContractClient::new(&env, &contract);
+    let proposer = Address::generate(&env);
+    let voter = Address::generate(&env);
+    StellarAssetClient::new(&env, &token).mint(&voter, &10);
+
+    let proposal_id = create_simple_proposal(&env, &client, &proposer);
+    client.cast_vote(&proposal_id, &VoteChoice::Against, &voter);
+
+    let error = client
+        .try_cancel_proposal(&proposal_id, &proposer)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(error, GovernanceError::ProposalHasVotes);
+    assert_eq!(
+        client.get_proposal(&proposal_id).status,
+        ProposalStatus::Active
+    );
+}
