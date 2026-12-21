@@ -319,7 +319,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
-          components: rustfmt, clippy
+          components: rustfmt, clippy, llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@6a1a3f8c858a4f4b5fca9f8c20ca8c4bbc5bc8a2 # v2
+        with:
+          tool: cargo-llvm-cov
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -329,8 +334,25 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run contract tests
-        run: cargo test --workspace
+      - name: Run contract tests with coverage
+        run: cargo llvm-cov --workspace --lcov --output-path coverage/lcov.info
+
+      - name: Upload contract coverage to Codecov
+        if: env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
+        with:
+          token: ${{ env.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+          flags: contracts
+          fail_ci_if_error: false
+
+      - name: Upload contract coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: contracts-coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
   e2e:
     name: E2E tests (Playwright)
