@@ -1,7 +1,12 @@
 import { useState, useCallback } from 'react';
 import { mutate } from 'swr';
 import { api } from '@/lib/api';
+import type { paths } from '@/lib/api-types';
 import type { Loan } from './useLoans';
+
+export type DisburseLoanInput = NonNullable<
+  paths['/api/v1/loans/{id}/disburse']['post']['requestBody']
+>['content']['application/json'];
 
 /** Revalidate every cached loan list and reputation view after a lifecycle change. */
 function revalidate(): Promise<unknown> {
@@ -44,8 +49,7 @@ export function useLoanActions(loanId: string) {
   }, []);
 
   const disburse = useCallback(
-    (params?: { stellarTxHash?: string; note?: string }) =>
-      run(() => send(`${loanId}/disburse`, 'POST', params)),
+    (params?: DisburseLoanInput) => run(() => send(`${loanId}/disburse`, 'POST', params)),
     [loanId, run]
   );
   const repay = useCallback(
