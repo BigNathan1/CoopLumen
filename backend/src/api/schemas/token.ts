@@ -18,6 +18,8 @@ export const buildIssueTokenSchema = z.object({
   assetCode,
   distributorPublicKey: stellarPublicKey,
   amount,
+  authRequired: z.boolean().optional(),
+  authRevocable: z.boolean().optional(),
   memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
 });
 

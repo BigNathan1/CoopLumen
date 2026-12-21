@@ -162,11 +162,21 @@ tokenRouter.post(
   requireRole(['admin', 'treasurer']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo } = req.body as {
+      const {
+        issuerPublicKey,
+        assetCode,
+        distributorPublicKey,
+        amount,
+        authRequired,
+        authRevocable,
+        memo,
+      } = req.body as {
         issuerPublicKey: string;
         assetCode: string;
         distributorPublicKey: string;
         amount: string;
+        authRequired?: boolean;
+        authRevocable?: boolean;
         memo?: string;
       };
 
@@ -175,6 +185,8 @@ tokenRouter.post(
         assetCode,
         distributorPublicKey,
         amount,
+        ...(authRequired !== undefined && { authRequired }),
+        ...(authRevocable !== undefined && { authRevocable }),
         memo,
       });
 

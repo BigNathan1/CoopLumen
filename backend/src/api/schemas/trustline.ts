@@ -25,3 +25,18 @@ export const buildTrustlineSchema = z.object({
 });
 
 export type BuildTrustlineInput = z.infer<typeof buildTrustlineSchema>;
+
+export const buildTrustlineFlagsSchema = z.object({
+  communityId: z.string().uuid('communityId must be a valid UUID').optional(),
+  issuerPublicKey: stellarPublicKey,
+  trustorPublicKey: stellarPublicKey,
+  assetCode: z
+    .string()
+    .trim()
+    .min(1, 'assetCode is required')
+    .max(12, 'assetCode must be 12 characters or fewer')
+    .regex(/^[A-Za-z0-9]+$/, 'assetCode must be alphanumeric'),
+  authorized: z.boolean().optional(),
+  authorizedToMaintainLiabilities: z.boolean().optional(),
+  clawbackEnabled: z.boolean().optional(),
+});

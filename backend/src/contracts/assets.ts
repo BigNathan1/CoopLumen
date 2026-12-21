@@ -1,5 +1,8 @@
 import {
   Asset,
+  AuthFlag,
+  AuthRequiredFlag,
+  AuthRevocableFlag,
   Keypair,
   Memo,
   TransactionBuilder,
@@ -20,11 +23,20 @@ import {
 } from './validation';
 import { logger } from '../utils/logger';
 
+function resolveIssuerFlags(authRequired?: boolean, authRevocable?: boolean): AuthFlag | undefined {
+  let flags = 0;
+  if (authRequired) flags |= AuthRequiredFlag;
+  if (authRevocable) flags |= AuthRevocableFlag;
+  return flags > 0 ? (flags as AuthFlag) : undefined;
+}
+
 export interface IssueAssetParams {
   issuerSecret: string;
   assetCode: string;
   distributorPublicKey: string;
   amount: string;
+  authRequired?: boolean;
+  authRevocable?: boolean;
   memo?: MemoInput;
   timeBounds?: TimeBoundsInput;
 }
@@ -87,9 +99,11 @@ function parseIssueAssetParams(params: IssueAssetParams): Keypair {
  */
 export async function issueAsset(params: IssueAssetParams): Promise<string> {
   const operation = 'issueAsset';
-  const { assetCode, distributorPublicKey, amount, memo, timeBounds } = params;
+  const { assetCode, distributorPublicKey, amount, authRequired, authRevocable, memo, timeBounds } =
+    params;
 
   const issuerKeypair = parseIssueAssetParams(params);
+  const setFlags = resolveIssuerFlags(authRequired, authRevocable);
   const issuerPublicKey = issuerKeypair.publicKey();
   const logContext = {
     operation,
@@ -123,6 +137,10 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
 
       if (builtMemo) {
         txBuilder.addMemo(builtMemo);
+      }
+
+      if (setFlags !== undefined) {
+        txBuilder.addOperation(Operation.setOptions({ setFlags }));
       }
 
       txBuilder.addOperation(
@@ -167,21 +185,33 @@ export interface BuildUnsignedIssueAssetParams {
   assetCode: string;
   distributorPublicKey: string;
   amount: string;
+  authRequired?: boolean;
+  authRevocable?: boolean;
   memo?: MemoInput;
 }
 
 /**
  * Builds an unsigned XDR transaction for issuing a community token, for
  * client-side signing via Freighter. Mirrors issueAsset's transaction shape —
- * a payment of newly-issued supply from the issuer to the distributor — but
- * takes the issuer's public key instead of its secret, so the secret never
- * reaches the server. Sign the returned XDR with the issuer's wallet and
- * submit it through POST /api/v1/tokens/submit.
+ * optionally enabling `AUTH_REQUIRED`/`AUTH_REVOCABLE` via `setOptions` and
+ * sending newly-issued supply from the issuer to the distributor — but takes
+ * the issuer's public key instead of its secret, so the secret never reaches
+ * the server. Sign the returned XDR with the issuer's wallet and submit it
+ * through POST /api/v1/tokens/submit.
  */
 export async function buildUnsignedIssueAsset(
   params: BuildUnsignedIssueAssetParams
 ): Promise<string> {
-  const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo } = params;
+  const {
+    issuerPublicKey,
+    assetCode,
+    distributorPublicKey,
+    amount,
+    authRequired,
+    authRevocable,
+    memo,
+  } = params;
+  const setFlags = resolveIssuerFlags(authRequired, authRevocable);
 
   const network = StellarService.getNetwork();
   const account = await StellarService.loadAccount(issuerPublicKey);
@@ -190,7 +220,13 @@ export async function buildUnsignedIssueAsset(
   const txBuilder = new TransactionBuilder(account, {
     fee: BASE_FEE,
     networkPassphrase: network,
-  }).addOperation(
+  });
+
+  if (setFlags !== undefined) {
+    txBuilder.addOperation(Operation.setOptions({ setFlags }));
+  }
+
+  txBuilder.addOperation(
     Operation.payment({
       destination: distributorPublicKey,
       asset,

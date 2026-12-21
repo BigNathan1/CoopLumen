@@ -450,3 +450,53 @@ export async function revokeTrustlineAuthorization(
     flags: { authorized: false, authorizedToMaintainLiabilities: keepLiabilities },
   });
 }
+
+export interface BuildUnsignedSetTrustlineFlagsParams {
+  issuerPublicKey: string;
+  trustorPublicKey: string;
+  assetCode: string;
+  flags: TrustlineFlags;
+}
+
+/**
+ * Builds an unsigned `setTrustLineFlags` transaction for client-side signing
+ * by the asset issuer wallet (e.g. an admin approving a member's trustline on
+ * an `AUTH_REQUIRED` community token).
+ */
+export async function buildUnsignedSetTrustlineFlags(
+  params: BuildUnsignedSetTrustlineFlagsParams
+): Promise<string> {
+  const action = 'Build trustline flag update';
+  const { issuerPublicKey, trustorPublicKey, assetCode, flags } = params;
+
+  assertPublicKey(action, 'issuerPublicKey', issuerPublicKey);
+  assertPublicKey(action, 'trustorPublicKey', trustorPublicKey);
+  assertAssetCode(action, 'assetCode', assetCode);
+
+  if (trustorPublicKey === issuerPublicKey) {
+    reject(action, 'an issuer does not hold a trustline to its own asset');
+  }
+
+  const requestedFlags = FLAG_NAMES.filter((name) => flags[name] !== undefined);
+  if (requestedFlags.length === 0) {
+    reject(action, 'at least one of the authorization flags must be set or cleared');
+  }
+
+  const issuerAccount = await StellarService.loadAccount(issuerPublicKey);
+  const asset = new Asset(assetCode, issuerPublicKey);
+
+  return new TransactionBuilder(issuerAccount, {
+    fee: BASE_FEE,
+    networkPassphrase: StellarService.getNetwork(),
+  })
+    .addOperation(
+      Operation.setTrustLineFlags({
+        trustor: trustorPublicKey,
+        asset,
+        flags,
+      })
+    )
+    .setTimeout(TRUSTLINE_TIMEOUT_SECONDS)
+    .build()
+    .toXDR();
+}

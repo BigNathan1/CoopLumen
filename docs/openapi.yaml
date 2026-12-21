@@ -1122,6 +1122,47 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar transaction
       description: Accepts a base64-encoded signed XDR string (typically from Freighter) and submits it to Horizon. Maps Horizon errors to actionable client messages.
+  /api/v1/trustlines/build-flags:
+    post:
+      tags: [Tokens, Trustlines]
+      summary: Build an unsigned setTrustLineFlags transaction
+      description: >-
+        Builds an unsigned XDR transaction allowing an asset issuer admin/treasurer to approve, freeze, or revoke a holder's trustline on an AUTH_REQUIRED community token.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [issuerPublicKey, trustorPublicKey, assetCode]
+              properties:
+                communityId: { type: string, format: uuid }
+                issuerPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                trustorPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                authorized: { type: boolean }
+                authorizedToMaintainLiabilities: { type: boolean }
+                clawbackEnabled: { type: boolean }
+      responses:
+        '200':
+          description: Unsigned setTrustLineFlags transaction XDR
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      xdr: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/trustlines/build:
     post:
       tags: [Transactions, Tokens]
@@ -1225,6 +1266,16 @@ paths:
                 distributorPublicKey: { $ref: '#/components/schemas/StellarKey' }
                 amount:
                   { type: string, description: Decimal string amount with up to 7 decimal places }
+                authRequired:
+                  {
+                    type: boolean,
+                    description: Set AUTH_REQUIRED on the issuer account via setOptions,
+                  }
+                authRevocable:
+                  {
+                    type: boolean,
+                    description: Set AUTH_REVOCABLE on the issuer account via setOptions,
+                  }
                 memo: { type: string, maxLength: 28 }
       responses:
         '200':
