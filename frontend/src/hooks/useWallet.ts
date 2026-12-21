@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WatchWalletChanges } from '@stellar/freighter-api';
 import { api, setAuthToken, setCsrfToken } from '@/lib/api';
+import {
+  DEFAULT_WALLET_ID,
+  connectWithKit,
+  readStoredWalletId,
+  signMessageWithKit,
+  storeWalletId,
+} from '@/lib/wallets';
 
 export interface WalletState {
   publicKey: string | null;
@@ -53,14 +60,21 @@ export const EXPECTED_NETWORK = (
  */
 export function useWallet() {
   const [state, setState] = useState<WalletState>(INITIAL_STATE);
+  const [selectedWalletId, setSelectedWalletId] = useState<string>(DEFAULT_WALLET_ID);
   // Guards the connect-on-mount effect against a state update after the
   // component has unmounted (a slow Freighter response outliving the page).
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
+    setSelectedWalletId(readStoredWalletId());
     return () => {
       mountedRef.current = false;
     };
+  }, []);
+
+  const selectWallet = useCallback((walletId: string) => {
+    storeWalletId(walletId);
+    setSelectedWalletId(walletId);
   }, []);
 
   const authenticate = useCallback((publicKey: string): Promise<void> => {
@@ -153,6 +167,55 @@ export function useWallet() {
     }
   }, [establishSession]);
 
+  const connectWithWallet = useCallback(
+    async (walletId: string) => {
+      selectWallet(walletId);
+      if (walletId === 'freighter') {
+        await connect();
+        return;
+      }
+
+      setState((s) => ({ ...s, connecting: true, error: null }));
+      try {
+        const result = await connectWithKit(walletId, EXPECTED_NETWORK);
+        try {
+          const { challenge } = await api.post<ChallengeResponse>(
+            '/api/v1/auth/challenge',
+            { address: result.address },
+            { auth: false }
+          );
+          const signature = await signMessageWithKit(challenge, {
+            address: result.address,
+            network: EXPECTED_NETWORK,
+          });
+          const verified = await api.post<VerifyResponse>(
+            '/api/v1/auth/verify',
+            { address: result.address, challenge, signature },
+            { auth: false }
+          );
+          setAuthToken(verified.token);
+          setCsrfToken(verified.csrfToken ?? null);
+        } catch {
+          // Best-effort auth at connect time, matching Freighter behavior.
+        }
+        if (!mountedRef.current) return;
+        setState({
+          publicKey: result.address,
+          connected: true,
+          connecting: false,
+          error: null,
+          network: result.network,
+          networkPassphrase: result.networkPassphrase,
+        });
+      } catch (err) {
+        if (!mountedRef.current) return;
+        const message = err instanceof Error ? err.message : 'Failed to connect wallet';
+        setState((s) => ({ ...s, connecting: false, error: message }));
+      }
+    },
+    [connect, selectWallet]
+  );
+
   const disconnect = useCallback(() => {
     setAuthToken(null);
     setCsrfToken(null);
@@ -236,10 +299,13 @@ export function useWallet() {
 
   return {
     ...state,
+    selectedWalletId,
+    selectWallet,
     expectedNetwork: EXPECTED_NETWORK,
     isCorrectNetwork,
     networkMismatch,
     connect,
+    connectWithWallet,
     disconnect,
     authenticate,
   };

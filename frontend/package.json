@@ -24,6 +24,7 @@
     "test:e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@stellar/freighter-api": "^6.0.1",
     "isomorphic-dompurify": "^3.19.0",
     "next": "^16.4.5",
