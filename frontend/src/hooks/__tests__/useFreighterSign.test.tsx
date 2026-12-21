@@ -89,4 +89,46 @@ describe('useFreighterSign', () => {
     expect(result.current.error?.message).toBe('User declined the transaction');
     expect(result.current.isSigning).toBe(false);
   });
+
+  it('holds signing in pendingReview until confirmSign is called', async () => {
+    mockSignTransaction.mockResolvedValueOnce({ signedTxXdr: 'SIGNED_XDR', signerAddress: 'G...' });
+    const { result } = renderHook(() => useFreighterSign('REVIEW_XDR'));
+
+    let reviewPromise!: Promise<string>;
+    act(() => {
+      reviewPromise = result.current.requestSign();
+    });
+
+    expect(result.current.pendingReview).toEqual({ xdr: 'REVIEW_XDR', network: 'TESTNET' });
+    expect(mockSignTransaction).not.toHaveBeenCalled();
+
+    let signed: string | undefined;
+    await act(async () => {
+      signed = await result.current.confirmSign();
+    });
+
+    await expect(reviewPromise).resolves.toBe('SIGNED_XDR');
+    expect(signed).toBe('SIGNED_XDR');
+    expect(result.current.pendingReview).toBeNull();
+    expect(mockSignTransaction).toHaveBeenCalledWith('REVIEW_XDR', {
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
+  });
+
+  it('rejects without opening Freighter when cancelSign is called', async () => {
+    const { result } = renderHook(() => useFreighterSign('REVIEW_XDR'));
+
+    let reviewPromise!: Promise<string>;
+    act(() => {
+      reviewPromise = result.current.requestSign();
+    });
+
+    act(() => {
+      result.current.cancelSign();
+    });
+
+    await expect(reviewPromise).rejects.toThrow('Transaction signing was cancelled.');
+    expect(result.current.pendingReview).toBeNull();
+    expect(mockSignTransaction).not.toHaveBeenCalled();
+  });
 });

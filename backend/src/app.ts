@@ -71,10 +71,10 @@ const captureRawBody = (req: Request & { rawBody?: Buffer }, _res: Response, buf
 // so an oversized payload cannot exhaust memory in the parser.
 const defaultJsonParser = express.json({ limit: '10kb', verify: captureRawBody });
 
-// POST /tokens/transfer carries a client-signed XDR envelope of up to 100,000
-// characters (see transferSchema in routes/tokens.ts), which exceeds 10kb.
+// POST /tokens/transfer and POST /transactions/decode carry base64 XDR envelopes
+// of up to 100,000 characters, which exceed the default 10kb JSON limit.
 const transferJsonParser = express.json({ limit: '100kb', verify: captureRawBody });
-const transferPath = /^\/api\/v1\/tokens\/transfer\/?$/i;
+const transferPath = /^\/api\/v1\/(?:tokens\/transfer|transactions\/decode)\/?$/i;
 
 app.use((req, res, next) => {
   const parser =

@@ -66,6 +66,17 @@ export const submitTransactionSchema = z.object({
   xdr: z.string().min(1, 'Signed XDR string is required'),
 });
 
+export const decodeTransactionSchema = z.object({
+  xdr: z
+    .string()
+    .trim()
+    .min(1, 'XDR string is required')
+    .max(100_000, 'XDR string exceeds maximum envelope size'),
+  networkPassphrase: z.string().trim().min(1).optional(),
+});
+
+export type DecodeTransactionInput = z.infer<typeof decodeTransactionSchema>;
+
 export const transactionHashSchema = z.object({
   hash: z
     .string()

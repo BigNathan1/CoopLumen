@@ -1122,6 +1122,38 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar transaction
       description: Accepts a base64-encoded signed XDR string (typically from Freighter) and submits it to Horizon. Maps Horizon errors to actionable client messages.
+  /api/v1/transactions/decode:
+    post:
+      tags: [Transactions]
+      summary: Decode a Stellar transaction XDR envelope for review before signing
+      description: Parses a base64-encoded transaction or fee-bump envelope offline and returns source, operations, memo, fee, time bounds, and network passphrase.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [xdr]
+              properties:
+                xdr:
+                  type: string
+                  minLength: 1
+                  maxLength: 100000
+                networkPassphrase:
+                  type: string
+      responses:
+        '200':
+          description: Decoded transaction details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400': { $ref: '#/components/responses/ValidationError' }
   /api/v1/trustlines/build:
     post:
       tags: [Transactions, Tokens]

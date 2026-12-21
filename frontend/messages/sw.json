@@ -41,5 +41,48 @@
   "errors": {
     "generic": "Kuna kitu kimeenda kombo. Tafadhali jaribu tena.",
     "network": "Imeshindwa kufikia API ya CoopLumen. Angalia muunganisho wako na ujaribu tena."
+  },
+  "signing": {
+    "title": "Kagua muamala",
+    "subtitle": "Hakikisha kila maelezo kwa makini kabla ya kuidhinisha kwenye pochi yako.",
+    "loading": "Inasoma maelezo ya muamala…",
+    "decodeError": "Imeshindwa kusoma muamala huu.",
+    "networkMismatchTitle": "Mtandao haulingani",
+    "networkMismatchBody": "Muamala huu unalenga {txNetwork}, lakini CoopLumen imewekwa kwa {appNetwork}. Saini tu ikiwa unajua sababu.",
+    "sourceLabel": "Akaunti chanzo",
+    "networkLabel": "Mtandao",
+    "feeLabel": "Ada ya mtandao",
+    "feeValue": "{xlm} XLM (stroops {stroops})",
+    "memoLabel": "Kumbukumbu",
+    "memoWithType": "{type}: {value}",
+    "noMemo": "Hakuna",
+    "feeBumpNotice": "Ada imelipwa na {feeSource} (ada ya nje: {feeXlm} XLM)",
+    "operationsTitle": "Vitendo ({count})",
+    "noOperations": "Hakuna vitendo vilivyopatikana katika muamala huu.",
+    "opTypeLabel": "Aina",
+    "opAssetLabel": "Mali",
+    "opAmountLabel": "Kiasi",
+    "opDestinationLabel": "Mpokeaji",
+    "opSourceLabel": "Chanzo cha kitendo",
+    "opTypes": {
+      "payment": "Malipo",
+      "createAccount": "Fungua akaunti",
+      "changeTrust": "Badili trustline",
+      "pathPaymentStrictSend": "Malipo ya njia (tuma kamili)",
+      "pathPaymentStrictReceive": "Malipo ya njia (pokea kamili)",
+      "accountMerge": "Unganisha akaunti",
+      "manageData": "Simamia data",
+      "setOptions": "Weka mipangilio",
+      "bumpSequence": "Ongeza namba ya mfuatano",
+      "unknown": "Kitendo kisichojulikana"
+    },
+    "networks": {
+      "testnet": "Mtandao wa majaribio",
+      "mainnet": "Mtandao mkuu",
+      "unknown": "Mtandao usiojulikana"
+    },
+    "confirmButton": "Thibitisha na saini",
+    "signingButton": "Inasubiri pochi…",
+    "cancelButton": "Ghairi"
   }
 }
