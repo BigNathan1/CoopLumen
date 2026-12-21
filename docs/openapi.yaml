@@ -654,6 +654,149 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/{id}/membership-requests:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Communities]
+      summary: Submit a membership join request
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMembershipRequest' }
+      responses:
+        '201':
+          description: Pending membership request created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '401': { description: Authentication required }
+        '404': { description: Community not found }
+        '409': { description: Already a member or pending request exists }
+    get:
+      tags: [Communities]
+      summary: List membership requests (admins only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, declined, withdrawn]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated membership requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/MembershipRequest' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { description: Authentication required }
+        '403': { description: Admin role required }
+
+  /api/v1/communities/{id}/membership-requests/{requestId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Communities]
+      summary: Withdraw a pending membership request
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Request withdrawn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '401': { description: Authentication required }
+        '403': { description: Only the requester can withdraw }
+        '404': { description: Request not found }
+        '409': { description: Only pending requests can be withdrawn }
+
+  /api/v1/communities/{id}/membership-requests/{requestId}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Communities]
+      summary: Approve a pending membership request (admins only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Request approved and member added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '401': { description: Authentication required }
+        '403': { description: Admin role required }
+        '404': { description: Pending request not found }
+
+  /api/v1/communities/{id}/membership-requests/{requestId}/decline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Communities]
+      summary: Decline a pending membership request with a reason (admins only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeclineMembershipRequest' }
+      responses:
+        '200':
+          description: Request declined
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Authentication required }
+        '403': { description: Admin role required }
+        '404': { description: Pending request not found }
+
   /api/v1/auth/challenge/{publicKey}:
     parameters:
       - name: publicKey
@@ -2710,6 +2853,30 @@ components:
           type: string
           enum: [admin, treasurer, member, observer]
         joined_at: { type: string, format: date-time }
+    MembershipRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        community_id: { type: string, format: uuid }
+        stellar_address: { $ref: '#/components/schemas/StellarKey' }
+        message: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [pending, approved, declined, withdrawn]
+        decision_reason: { type: string, nullable: true }
+        decided_by: { type: string, nullable: true }
+        decided_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreateMembershipRequest:
+      type: object
+      properties:
+        message: { type: string, maxLength: 500 }
+    DeclineMembershipRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
     CommunityDetail:
       allOf:
         - $ref: '#/components/schemas/Community'
