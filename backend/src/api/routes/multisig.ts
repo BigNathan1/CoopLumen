@@ -11,7 +11,10 @@ import {
   rejectMultiSigRequestSchema,
   executeMultiSigRequestSchema,
   getMultiSigQuerySchema,
+  buildSignerUpdateSchema,
+  type BuildSignerUpdateInput,
 } from '../schemas/multisig';
+import { buildSignerUpdateTransaction, StellarMultisigError } from '../../contracts/accountSigners';
 import { submitSignedXdr } from '../../contracts/transactions';
 import { StellarService } from '../../contracts/stellar';
 import { mapHorizonError } from '../utils/horizonError';
@@ -526,7 +529,52 @@ const executeRoute = [
   handle(executeMultiSigRequest),
 ];
 
+/**
+ * POST /api/v1/multisig/community/:communityId/signers/build
+ * Builds an unsigned `setOptions` transaction to add/remove treasury signers or
+ * change thresholds after checking that the update cannot lock out the account.
+ */
+async function buildTreasurySignerUpdate(req: Request, res: Response): Promise<void> {
+  const { communityId } = req.params;
+  if (!(await isSigner(null, communityId, req.auth!.address))) {
+    fail(res, 403, 'Only community admins and treasurers can manage treasury signers');
+    return;
+  }
+
+  const body = req.body as BuildSignerUpdateInput;
+  try {
+    const result = await buildSignerUpdateTransaction(
+      body.accountPublicKey,
+      {
+        addSigners: body.addSigners,
+        removeSigners: body.removeSigners,
+        masterWeight: body.masterWeight,
+        thresholds: body.thresholds,
+      },
+      {
+        server: StellarService.getServer(),
+        networkPassphrase: StellarService.getNetwork(),
+      }
+    );
+    res.status(200).json({ data: result });
+  } catch (err) {
+    if (err instanceof StellarMultisigError) {
+      const status = err.code === 'ACCOUNT_NOT_FOUND' ? 404 : 400;
+      res.status(status).json({ data: null, error: { code: err.code, message: err.message } });
+      return;
+    }
+    throw err;
+  }
+}
+
 multisigRouter.get('/community/:communityId', ...listRoute);
+multisigRouter.post(
+  '/community/:communityId/signers/build',
+  requireAuth,
+  validateParams(communityIdParamSchema),
+  validateBody(buildSignerUpdateSchema),
+  handle(buildTreasurySignerUpdate)
+);
 multisigRouter.post(
   '/community/:communityId',
   requireAuth,

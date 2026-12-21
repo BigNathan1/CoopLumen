@@ -47,6 +47,54 @@ tags:
     description: Aggregated loan metrics per community
 
 paths:
+  /api/v1/multisig/community/{communityId}/signers/build:
+    post:
+      tags: [MultiSig]
+      summary: Build an unsigned treasury signer or threshold update transaction
+      description: Checks for lock-out conditions against the live Stellar account and returns unsigned `setOptions` XDR plus whether multisig approval is required.
+      security:
+        - SessionToken: []
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountPublicKey]
+              properties:
+                accountPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                addSigners:
+                  type: array
+                  items:
+                    type: object
+                    required: [publicKey, weight]
+                    properties:
+                      publicKey: { $ref: '#/components/schemas/StellarKey' }
+                      weight: { type: integer, minimum: 1, maximum: 255 }
+                removeSigners:
+                  type: array
+                  items: { $ref: '#/components/schemas/StellarKey' }
+                masterWeight: { type: integer, minimum: 0, maximum: 255 }
+                thresholds:
+                  type: object
+                  properties:
+                    low: { type: integer, minimum: 0, maximum: 255 }
+                    med: { type: integer, minimum: 0, maximum: 255 }
+                    high: { type: integer, minimum: 0, maximum: 255 }
+      responses:
+        '200':
+          description: Unsigned signer update XDR built successfully
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/multisig/{id}/reject:
     post:
       tags: [MultiSig]
