@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { mutate } from 'swr';
 import { api, getBaseUrl } from '@/lib/api';
+import { assertWalletNetwork } from '@/lib/walletNetwork';
 
 export interface TransferTokenInput {
   senderPublicKey: string;
@@ -30,8 +31,9 @@ export function useTransferToken() {
         });
 
         onProgress?.('Approve the transfer in your wallet…');
-        const { signTransaction } = await import('@stellar/freighter-api');
-        const { signedTxXdr, error } = await signTransaction(xdr);
+        const { signTransaction, getNetworkDetails } = await import('@stellar/freighter-api');
+        const networkPassphrase = await assertWalletNetwork(getNetworkDetails);
+        const { signedTxXdr, error } = await signTransaction(xdr, { networkPassphrase });
         if (error) {
           throw new Error(error.message);
         }

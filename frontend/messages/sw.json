@@ -41,5 +41,30 @@
   "errors": {
     "generic": "Kuna kitu kimeenda kombo. Tafadhali jaribu tena.",
     "network": "Imeshindwa kufikia API ya CoopLumen. Angalia muunganisho wako na ujaribu tena."
+  },
+  "membership": {
+    "requestTitle": "Jiunge na jumuiya hii",
+    "messageLabel": "Ujumbe (si lazima)",
+    "messagePlaceholder": "Waeleze wasimamizi kwa nini ungependa kujiunga…",
+    "requestButton": "Omba kujiunga",
+    "submitting": "Inatuma ombi…",
+    "statusPending": "Ombi lako la kujiunga linasubiri ukaguzi wa msimamizi.",
+    "statusApproved": "Ombi lako la kujiunga limeidhinishwa.",
+    "statusDeclined": "Ombi lako la kujiunga limekataliwa.",
+    "requestError": "Imeshindwa kutuma ombi la kujiunga.",
+    "queueTitle": "Maombi ya kujiunga yanayosubiri",
+    "queueLoading": "Inapakia maombi ya kujiunga…",
+    "queueEmpty": "Hakuna maombi ya kujiunga yanayosubiri.",
+    "queueError": "Imeshindwa kupakia maombi ya kujiunga.",
+    "approve": "Idhinisha",
+    "approving": "Inaidhinisha…",
+    "decline": "Kataa",
+    "declining": "Inakataa…",
+    "declineReasonLabel": "Sababu ya kukataa",
+    "declineReasonPlaceholder": "Toa sababu fupi…",
+    "declineReasonRequired": "Tafadhali weka sababu kabla ya kukataa.",
+    "approvedFeedback": "Ombi limeidhinishwa na mwanachama ameongezwa.",
+    "declinedFeedback": "Ombi limekataliwa.",
+    "actionError": "Imeshindwa kusasisha ombi la kujiunga."
   }
 }
