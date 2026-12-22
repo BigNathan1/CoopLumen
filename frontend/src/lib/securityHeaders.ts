@@ -53,6 +53,13 @@ function buildScriptSrc(nonce: string, isProduction: boolean): string {
   return isProduction ? base.join(' ') : [...base, `'unsafe-eval'`].join(' ');
 }
 
+/** The CSP header the policy is sent under: enforced, or report-only. */
+export function cspHeaderName(
+  reportOnly: boolean
+): 'Content-Security-Policy' | 'Content-Security-Policy-Report-Only' {
+  return reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
+}
+
 export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<string, string> {
   const { nonce, env, reportOnly } = options;
   const isProduction = env.NODE_ENV === 'production';
@@ -65,15 +72,20 @@ export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<str
     `connect-src ${connectSrc}`,
     `script-src ${scriptSrc}`,
     `style-src 'self' 'nonce-${nonce}'`,
+    // React `style={{...}}` props render as style attributes, which a nonce
+    // cannot cover. Attributes cannot run script, so allow them separately
+    // while <style> elements stay nonce-only.
+    `style-src-attr 'unsafe-inline'`,
     `img-src 'self' data: https:`,
     `font-src 'self'`,
     `frame-ancestors ${FRAME_ANCESTORS}`,
     `base-uri ${BASE_URI}`,
+    `object-src 'none'`,
+    `form-action 'self'`,
   ].join('; ');
 
   const headers: Record<string, string> = {};
-  const cspHeaderName = reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
-  headers[cspHeaderName] = csp;
+  headers[cspHeaderName(reportOnly)] = csp;
   headers['Referrer-Policy'] = 'no-referrer';
   headers['X-Content-Type-Options'] = 'nosniff';
   headers['Permissions-Policy'] =
