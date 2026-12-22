@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response, Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { docsRouter } from './api/routes/docs';
 import { apiRouter } from './api/routes';
 import { errorHandler } from './api/middleware/errorHandler';
 import { notFound } from './api/middleware/notFound';
@@ -10,6 +11,7 @@ import { csrfProtection } from './api/middleware/csrf';
 import { db } from './db';
 import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
+import { metricsHandler, metricsMiddleware } from './observability/metrics';
 import { buildStellarToml } from './api/utils/sep10';
 
 const app: Application = express();
@@ -84,6 +86,7 @@ app.use((req, res, next) => {
 });
 app.use(requestLogger);
 app.use(auditStateChange);
+app.use(metricsMiddleware);
 
 const healthHandler = (_req: Request, res: Response, next: NextFunction): void => {
   Promise.allSettled([db.ping(), StellarService.ping()])
@@ -105,6 +108,9 @@ const healthHandler = (_req: Request, res: Response, next: NextFunction): void =
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
 
+// Prometheus scrape endpoint (unversioned, like the health probes).
+app.get('/metrics', metricsHandler);
+
 // SEP-1 / SEP-10 discovery document publishing WEB_AUTH_ENDPOINT and SIGNING_KEY.
 app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
   const configuredOrigin = process.env.API_PUBLIC_URL?.trim();
@@ -122,6 +128,10 @@ app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
 app.use('/api/v1/communities', communityWriteLimiter);
 
 // All resource routes live under the /api/v1 version prefix.
+// Public API documentation. Kept outside /api/v1 so the documentation URL
+// stays stable across API versions.
+app.use('/api/docs', docsRouter);
+
 app.use('/api/v1', csrfProtection, apiRouter);
 
 app.use(notFound);
