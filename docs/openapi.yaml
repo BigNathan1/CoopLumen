@@ -515,6 +515,56 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502':
+          description: The anchor's stellar.toml could not be fetched or is invalid (sep12 with `KYC_ANCHOR_DOMAIN` set)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '504':
+          description: Fetching the anchor's stellar.toml timed out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/kyc/provider:
+    get:
+      tags: [KYC]
+      summary: Get the discovered KYC provider
+      description: Returns the SEP-12 KYC server and SEP-10 web auth endpoint discovered from `https://<KYC_ANCHOR_DOMAIN>/.well-known/stellar.toml` (SEP-1). `KYC_SERVER` is used when present, otherwise `TRANSFER_SERVER`. Results are cached for `KYC_DISCOVERY_TTL_MS`.
+      responses:
+        '200':
+          description: Discovered provider configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required:
+                      [anchorDomain, kycServer, kycServerSource, webAuthEndpoint, discoveredAt]
+                    properties:
+                      anchorDomain: { type: string }
+                      kycServer: { type: string, format: uri }
+                      kycServerSource: { type: string, enum: [KYC_SERVER, TRANSFER_SERVER] }
+                      webAuthEndpoint: { type: string, format: uri }
+                      discoveredAt: { type: string, format: date-time }
+        '502':
+          description: The anchor's stellar.toml could not be fetched or is invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: KYC_ANCHOR_DOMAIN is not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '504':
+          description: Fetching the anchor's stellar.toml timed out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/auth/csrf:
     get:
@@ -3087,6 +3137,14 @@ components:
             status: { type: string, enum: [pending] }
             provider: { type: string, nullable: true }
             initiatedAt: { type: string, format: date-time }
+            kycServer:
+              type: string
+              format: uri
+              description: SEP-12 KYC server discovered from the anchor's stellar.toml. Present only for `sep12` when `KYC_ANCHOR_DOMAIN` is set.
+            webAuthEndpoint:
+              type: string
+              format: uri
+              description: SEP-10 web auth endpoint discovered from the anchor's stellar.toml. Present only alongside `kycServer`.
     AuthLogoutResponse:
       type: object
       properties:
