@@ -1,17 +1,8 @@
 import { useState, useCallback } from 'react';
 import { isConnected, isAllowed, getNetworkDetails, signTransaction } from '@stellar/freighter-api';
+import { assertWalletNetwork } from '@/lib/walletNetwork';
 
 const DEFAULT_NETWORK = process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? 'TESTNET';
-
-/**
- * `signTransaction`'s v6 API dropped the `network` name shorthand v2 had in
- * favor of requiring the passphrase directly, so the friendly network name
- * this hook accepts is resolved to Stellar's well-known passphrase here.
- */
-const NETWORK_PASSPHRASES: Record<string, string> = {
-  TESTNET: 'Test SDF Network ; September 2015',
-  PUBLIC: 'Public Global Stellar Network ; September 2015',
-};
 
 export interface UseFreighterSignResult {
   /** Initiates the signing flow. Accepts an optional XDR override. */
@@ -66,23 +57,7 @@ export function useFreighterSign(defaultXdr?: string): UseFreighterSignResult {
           throw new Error('Freighter is not authorized for this application.');
         }
 
-        const expectedPassphrase = NETWORK_PASSPHRASES[network] ?? network;
-        if (typeof getNetworkDetails === 'function') {
-          const walletNetwork = await getNetworkDetails();
-          if (walletNetwork.error) {
-            throw new Error(walletNetwork.error.message);
-          }
-          if (
-            walletNetwork.networkPassphrase &&
-            walletNetwork.networkPassphrase !== expectedPassphrase
-          ) {
-            const actualLabel = walletNetwork.network || 'a different network';
-            const expectedLabel = network === 'PUBLIC' ? 'MAINNET' : network;
-            throw new Error(
-              `Wrong network: Freighter is connected to ${actualLabel}, but this app expects ${expectedLabel}. Switch networks in Freighter before signing.`
-            );
-          }
-        }
+        const expectedPassphrase = await assertWalletNetwork(getNetworkDetails, network);
 
         const { signedTxXdr, error: signError } = await signTransaction(targetXdr, {
           networkPassphrase: expectedPassphrase,
