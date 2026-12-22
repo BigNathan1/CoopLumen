@@ -71,6 +71,39 @@ export const communityIdParamsSchema = z.object({
   id: z.string().uuid({ message: 'Community ID must be a valid UUID' }),
 });
 
+export const membershipRequestParamsSchema = z.object({
+  id: z.string().uuid({ message: 'Community ID must be a valid UUID' }),
+  requestId: z.string().uuid({ message: 'Request ID must be a valid UUID' }),
+});
+
+export const createMembershipRequestSchema = z.object({
+  message: z.string().trim().max(500).optional(),
+});
+
+export const declineMembershipRequestSchema = z.object({
+  reason: z.string().trim().min(1, { message: 'Decline reason is required' }).max(500),
+});
+
+export const listMembershipRequestsQuerySchema = z.object({
+  status: z.enum(['pending', 'approved', 'declined', 'withdrawn']).optional(),
+  page: z.coerce
+    .number()
+    .int()
+    .min(1, { message: 'Page must be greater than or equal to 1' })
+    .default(1),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1, { message: 'Limit must be greater than or equal to 1' })
+    .max(100, { message: 'Limit must be less than or equal to 100' })
+    .default(20),
+  offset: z.coerce
+    .number()
+    .int()
+    .min(0, { message: 'Offset must be greater than or equal to 0' })
+    .optional(),
+});
+
 export const getCommunitiesQuerySchema = z.object({
   page: z.coerce
     .number()

@@ -25,3 +25,9 @@ export const buildTrustlineSchema = z.object({
 });
 
 export type BuildTrustlineInput = z.infer<typeof buildTrustlineSchema>;
+
+export const buildSponsoredTrustlineSchema = buildTrustlineSchema.extend({
+  communityId: z.string().uuid('communityId must be a valid UUID'),
+});
+
+export type BuildSponsoredTrustlineInput = z.infer<typeof buildSponsoredTrustlineSchema>;
