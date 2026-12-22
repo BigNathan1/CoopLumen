@@ -358,6 +358,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - uses: stellar/stellar-cli@8e402ea28202950b272fbabc34caad4d2f64fe87 # v27.1.0
+        with:
+          # Pinned by SHA, so the action can't infer the release from its ref.
+          version: 27.1.0
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
