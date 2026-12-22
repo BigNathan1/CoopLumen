@@ -1,4 +1,3 @@
-
 import { Router, Request, Response } from 'express';
 
 export const docsRouter: Router = Router();
@@ -7,10 +6,7 @@ const OPENAPI_SPEC_URL =
   'https://raw.githubusercontent.com/BigNathan1/CoopLumen/main/docs/openapi.yaml';
 
 docsRouter.get('/', (_req: Request, res: Response): void => {
-  res
-    .status(200)
-    .type('html')
-    .send(`<!doctype html>
+  res.status(200).type('html').send(`<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">

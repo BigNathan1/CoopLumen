@@ -1,4 +1,3 @@
-
 # CoopLumen Deployment Guide
 
 This guide covers deploying CoopLumen with Docker Compose, running the
@@ -399,16 +398,16 @@ Before exposing a production deployment:
 
 ## 8. Troubleshooting
 
-| Problem | Checks |
-| --- | --- |
-| Backend does not start | Check required environment variables and application logs. |
-| Database connection fails | Verify `DATABASE_URL`, credentials, network access and database availability. |
-| Health check fails | Inspect database and Stellar connectivity. |
-| Browser requests are blocked | Verify `FRONTEND_URL` and HTTPS configuration. |
-| Session authentication fails | Verify `AUTH_SESSION_SECRET` and cookie/HTTPS settings. |
-| Rate limits behave inconsistently across instances | Configure a shared Redis instance. |
-| Migrations fail | Back up the database and inspect migration status before retrying. |
-| Stellar requests fail | Verify `STELLAR_NETWORK` and `STELLAR_HORIZON_URL`. |
+| Problem                                            | Checks                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Backend does not start                             | Check required environment variables and application logs.                    |
+| Database connection fails                          | Verify `DATABASE_URL`, credentials, network access and database availability. |
+| Health check fails                                 | Inspect database and Stellar connectivity.                                    |
+| Browser requests are blocked                       | Verify `FRONTEND_URL` and HTTPS configuration.                                |
+| Session authentication fails                       | Verify `AUTH_SESSION_SECRET` and cookie/HTTPS settings.                       |
+| Rate limits behave inconsistently across instances | Configure a shared Redis instance.                                            |
+| Migrations fail                                    | Back up the database and inspect migration status before retrying.            |
+| Stellar requests fail                              | Verify `STELLAR_NETWORK` and `STELLAR_HORIZON_URL`.                           |
 
 For additional operational guidance, see:
 

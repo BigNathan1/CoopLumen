@@ -1,4 +1,3 @@
-
 # CoopLumen Load Testing
 
 ## Purpose
@@ -55,14 +54,14 @@ The test writes a machine-readable result file:
 
 The script uses the following stages:
 
-| Stage | Duration | Target VUs |
-| --- | ---: | ---: |
-| Ramp up | 2 minutes | 50 |
-| Ramp up | 3 minutes | 100 |
-| Ramp up | 3 minutes | 250 |
-| Ramp up | 3 minutes | 500 |
-| Sustained load | 5 minutes | 500 |
-| Ramp down | 2 minutes | 0 |
+| Stage          |  Duration | Target VUs |
+| -------------- | --------: | ---------: |
+| Ramp up        | 2 minutes |         50 |
+| Ramp up        | 3 minutes |        100 |
+| Ramp up        | 3 minutes |        250 |
+| Ramp up        | 3 minutes |        500 |
+| Sustained load | 5 minutes |        500 |
+| Ramp down      | 2 minutes |          0 |
 
 The test sends read-only requests to:
 
@@ -75,12 +74,12 @@ A one-second pause is included between iterations.
 
 The script currently defines these targets:
 
-| Metric | Proposed threshold |
-| --- | --- |
-| p95 request duration | Below 2,000 ms |
-| p99 request duration | Below 5,000 ms |
-| Failed request rate | Below 5% |
-| Check pass rate | Above 95% |
+| Metric               | Proposed threshold |
+| -------------------- | ------------------ |
+| p95 request duration | Below 2,000 ms     |
+| p99 request duration | Below 5,000 ms     |
+| Failed request rate  | Below 5%           |
+| Check pass rate      | Above 95%          |
 
 These are initial test targets, not confirmed production service-level
 objectives. Review and adjust them based on the deployment environment and
@@ -91,17 +90,17 @@ product requirements.
 Do not enter estimated or fabricated measurements in this section.
 Populate the table using the output of an actual k6 execution.
 
-| Metric | Baseline | Optimised |
-| --- | ---: | ---: |
-| Peak virtual users | Not yet measured | Not yet measured |
-| Total requests | Not yet measured | Not yet measured |
-| Requests per second | Not yet measured | Not yet measured |
+| Metric                |         Baseline |        Optimised |
+| --------------------- | ---------------: | ---------------: |
+| Peak virtual users    | Not yet measured | Not yet measured |
+| Total requests        | Not yet measured | Not yet measured |
+| Requests per second   | Not yet measured | Not yet measured |
 | Average response time | Not yet measured | Not yet measured |
-| p50 response time | Not yet measured | Not yet measured |
-| p95 response time | Not yet measured | Not yet measured |
-| p99 response time | Not yet measured | Not yet measured |
-| Failed request rate | Not yet measured | Not yet measured |
-| Check pass rate | Not yet measured | Not yet measured |
+| p50 response time     | Not yet measured | Not yet measured |
+| p95 response time     | Not yet measured | Not yet measured |
+| p99 response time     | Not yet measured | Not yet measured |
+| Failed request rate   | Not yet measured | Not yet measured |
+| Check pass rate       | Not yet measured | Not yet measured |
 
 ### Test environment
 

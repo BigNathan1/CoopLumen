@@ -15,13 +15,6 @@ import { buildStellarToml } from './api/utils/sep10';
 
 const app: Application = express();
 
-// Public API documentation. Kept outside /api/v1 so the documentation URL
-// remains stable across API version changes.
-app.use('/api/docs', docsRouter);
-
-// All resource routes live under the /api/v1 version prefix.
-app.use('/api/v1', csrfProtection, apiRouter);
-
 app.use((_req, res, next) => {
   res.setHeader(
     'Permissions-Policy',
@@ -130,6 +123,10 @@ app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
 app.use('/api/v1/communities', communityWriteLimiter);
 
 // All resource routes live under the /api/v1 version prefix.
+// Public API documentation. Kept outside /api/v1 so the documentation URL
+// stays stable across API versions.
+app.use('/api/docs', docsRouter);
+
 app.use('/api/v1', csrfProtection, apiRouter);
 
 app.use(notFound);

@@ -1,4 +1,3 @@
-
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
@@ -34,12 +33,9 @@ export default function () {
   });
 
   // Public community listing endpoint.
-  const communitiesResponse = http.get(
-    `${BASE_URL}/api/v1/communities?page=1&limit=20`,
-    {
-      tags: { endpoint: 'communities_list' },
-    }
-  );
+  const communitiesResponse = http.get(`${BASE_URL}/api/v1/communities?page=1&limit=20`, {
+    tags: { endpoint: 'communities_list' },
+  });
 
   check(communitiesResponse, {
     'community listing returns 200': (response) => response.status === 200,
