@@ -235,6 +235,13 @@ describe('Community invite links API', () => {
       expect.stringContaining('uses_count = uses_count + 1'),
       [inviteId]
     );
+    // Settings live in community_settings, not on communities.
+    expect(clientQuery.mock.calls[0][0]).toContain('LEFT JOIN community_settings');
+    // A removed admin joining through a link comes back as a plain member.
+    expect(clientQuery).toHaveBeenCalledWith(
+      expect.stringMatching(/DO UPDATE SET deleted_at = NULL, role = 'member'/),
+      [communityId, joinerAddr]
+    );
   });
 
   it('creates a membership request when community inviteMode is request', async () => {
