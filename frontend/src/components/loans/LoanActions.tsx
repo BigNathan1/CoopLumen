@@ -130,12 +130,7 @@ export function LoanActions({ loan, currentUserAddress }: Props) {
         closeOnBackdrop={!pending}
         initialFocus="first"
       >
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-describedby={defaultDescId}
-          className={styles.dialogBody}
-        >
+        <div className={styles.dialogBody}>
           <p id={defaultDescId} className={styles.dialogWarning}>
             Marking this loan as defaulted is permanent and cannot be undone. This default will be
             recorded against the borrower&apos;s community reputation and lower their reputation

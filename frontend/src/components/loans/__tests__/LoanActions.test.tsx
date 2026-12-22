@@ -156,7 +156,7 @@ describe('LoanActions', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Mark as defaulted' }));
 
-      const dialog = screen.getByRole('alertdialog');
+      const dialog = screen.getByRole('dialog', { name: 'Mark loan as defaulted' });
       expect(dialog).toBeInTheDocument();
       expect(dialog).toHaveTextContent(/reputation/i);
 
@@ -168,7 +168,9 @@ describe('LoanActions', () => {
 
       expect(actions.markDefaulted).toHaveBeenCalledWith('Borrower unresponsive after 30 days');
       await waitFor(() => {
-        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('dialog', { name: 'Mark loan as defaulted' })
+        ).not.toBeInTheDocument();
       });
     });
 
@@ -182,7 +184,9 @@ describe('LoanActions', () => {
 
       expect(actions.markDefaulted).toHaveBeenCalledWith(undefined);
       await waitFor(() => {
-        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('dialog', { name: 'Mark loan as defaulted' })
+        ).not.toBeInTheDocument();
       });
     });
 
@@ -195,7 +199,9 @@ describe('LoanActions', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
       expect(actions.markDefaulted).not.toHaveBeenCalled();
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: 'Mark loan as defaulted' })
+      ).not.toBeInTheDocument();
     });
 
     it('shows loading state and disables controls while the default request is pending', async () => {
@@ -272,7 +278,7 @@ describe('LoanActions', () => {
       });
       rerender(<LoanActions loan={overdueActiveLoan} />);
 
-      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Mark loan as defaulted' })).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent('Only the lender can default this loan');
 
       // Simulate 409 Conflict error from API
@@ -287,7 +293,7 @@ describe('LoanActions', () => {
       });
       rerender(<LoanActions loan={overdueActiveLoan} />);
 
-      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Mark loan as defaulted' })).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
         'Cannot default a loan before its due date'
       );
