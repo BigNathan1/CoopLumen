@@ -10,7 +10,13 @@ import {
 } from '@stellar/stellar-sdk';
 
 jest.mock('../../../db', () => ({
-  db: { ping: jest.fn().mockResolvedValue(true), query: jest.fn() },
+  db: {
+    connect: jest.fn().mockResolvedValue(undefined),
+    query: jest.fn(),
+    transaction: jest.fn(),
+    ping: jest.fn().mockResolvedValue(true),
+    end: jest.fn().mockResolvedValue(undefined),
+  },
 }));
 
 jest.mock('../../../utils/logger', () => ({
@@ -27,9 +33,18 @@ describe('GET /api/v1/transactions/:hash (decoded operations and context)', () =
   const source = Keypair.random().publicKey();
   const dest = Keypair.random().publicKey();
 
+  const stellar = StellarService as unknown as { network: string; server: unknown };
+  const originalNetwork = stellar.network;
+  const originalServer = stellar.server;
+
   beforeEach(() => {
     jest.clearAllMocks();
-    (StellarService as unknown as { network: string }).network = Networks.TESTNET;
+    stellar.network = Networks.TESTNET;
+  });
+
+  afterAll(() => {
+    stellar.network = originalNetwork;
+    stellar.server = originalServer;
   });
 
   it('attaches decoded operations and related loan/proposal links in meta', async () => {
@@ -64,7 +79,7 @@ describe('GET /api/v1/transactions/:hash (decoded operations and context)', () =
     };
 
     const call = jest.fn().mockResolvedValue(mockTxRecord);
-    (StellarService as unknown as { server: unknown }).server = {
+    stellar.server = {
       transactions: jest.fn().mockReturnValue({ transaction: jest.fn().mockReturnValue({ call }) }),
     };
 
