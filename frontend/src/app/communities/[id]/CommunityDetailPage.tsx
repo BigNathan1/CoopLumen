@@ -9,6 +9,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Alert } from '@/components/ui/Alert';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { MemberList } from '@/components/community/MemberList';
+import { CommunityHealthScore } from '@/components/community/CommunityHealthScore';
 import { JoinRequestCard } from '@/components/community/JoinRequestCard';
 import styles from './CommunityDetailPage.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
@@ -148,6 +149,12 @@ export function CommunityDetailPage({ communityId }: Props) {
                 </dl>
               </div>
             </Card>
+
+            <div>
+              <Card>
+                <CommunityHealthScore communityId={communityId} />
+              </Card>
+            </div>
           </div>
 
           <div>

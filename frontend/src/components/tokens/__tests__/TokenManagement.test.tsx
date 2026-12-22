@@ -1,11 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import { TokenManagement } from '../TokenManagement';
-import { useCommunityTokens } from '@/hooks/useTokens';
+import { useCommunityTokens, useTokenSupply } from '@/hooks/useTokens';
 import type { Token } from '@/hooks/useTokens';
 
 jest.mock('@/hooks/useTokens');
+jest.mock('../TokenAirdropForm', () => ({
+  TokenAirdropForm: () => null,
+}));
 
 const mockUseCommunityTokens = useCommunityTokens as jest.MockedFunction<typeof useCommunityTokens>;
+const mockUseTokenSupply = useTokenSupply as jest.MockedFunction<typeof useTokenSupply>;
 
 const TOKEN: Token = {
   id: 'tok-1',
@@ -23,6 +27,14 @@ const TOKEN: Token = {
 };
 
 describe('TokenManagement', () => {
+  beforeEach(() => {
+    mockUseTokenSupply.mockReturnValue({
+      data: { assetCode: 'ECO', issuer: TOKEN.asset_issuer, supply: '500000' },
+      error: undefined,
+      isLoading: false,
+    } as ReturnType<typeof useTokenSupply>);
+  });
+
   afterEach(() => {
     jest.resetAllMocks();
   });
