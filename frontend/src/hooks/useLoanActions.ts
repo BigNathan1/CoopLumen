@@ -48,6 +48,10 @@ export function useLoanActions(loanId: string) {
     }
   }, []);
 
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
   const disburse = useCallback(
     (params?: DisburseLoanInput) => run(() => send(`${loanId}/disburse`, 'POST', params)),
     [loanId, run]
@@ -57,10 +61,13 @@ export function useLoanActions(loanId: string) {
     [loanId, run]
   );
   const markDefaulted = useCallback(
-    () => run(() => send(`${loanId}/default`, 'POST', {})),
+    (note?: string) => {
+      const trimmed = note?.trim();
+      return run(() => send(`${loanId}/default`, 'POST', trimmed ? { note: trimmed } : {}));
+    },
     [loanId, run]
   );
   const cancel = useCallback(() => run(() => send(loanId, 'DELETE')), [loanId, run]);
 
-  return { disburse, repay, markDefaulted, cancel, pending, error };
+  return { disburse, repay, markDefaulted, cancel, pending, error, clearError };
 }
