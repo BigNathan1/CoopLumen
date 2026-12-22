@@ -1,4 +1,3 @@
-
 # CoopLumen Contributor Onboarding
 
 Welcome to CoopLumen! This guide walks you through setting up the project, understanding its structure, making your first contribution, and submitting a pull request.
@@ -97,12 +96,12 @@ docker compose up
 
 The standard development stack includes:
 
-| Service | Local address |
-|---|---|
-| Frontend | http://localhost:3000 |
+| Service     | Local address         |
+| ----------- | --------------------- |
+| Frontend    | http://localhost:3000 |
 | Backend API | http://localhost:4000 |
-| PostgreSQL | localhost:5432 |
-| PgBouncer | localhost:6432 |
+| PostgreSQL  | localhost:5432        |
+| PgBouncer   | localhost:6432        |
 
 Apply database migrations:
 

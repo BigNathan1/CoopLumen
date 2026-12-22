@@ -1,4 +1,3 @@
-
 import type { NextFunction, Request, Response } from 'express';
 
 type MetricLabels = {
@@ -10,7 +9,23 @@ type MetricLabels = {
 const REQUEST_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
 
 const requestCounts = new Map<string, number>();
-const requestDurations = new Map<string, number[]>();
+/**
+ * Per-label histogram state. Only fixed bucket counters, a sum and a count are
+ * kept, so memory stays constant however many requests are served.
+ */
+interface DurationHistogram {
+  buckets: number[];
+  sum: number;
+  count: number;
+}
+
+const requestDurations = new Map<string, DurationHistogram>();
+
+/** Test helper: clears every recorded metric. */
+export function resetMetrics(): void {
+  requestCounts.clear();
+  requestDurations.clear();
+}
 
 function escapeLabel(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"');
@@ -21,7 +36,8 @@ function labelsToString(labels: MetricLabels): string {
 }
 
 function getRouteLabel(req: Request): string {
-  const routePath = req.route?.path;
+  const route = req.route as { path?: unknown } | undefined;
+  const routePath = route?.path;
 
   if (typeof routePath === 'string') {
     return `${req.baseUrl}${routePath}` || '/';
@@ -36,11 +52,7 @@ function getRouteLabel(req: Request): string {
  * The metrics endpoint is excluded so Prometheus scraping does not inflate
  * application request totals.
  */
-export function metricsMiddleware(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
+export function metricsMiddleware(req: Request, res: Response, next: NextFunction): void {
   if (req.path === '/metrics') {
     next();
     return;
@@ -61,9 +73,17 @@ export function metricsMiddleware(
 
     requestCounts.set(key, (requestCounts.get(key) ?? 0) + 1);
 
-    const durations = requestDurations.get(key) ?? [];
-    durations.push(durationSeconds);
-    requestDurations.set(key, durations);
+    const histogram = requestDurations.get(key) ?? {
+      buckets: REQUEST_BUCKETS.map(() => 0),
+      sum: 0,
+      count: 0,
+    };
+    REQUEST_BUCKETS.forEach((bound, index) => {
+      if (durationSeconds <= bound) histogram.buckets[index] += 1;
+    });
+    histogram.sum += durationSeconds;
+    histogram.count += 1;
+    requestDurations.set(key, histogram);
   });
 
   next();
@@ -86,25 +106,17 @@ export function renderMetrics(): string {
   lines.push('# HELP cooplumen_http_request_duration_seconds HTTP request duration in seconds.');
   lines.push('# TYPE cooplumen_http_request_duration_seconds histogram');
 
-  for (const [labels, durations] of requestDurations.entries()) {
-    for (const bucket of REQUEST_BUCKETS) {
-      const count = durations.filter((duration) => duration <= bucket).length;
+  for (const [labels, histogram] of requestDurations.entries()) {
+    REQUEST_BUCKETS.forEach((bound, index) => {
       lines.push(
-        `cooplumen_http_request_duration_seconds_bucket${labels.replace(
-          '}',
-          `,le="${bucket}"}`
-        )} ${count}`
+        `cooplumen_http_request_duration_seconds_bucket${labels.replace('}', `,le="${bound}"}`)} ${histogram.buckets[index]}`
       );
-    }
-
+    });
     lines.push(
-      `cooplumen_http_request_duration_seconds_bucket${labels.replace('}', ',le="+Inf"}')} ${durations.length}`
+      `cooplumen_http_request_duration_seconds_bucket${labels.replace('}', ',le="+Inf"}')} ${histogram.count}`
     );
-
-    const sum = durations.reduce((total, duration) => total + duration, 0);
-
-    lines.push(`cooplumen_http_request_duration_seconds_sum${labels} ${sum}`);
-    lines.push(`cooplumen_http_request_duration_seconds_count${labels} ${durations.length}`);
+    lines.push(`cooplumen_http_request_duration_seconds_sum${labels} ${histogram.sum}`);
+    lines.push(`cooplumen_http_request_duration_seconds_count${labels} ${histogram.count}`);
   }
 
   lines.push('');

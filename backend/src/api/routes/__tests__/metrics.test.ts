@@ -1,6 +1,6 @@
-
 import request from 'supertest';
 import app from '../../../app';
+import { resetMetrics } from '../../../observability/metrics';
 
 jest.mock('../../../db', () => ({
   db: {
@@ -8,10 +8,13 @@ jest.mock('../../../db', () => ({
     query: jest.fn(),
     transaction: jest.fn(),
     ping: jest.fn().mockResolvedValue(true),
+    end: jest.fn().mockResolvedValue(undefined),
   },
 }));
 
 describe('GET /metrics', () => {
+  beforeEach(() => resetMetrics());
+
   it('returns Prometheus text exposition', async () => {
     const response = await request(app).get('/metrics');
 
@@ -42,5 +45,31 @@ describe('GET /metrics', () => {
 
     // The metrics endpoint is excluded from application request counters.
     expect(secondResponse.text).not.toContain('route="/metrics"');
+  });
+
+  it('keeps cumulative histogram buckets consistent with the request count', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await request(app).get('/health');
+    }
+
+    const { text } = await request(app).get('/metrics');
+    const series = '{method="GET",route="/health",status="200"}';
+
+    expect(text).toContain(`cooplumen_http_requests_total${series} 3`);
+    expect(text).toContain(`cooplumen_http_request_duration_seconds_count${series} 3`);
+    expect(text).toContain(
+      'cooplumen_http_request_duration_seconds_bucket{method="GET",route="/health",status="200",le="+Inf"} 3'
+    );
+
+    // Buckets are cumulative: each one counts at least as many as the one before.
+    const bucketCounts = [
+      ...text.matchAll(
+        /duration_seconds_bucket\{method="GET",route="\/health",status="200",le="[^"]+"\} (\d+)/g
+      ),
+    ].map((match) => Number(match[1]));
+    expect(bucketCounts.length).toBeGreaterThan(1);
+    for (let i = 1; i < bucketCounts.length; i += 1) {
+      expect(bucketCounts[i]).toBeGreaterThanOrEqual(bucketCounts[i - 1]);
+    }
   });
 });
