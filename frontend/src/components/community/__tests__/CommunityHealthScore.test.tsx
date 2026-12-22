@@ -59,17 +59,20 @@ describe('CommunityHealthScore', () => {
 
     render(<CommunityHealthScore communityId="uuid-1" />);
 
-    expect(
-      screen.getByRole('progressbar', { name: 'Activity' })
-    ).toHaveAttribute('aria-valuenow', '50');
+    expect(screen.getByRole('progressbar', { name: 'Activity' })).toHaveAttribute(
+      'aria-valuenow',
+      '50'
+    );
 
-    expect(
-      screen.getByRole('progressbar', { name: 'Repayment' })
-    ).toHaveAttribute('aria-valuenow', '80');
+    expect(screen.getByRole('progressbar', { name: 'Repayment' })).toHaveAttribute(
+      'aria-valuenow',
+      '80'
+    );
 
-    expect(
-      screen.getByRole('progressbar', { name: 'Participation' })
-    ).toHaveAttribute('aria-valuenow', '50');
+    expect(screen.getByRole('progressbar', { name: 'Participation' })).toHaveAttribute(
+      'aria-valuenow',
+      '50'
+    );
   });
 
   it('shows a loading status while metrics are being fetched', () => {
@@ -81,9 +84,7 @@ describe('CommunityHealthScore', () => {
 
     render(<CommunityHealthScore communityId="uuid-1" />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Loading community health metrics'
-    );
+    expect(screen.getByRole('status')).toHaveTextContent('Loading community health metrics');
   });
 
   it('shows an accessible error when the request fails', () => {
@@ -114,9 +115,7 @@ describe('CommunityHealthScore', () => {
 
     expect(screen.getByText('Not available')).toBeInTheDocument();
 
-    expect(
-      screen.queryByRole('progressbar', { name: 'Repayment' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: 'Repayment' })).not.toBeInTheDocument();
   });
 
   it('handles a community without enough data for a score', () => {
@@ -136,8 +135,6 @@ describe('CommunityHealthScore', () => {
 
     render(<CommunityHealthScore communityId="uuid-1" />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'More community activity is required'
-    );
+    expect(screen.getByRole('status')).toHaveTextContent('More community activity is required');
   });
 });

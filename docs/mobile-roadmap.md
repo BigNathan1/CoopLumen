@@ -1,4 +1,3 @@
-
 # CoopLumen Mobile Application Roadmap
 
 ## 1. Overview
@@ -11,19 +10,19 @@ The mobile application will consume the existing CoopLumen backend API rather th
 
 ## 2. Recommended Technology
 
-| Area | Recommendation |
-|---|---|
-| Mobile framework | React Native |
-| Development framework | Expo |
-| Language | TypeScript |
-| Navigation | Expo Router |
-| API integration | Existing CoopLumen REST API |
-| Data fetching | TanStack Query or SWR Native |
-| Secure credentials | Expo SecureStore |
-| Local persistence | Expo SQLite |
-| Push notifications | Expo Notifications |
-| Build and distribution | Expo Application Services (EAS) |
-| Testing | Jest and React Native Testing Library |
+| Area                   | Recommendation                        |
+| ---------------------- | ------------------------------------- |
+| Mobile framework       | React Native                          |
+| Development framework  | Expo                                  |
+| Language               | TypeScript                            |
+| Navigation             | Expo Router                           |
+| API integration        | Existing CoopLumen REST API           |
+| Data fetching          | TanStack Query or SWR Native          |
+| Secure credentials     | Expo SecureStore                      |
+| Local persistence      | Expo SQLite                           |
+| Push notifications     | Expo Notifications                    |
+| Build and distribution | Expo Application Services (EAS)       |
+| Testing                | Jest and React Native Testing Library |
 
 Expo is recommended because it provides a structured development environment for React Native applications, native device integrations, routing and build automation.
 
@@ -149,16 +148,16 @@ The mobile application should reuse the existing API version.
 
 Proposed integrations include:
 
-| Feature | Existing API |
-|---|---|
-| Authentication | `/api/v1/auth` |
-| Communities | `/api/v1/communities` |
+| Feature          | Existing API                     |
+| ---------------- | -------------------------------- |
+| Authentication   | `/api/v1/auth`                   |
+| Communities      | `/api/v1/communities`            |
 | Community health | `/api/v1/communities/:id/health` |
-| Balances | `/api/v1/balances` |
-| Loans | `/api/v1/loans` |
-| Transactions | `/api/v1/transactions` |
-| Reputation | `/api/v1/reputation` |
-| Proposals | `/api/v1/proposals` |
+| Balances         | `/api/v1/balances`               |
+| Loans            | `/api/v1/loans`                  |
+| Transactions     | `/api/v1/transactions`           |
+| Reputation       | `/api/v1/reputation`             |
+| Proposals        | `/api/v1/proposals`              |
 
 The mobile application must respect existing authorization, validation, rate limiting and backend business rules.
 
@@ -234,30 +233,30 @@ OTA updates must respect native runtime compatibility and application signing re
 
 ## 11. Implementation Roadmap
 
-| Phase | Deliverable | Priority |
-|---|---|---|
-| 1 | Architecture and technical validation | High |
-| 2 | Expo application bootstrap | High |
-| 3 | Authentication and onboarding | High |
-| 4 | Community discovery and details | High |
-| 5 | Wallet and transactions | High |
-| 6 | Lending and repayments | High |
-| 7 | Governance | Medium |
-| 8 | Push notifications | Medium |
-| 9 | Offline improvements | Medium |
-| 10 | Store readiness and release | High |
+| Phase | Deliverable                           | Priority |
+| ----- | ------------------------------------- | -------- |
+| 1     | Architecture and technical validation | High     |
+| 2     | Expo application bootstrap            | High     |
+| 3     | Authentication and onboarding         | High     |
+| 4     | Community discovery and details       | High     |
+| 5     | Wallet and transactions               | High     |
+| 6     | Lending and repayments                | High     |
+| 7     | Governance                            | Medium   |
+| 8     | Push notifications                    | Medium   |
+| 9     | Offline improvements                  | Medium   |
+| 10    | Store readiness and release           | High     |
 
 ## 12. Risks and Dependencies
 
-| Risk | Mitigation |
-|---|---|
-| Wallet integration differences | Evaluate supported Stellar mobile wallet adapters before implementation |
-| Secure credential handling | Use platform-backed secure storage |
-| API compatibility | Reuse versioned REST endpoints |
-| Offline transaction inconsistencies | Keep transaction submission online and server-verified |
-| Web/mobile UI differences | Build platform-specific components where necessary |
-| CI complexity | Maintain a separate mobile build workflow |
-| Native dependency compatibility | Use Expo development builds and validate dependencies |
+| Risk                                | Mitigation                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| Wallet integration differences      | Evaluate supported Stellar mobile wallet adapters before implementation |
+| Secure credential handling          | Use platform-backed secure storage                                      |
+| API compatibility                   | Reuse versioned REST endpoints                                          |
+| Offline transaction inconsistencies | Keep transaction submission online and server-verified                  |
+| Web/mobile UI differences           | Build platform-specific components where necessary                      |
+| CI complexity                       | Maintain a separate mobile build workflow                               |
+| Native dependency compatibility     | Use Expo development builds and validate dependencies                   |
 
 ## 13. Final Recommendation
 

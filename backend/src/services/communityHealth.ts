@@ -54,34 +54,22 @@ function percentage(value: number): number {
 export function calculateCommunityHealth(
   metrics: CommunityHealthRawMetrics
 ): CommunityHealthMetrics {
-  const {
-    activeMembers,
-    participatingMembers,
-    recentTransactions,
-    repaidAmount,
-    dueAmount,
-  } = metrics;
+  const { activeMembers, participatingMembers, recentTransactions, repaidAmount, dueAmount } =
+    metrics;
 
   const activityScore =
     activeMembers > 0
       ? percentage(
-          (recentTransactions /
-            (activeMembers * ACTIVITY_TARGET_TRANSACTIONS_PER_MEMBER)) *
-            100
+          (recentTransactions / (activeMembers * ACTIVITY_TARGET_TRANSACTIONS_PER_MEMBER)) * 100
         )
       : null;
 
   const participationRate =
-    activeMembers > 0
-      ? percentage((participatingMembers / activeMembers) * 100)
-      : null;
+    activeMembers > 0 ? percentage((participatingMembers / activeMembers) * 100) : null;
 
-  const repaymentRate =
-    dueAmount > 0
-      ? percentage((repaidAmount / dueAmount) * 100)
-      : null;
+  const repaymentRate = dueAmount > 0 ? percentage((repaidAmount / dueAmount) * 100) : null;
 
-  const availableMetrics = [
+  const weightedMetrics: Array<{ value: number | null; weight: number }> = [
     {
       value: activityScore,
       weight: HEALTH_WEIGHTS.activity,
@@ -94,23 +82,18 @@ export function calculateCommunityHealth(
       value: participationRate,
       weight: HEALTH_WEIGHTS.participation,
     },
-  ].filter(
-    (metric): metric is { value: number; weight: number } =>
-      metric.value !== null
+  ];
+  const availableMetrics = weightedMetrics.filter(
+    (metric): metric is { value: number; weight: number } => metric.value !== null
   );
 
-  const totalWeight = availableMetrics.reduce(
-    (total, metric) => total + metric.weight,
-    0
-  );
+  const totalWeight = availableMetrics.reduce((total, metric) => total + metric.weight, 0);
 
   const score =
     totalWeight > 0
       ? Math.round(
-          availableMetrics.reduce(
-            (total, metric) => total + metric.value * metric.weight,
-            0
-          ) / totalWeight
+          availableMetrics.reduce((total, metric) => total + metric.value * metric.weight, 0) /
+            totalWeight
         )
       : null;
 

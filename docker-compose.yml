@@ -10,6 +10,9 @@ services:
       POSTGRES_DB: cooplumen
     ports:
       - '5432:5432'
+    # PostgreSQL 18 images keep their data under /var/lib/postgresql/18.
+    # The volume is new; data from the 16 volume (pg_data) has to be moved
+    # across with pg_dump and restore, see docs/database-operations.md.
     volumes:
       - pg18_data:/var/lib/postgresql
     healthcheck:
@@ -25,19 +28,21 @@ services:
       db:
         condition: service_healthy
     environment:
+      # PostgreSQL backend connection
       POSTGRESQL_HOST: db
       POSTGRESQL_PORT: 5432
       POSTGRESQL_USERNAME: cooplumen
       POSTGRESQL_PASSWORD: cooplumen
       POSTGRESQL_DATABASE: cooplumen
+      # PgBouncer configuration
       PGBOUNCER_DATABASE: cooplumen
-      PGBOUNCER_POOL_MODE: transaction
-      PGBOUNCER_MAX_CLIENT_CONN: 100
-      PGBOUNCER_DEFAULT_POOL_SIZE: 20
-      PGBOUNCER_MAX_DB_CONNECTIONS: 50
-      PGBOUNCER_MIN_POOL_SIZE: 5
+      PGBOUNCER_POOL_MODE: transaction # transaction|session|statement
+      PGBOUNCER_MAX_CLIENT_CONN: 100 # Maximum client connections
+      PGBOUNCER_DEFAULT_POOL_SIZE: 20 # Default pool size per database
+      PGBOUNCER_MAX_DB_CONNECTIONS: 50 # Maximum backend connections to PostgreSQL
+      PGBOUNCER_MIN_POOL_SIZE: 5 # Minimum pool size
     ports:
-      - '6432:6432'
+      - '6432:6432' # PgBouncer default port
     healthcheck:
       test:
         [
@@ -64,8 +69,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    networks:
-      - default
 
   backend:
     build:
@@ -82,16 +85,16 @@ services:
     environment:
       NODE_ENV: development
       PORT: 4000
-
+      # Connect through PgBouncer for connection pooling (development: transaction mode)
       DATABASE_URL: postgresql://cooplumen:cooplumen@pgbouncer:6432/cooplumen
+      # Direct database connection (fallback/compatibility)
       DATABASE_DIRECT_URL: postgresql://cooplumen:cooplumen@db:5432/cooplumen
-
+      # PostgreSQL Pool Configuration
       PGPOOL_MAX: ${PGPOOL_MAX:-10}
       PGPOOL_IDLE_TIMEOUT: ${PGPOOL_IDLE_TIMEOUT:-30000}
       PGPOOL_CONNECTION_TIMEOUT: ${PGPOOL_CONNECTION_TIMEOUT:-2000}
-
+      # Rate limiting and caching (the redis service above)
       REDIS_URL: redis://redis:6379
-
       STELLAR_NETWORK: testnet
       STELLAR_HORIZON_URL: https://horizon-testnet.stellar.org
       FRONTEND_URL: http://localhost:3000

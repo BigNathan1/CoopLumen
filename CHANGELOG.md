@@ -401,11 +401,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Winston structured logging
 - `README.md`, `PRD.md`, `CONTRIBUTING.md`
 
-
 - Added Redis as a persistent service in the default Docker Compose development stack, with health checks and backend connectivity.
 - Added a community health metrics endpoint calculating weighted activity, repayment and member participation scores over a 30-day activity window.
 - Added an accessible CommunityHealthScore frontend component with loading, error and unavailable-data states.
 - Added community health calculation and component test coverage.
 - Added Expo and React Native mobile application research and implementation roadmap in `docs/mobile-roadmap.md`.
-
-

@@ -703,6 +703,42 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/{communityId}/health:
+    get:
+      summary: Get a community's health score
+      tags: [Communities]
+      description: Composite health score (weighted activity, loan repayment rate and member participation over a recent window) with the underlying metrics. Components with no data are null.
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Community health score and metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      score: { type: number, nullable: true }
+                      activityScore: { type: number, nullable: true }
+                      repaymentRate: { type: number, nullable: true }
+                      participationRate: { type: number, nullable: true }
+                      activeMembers: { type: integer }
+                      participatingMembers: { type: integer }
+                      recentTransactions: { type: integer }
+                      windowDays: { type: integer }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/communities/{id}/membership-requests:
     parameters:
       - name: id

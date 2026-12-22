@@ -1,7 +1,4 @@
-import {
-  calculateCommunityHealth,
-  type CommunityHealthRawMetrics,
-} from '../communityHealth';
+import { calculateCommunityHealth, type CommunityHealthRawMetrics } from '../communityHealth';
 
 describe('calculateCommunityHealth', () => {
   const baseMetrics: CommunityHealthRawMetrics = {

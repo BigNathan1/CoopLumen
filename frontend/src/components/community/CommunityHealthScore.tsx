@@ -28,19 +28,13 @@ interface MetricProps {
   description: string;
 }
 
-function Metric({
-  label,
-  value,
-  description,
-}: MetricProps): React.JSX.Element {
+function Metric({ label, value, description }: MetricProps): React.JSX.Element {
   return (
     <div className={styles.metric}>
       <div className={styles.metricHeader}>
         <span className={styles.metricLabel}>{label}</span>
 
-        <span className={styles.metricValue}>
-          {value === null ? 'Not available' : `${value}%`}
-        </span>
+        <span className={styles.metricValue}>{value === null ? 'Not available' : `${value}%`}</span>
       </div>
 
       {value !== null ? (
@@ -52,10 +46,7 @@ function Metric({
           aria-valuemax={100}
           aria-valuenow={value}
         >
-          <div
-            className={styles.progressFill}
-            style={{ width: `${value}%` }}
-          />
+          <div className={styles.progressFill} style={{ width: `${value}%` }} />
         </div>
       ) : (
         <p className={styles.unavailable}>{description}</p>
@@ -66,22 +57,15 @@ function Metric({
   );
 }
 
-export function CommunityHealthScore({
-  communityId,
-}: Props): React.JSX.Element {
+export function CommunityHealthScore({ communityId }: Props): React.JSX.Element {
   const { data, error, isLoading } = useSWR<CommunityHealth>(
-    communityId
-      ? `/api/v1/communities/${encodeURIComponent(communityId)}/health`
-      : null,
+    communityId ? `/api/v1/communities/${encodeURIComponent(communityId)}/health` : null,
     fetcher
   );
 
   if (isLoading) {
     return (
-      <section
-        className={styles.container}
-        aria-labelledby="community-health-heading"
-      >
+      <section className={styles.container} aria-labelledby="community-health-heading">
         <h2 id="community-health-heading" className={styles.heading}>
           Community Health
         </h2>
@@ -95,10 +79,7 @@ export function CommunityHealthScore({
 
   if (error) {
     return (
-      <section
-        className={styles.container}
-        aria-labelledby="community-health-heading"
-      >
+      <section className={styles.container} aria-labelledby="community-health-heading">
         <h2 id="community-health-heading" className={styles.heading}>
           Community Health
         </h2>
@@ -112,26 +93,18 @@ export function CommunityHealthScore({
 
   if (!data) {
     return (
-      <section
-        className={styles.container}
-        aria-labelledby="community-health-heading"
-      >
+      <section className={styles.container} aria-labelledby="community-health-heading">
         <h2 id="community-health-heading" className={styles.heading}>
           Community Health
         </h2>
 
-        <p className={styles.status}>
-          No community health information is available yet.
-        </p>
+        <p className={styles.status}>No community health information is available yet.</p>
       </section>
     );
   }
 
   return (
-    <section
-      className={styles.container}
-      aria-labelledby="community-health-heading"
-    >
+    <section className={styles.container} aria-labelledby="community-health-heading">
       <div className={styles.header}>
         <div>
           <h2 id="community-health-heading" className={styles.heading}>
@@ -151,9 +124,7 @@ export function CommunityHealthScore({
               : `Community health score ${data.score} out of 100`
           }
         >
-          <span className={styles.scoreValue}>
-            {data.score === null ? '—' : data.score}
-          </span>
+          <span className={styles.scoreValue}>{data.score === null ? '—' : data.score}</span>
 
           <span className={styles.scoreLabel}>/ 100</span>
         </div>
