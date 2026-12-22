@@ -8,11 +8,14 @@ const mockSignTransaction = jest.fn<
     signerAddress: string;
     error?: { code: number; message: string };
   }>,
-  [string]
+  [string, { networkPassphrase: string }?]
 >();
+const mockGetNetworkDetails = jest.fn();
 
 jest.mock('@stellar/freighter-api', () => ({
-  signTransaction: (...args: unknown[]) => mockSignTransaction(...(args as [string])),
+  signTransaction: (...args: unknown[]) =>
+    mockSignTransaction(...(args as [string, { networkPassphrase: string }?])),
+  getNetworkDetails: () => mockGetNetworkDetails(),
 }));
 jest.mock('swr', () => ({
   ...jest.requireActual<object>('swr'),
@@ -33,6 +36,10 @@ const input = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGetNetworkDetails.mockResolvedValue({
+    network: 'TESTNET',
+    networkPassphrase: 'Test SDF Network ; September 2015',
+  });
   mockSignTransaction.mockResolvedValue({ signedTxXdr: 'signed-xdr', signerAddress: 'G...' });
   post.mockImplementation(async (path: string) => {
     if (path === '/api/v1/tokens/build-issue') return { xdr: 'unsigned-xdr' };
@@ -53,7 +60,9 @@ describe('useIssueToken', () => {
     expect(txHash).toBe('transaction-hash');
     const { communityId, ...buildInput } = input;
     expect(post).toHaveBeenNthCalledWith(1, '/api/v1/tokens/build-issue', buildInput);
-    expect(mockSignTransaction).toHaveBeenCalledWith('unsigned-xdr');
+    expect(mockSignTransaction).toHaveBeenCalledWith('unsigned-xdr', {
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
     expect(post).toHaveBeenNthCalledWith(2, '/api/v1/tokens/submit', {
       signedXdr: 'signed-xdr',
     });
