@@ -3,6 +3,7 @@
 import type { Token } from '@/hooks/useTokens';
 import styles from './TokenCard.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
+import { TokenOrderBook } from './TokenOrderBook';
 
 interface Props {
   token: Token;
@@ -62,6 +63,8 @@ export function TokenCard({ token }: Props) {
           <dd title={token.distributor_address}>{shortAddress(token.distributor_address)}</dd>
         </div>
       </dl>
+
+      <TokenOrderBook assetCode={token.asset_code} issuer={token.asset_issuer} />
     </article>
   );
 }
