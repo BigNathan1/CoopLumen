@@ -14,6 +14,12 @@ jest.mock('@/components/tokens/TokenHolders', () => ({
 
 const mockUseTokenSupply = useTokenSupply as jest.MockedFunction<typeof useTokenSupply>;
 
+jest.mock('@/hooks/useOrderBook', () => ({
+  useOrderBook: jest.fn(() => ({ data: undefined, error: undefined, isLoading: true })),
+}));
+
+const { useOrderBook } = jest.requireMock('@/hooks/useOrderBook') as { useOrderBook: jest.Mock };
+
 const ISSUER = 'G' + 'A'.repeat(55);
 const DISTRIBUTOR = 'G' + 'B'.repeat(55);
 
@@ -39,6 +45,12 @@ describe('TokenCard', () => {
       error: undefined,
       isLoading: false,
     } as ReturnType<typeof useTokenSupply>);
+  });
+
+  it('shows the token/XLM order book panel for the token', () => {
+    render(<TokenCard token={baseToken} />);
+    expect(screen.getByRole('region', { name: 'COOP/XLM order book' })).toBeInTheDocument();
+    expect(useOrderBook).toHaveBeenCalledWith('COOP', ISSUER);
   });
 
   it('renders the asset code prominently', () => {
@@ -193,7 +205,8 @@ describe('TokenCard', () => {
       } as ReturnType<typeof useTokenSupply>);
 
       render(<TokenCard token={baseToken} />);
-      expect(screen.getByRole('status')).toHaveTextContent('Loading circulating supply…');
+      // The order book panel renders its own loading status, so pick the supply one.
+      expect(screen.getByText('Loading circulating supply…')).toHaveAttribute('role', 'status');
     });
 
     it('shows an error state when circulating supply fails to load', () => {

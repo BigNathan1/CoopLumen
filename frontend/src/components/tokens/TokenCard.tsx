@@ -5,6 +5,7 @@ import { useTokenSupply, type Token } from '@/hooks/useTokens';
 import { TokenHolders } from './TokenHolders';
 import styles from './TokenCard.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
+import { TokenOrderBook } from './TokenOrderBook';
 
 interface Props {
   token: Token;
@@ -109,6 +110,7 @@ export function TokenCard({ token }: Props) {
           />
         )}
       </div>
+      <TokenOrderBook assetCode={token.asset_code} issuer={token.asset_issuer} />
     </article>
   );
 }

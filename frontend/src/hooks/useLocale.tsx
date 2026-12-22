@@ -107,3 +107,26 @@ export function useTranslation(): {
   const { t, locale, direction } = useLocale();
   return { t, locale, direction };
 }
+
+/**
+ * Like {@link useTranslation}, but falls back to the default locale catalog
+ * when rendered outside a `LocaleProvider` (such as isolated component tests).
+ */
+export function useOptionalTranslation(): {
+  t: LocaleContextValue['t'];
+  locale: Locale;
+  direction: Direction;
+} {
+  const context = useContext(LocaleContext);
+  return useMemo(
+    () =>
+      context
+        ? { t: context.t, locale: context.locale, direction: context.direction }
+        : {
+            t: createTranslator(DEFAULT_LOCALE),
+            locale: DEFAULT_LOCALE,
+            direction: getDirection(DEFAULT_LOCALE),
+          },
+    [context]
+  );
+}
