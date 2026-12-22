@@ -1,7 +1,12 @@
 import { useState, useCallback } from 'react';
 import { mutate } from 'swr';
 import { api } from '@/lib/api';
+import type { paths } from '@/lib/api-types';
 import type { Loan } from './useLoans';
+
+export type DisburseLoanInput = NonNullable<
+  paths['/api/v1/loans/{id}/disburse']['post']['requestBody']
+>['content']['application/json'];
 
 /** Revalidate every cached loan list and reputation view after a lifecycle change. */
 function revalidate(): Promise<unknown> {
@@ -43,9 +48,12 @@ export function useLoanActions(loanId: string) {
     }
   }, []);
 
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
   const disburse = useCallback(
-    (params?: { stellarTxHash?: string; note?: string }) =>
-      run(() => send(`${loanId}/disburse`, 'POST', params)),
+    (params?: DisburseLoanInput) => run(() => send(`${loanId}/disburse`, 'POST', params)),
     [loanId, run]
   );
   const repay = useCallback(
@@ -53,10 +61,13 @@ export function useLoanActions(loanId: string) {
     [loanId, run]
   );
   const markDefaulted = useCallback(
-    () => run(() => send(`${loanId}/default`, 'POST', {})),
+    (note?: string) => {
+      const trimmed = note?.trim();
+      return run(() => send(`${loanId}/default`, 'POST', trimmed ? { note: trimmed } : {}));
+    },
     [loanId, run]
   );
   const cancel = useCallback(() => run(() => send(loanId, 'DELETE')), [loanId, run]);
 
-  return { disburse, repay, markDefaulted, cancel, pending, error };
+  return { disburse, repay, markDefaulted, cancel, pending, error, clearError };
 }
