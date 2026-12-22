@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response, Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { docsRouter } from './api/routes/docs';
 import { apiRouter } from './api/routes';
 import { errorHandler } from './api/middleware/errorHandler';
 import { notFound } from './api/middleware/notFound';
@@ -127,6 +128,10 @@ app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
 app.use('/api/v1/communities', communityWriteLimiter);
 
 // All resource routes live under the /api/v1 version prefix.
+// Public API documentation. Kept outside /api/v1 so the documentation URL
+// stays stable across API versions.
+app.use('/api/docs', docsRouter);
+
 app.use('/api/v1', csrfProtection, apiRouter);
 
 app.use(notFound);
