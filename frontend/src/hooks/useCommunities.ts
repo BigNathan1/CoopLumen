@@ -1,24 +1,12 @@
 import useSWR from 'swr';
 import { fetcher } from '@/lib/swr';
+import type { components, paths } from '@/lib/api-types';
 
-export interface Community {
-  id: string;
-  name: string;
-  description: string | null;
-  asset_code: string;
-  asset_issuer: string;
-  issuer_public_key: string;
-  created_at: string;
-}
+export type Community = components['schemas']['Community'];
 
-export interface CommunitiesFilters {
-  /** 1-based page number. Omit to let the API default to page 1. */
-  page?: number;
-  /** Page size, capped server-side at 100. Omit to use the API default. */
-  limit?: number;
-  /** Full-text search over community name and description. */
-  search?: string;
-}
+type CommunitiesQuery = NonNullable<paths['/api/v1/communities']['get']['parameters']['query']>;
+
+export type CommunitiesFilters = Pick<CommunitiesQuery, 'page' | 'limit' | 'search'>;
 
 /** Paginated, optionally-searched list of communities, newest first. */
 export function useCommunities(filters: CommunitiesFilters = {}) {

@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response, Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { docsRouter } from './api/routes/docs';
 import { apiRouter } from './api/routes';
 import { errorHandler } from './api/middleware/errorHandler';
 import { notFound } from './api/middleware/notFound';
@@ -10,6 +11,8 @@ import { csrfProtection } from './api/middleware/csrf';
 import { db } from './db';
 import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
+import { metricsHandler, metricsMiddleware } from './observability/metrics';
+import { buildStellarToml } from './api/utils/sep10';
 
 const app: Application = express();
 
@@ -71,10 +74,10 @@ const captureRawBody = (req: Request & { rawBody?: Buffer }, _res: Response, buf
 // so an oversized payload cannot exhaust memory in the parser.
 const defaultJsonParser = express.json({ limit: '10kb', verify: captureRawBody });
 
-// POST /tokens/transfer carries a client-signed XDR envelope of up to 100,000
-// characters (see transferSchema in routes/tokens.ts), which exceeds 10kb.
+// POST /tokens/transfer and POST /fees/sponsor carry client-signed XDR
+// envelopes of up to 100,000 characters, which exceed the default 10kb limit.
 const transferJsonParser = express.json({ limit: '100kb', verify: captureRawBody });
-const transferPath = /^\/api\/v1\/tokens\/transfer\/?$/i;
+const transferPath = /^\/api\/v1\/(?:tokens\/transfer|fees\/sponsor)\/?$/i;
 
 app.use((req, res, next) => {
   const parser =
@@ -83,6 +86,7 @@ app.use((req, res, next) => {
 });
 app.use(requestLogger);
 app.use(auditStateChange);
+app.use(metricsMiddleware);
 
 const healthHandler = (_req: Request, res: Response, next: NextFunction): void => {
   Promise.allSettled([db.ping(), StellarService.ping()])
@@ -104,11 +108,30 @@ const healthHandler = (_req: Request, res: Response, next: NextFunction): void =
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
 
+// Prometheus scrape endpoint (unversioned, like the health probes).
+app.get('/metrics', metricsHandler);
+
+// SEP-1 / SEP-10 discovery document publishing WEB_AUTH_ENDPOINT and SIGNING_KEY.
+app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
+  const configuredOrigin = process.env.API_PUBLIC_URL?.trim();
+  const origin =
+    configuredOrigin && configuredOrigin.length > 0
+      ? configuredOrigin
+      : `${req.protocol}://${req.get('host')}`;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.status(200).send(buildStellarToml(origin));
+});
+
 // Apply the community write limit to every nested community resource endpoint.
 // The limiter itself skips GET, HEAD, and OPTIONS requests.
 app.use('/api/v1/communities', communityWriteLimiter);
 
 // All resource routes live under the /api/v1 version prefix.
+// Public API documentation. Kept outside /api/v1 so the documentation URL
+// stays stable across API versions.
+app.use('/api/docs', docsRouter);
+
 app.use('/api/v1', csrfProtection, apiRouter);
 
 app.use(notFound);

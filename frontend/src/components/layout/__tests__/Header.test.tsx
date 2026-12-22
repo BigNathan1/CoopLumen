@@ -125,4 +125,17 @@ describe('Header', () => {
     expect(screen.getByRole('link', { name: 'Custom' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
   });
+
+  it('shows a prominent TESTNET badge in the header by default and hides it on MAINNET', () => {
+    mockUseMinWidth.mockReturnValue(true);
+    mockWallet();
+    const { rerender } = render(<Header />);
+
+    expect(screen.getByRole('status', { name: 'Stellar network: TESTNET' })).toBeInTheDocument();
+
+    process.env.NEXT_PUBLIC_STELLAR_NETWORK = 'MAINNET';
+    rerender(<Header />);
+    expect(screen.queryByRole('status', { name: /Stellar network:/i })).not.toBeInTheDocument();
+    delete process.env.NEXT_PUBLIC_STELLAR_NETWORK;
+  });
 });

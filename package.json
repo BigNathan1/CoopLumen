@@ -12,6 +12,8 @@
     "dev:frontend": "npm run dev --prefix frontend",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,css,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,css,md,yml,yaml}\"",
+    "generate:api-types": "npm run generate:api-types --prefix frontend",
+    "check:api-types": "npm run check:api-types --prefix frontend",
     "install:all": "npm install && npm install --prefix backend && npm install --prefix frontend",
     "lint": "npm run lint --prefix backend && npm run lint --prefix frontend",
     "prepare": "husky",
