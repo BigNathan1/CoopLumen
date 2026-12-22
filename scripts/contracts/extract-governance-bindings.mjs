@@ -1,6 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const HEADER = `/**
  * GENERATED FILE - DO NOT EDIT.
@@ -46,13 +46,13 @@ function declarationEnd(source, start) {
   let parenDepth = 0;
   for (let index = start; index < source.length; index += 1) {
     const character = source[index];
-    if (character === "{") braceDepth += 1;
-    if (character === "}") braceDepth -= 1;
-    if (character === "[") bracketDepth += 1;
-    if (character === "]") bracketDepth -= 1;
-    if (character === "(") parenDepth += 1;
-    if (character === ")") parenDepth -= 1;
-    if (character === ";" && braceDepth === 0 && bracketDepth === 0 && parenDepth === 0) {
+    if (character === '{') braceDepth += 1;
+    if (character === '}') braceDepth -= 1;
+    if (character === '[') bracketDepth += 1;
+    if (character === ']') bracketDepth -= 1;
+    if (character === '(') parenDepth += 1;
+    if (character === ')') parenDepth -= 1;
+    if (character === ';' && braceDepth === 0 && bracketDepth === 0 && parenDepth === 0) {
       return index;
     }
   }
@@ -60,16 +60,19 @@ function declarationEnd(source, start) {
 }
 
 function extractTypeDeclarations(source) {
-  const clientInterfaceStart = source.indexOf("export interface Client {");
+  const clientInterfaceStart = source.indexOf('export interface Client {');
   const region = clientInterfaceStart === -1 ? source : source.slice(0, clientInterfaceStart);
   const declarations = [];
   const pattern = /^export (?:interface|type|enum|const) (\w+)/gm;
   let match;
   while ((match = pattern.exec(region)) !== null) {
     const start = match.index;
-    const end = region.startsWith("export interface", start) || region.startsWith("export enum", start) || region.startsWith("export const", start)
-      ? matchingIndex(region, region.indexOf("{", start), "{", "}")
-      : declarationEnd(region, start);
+    const end =
+      region.startsWith('export interface', start) ||
+      region.startsWith('export enum', start) ||
+      region.startsWith('export const', start)
+        ? matchingIndex(region, region.indexOf('{', start), '{', '}')
+        : declarationEnd(region, start);
     declarations.push({ name: match[1], text: region.slice(start, end + 1) });
     pattern.lastIndex = end + 1;
   }
@@ -80,8 +83,8 @@ function parseMethod(line) {
   const match = line.match(/^\s{2}(\w+): \((.*)\) => Promise<AssembledTransaction<(.*)>>;?$/);
   if (!match) return null;
   const [, name, rawParameters, returnType] = match;
-  const parameters = rawParameters.replace(/, options\?: MethodOptions$/, "");
-  if (parameters === "options?: MethodOptions" || parameters === "") {
+  const parameters = rawParameters.replace(/, options\?: MethodOptions$/, '');
+  if (parameters === 'options?: MethodOptions' || parameters === '') {
     return { name, signature: `  ${name}: (args: Record<string, never>) => ${returnType};` };
   }
   const argsMatch = parameters.match(/^\{[^}]*\}: \{(.*)\}$/);
@@ -89,7 +92,7 @@ function parseMethod(line) {
     return { name, signature: `  ${name}: (args: ${parameters}) => ${returnType};` };
   }
   const fields = argsMatch[1]
-    .split(",")
+    .split(',')
     .map((field) => field.trim())
     .filter(Boolean)
     .map((field) => {
@@ -98,50 +101,54 @@ function parseMethod(line) {
     });
   return {
     name,
-    signature: `  ${name}: (args: { ${fields.join("; ")} }) => ${returnType};`
+    signature: `  ${name}: (args: { ${fields.join('; ')} }) => ${returnType};`,
   };
 }
 
 function extractFunctionSignatures(source) {
-  const interfaceStart = source.indexOf("export interface Client {");
-  if (interfaceStart === -1) throw new Error("Generated Client interface not found");
-  const open = source.indexOf("{", interfaceStart);
-  const close = matchingIndex(source, open, "{", "}");
+  const interfaceStart = source.indexOf('export interface Client {');
+  if (interfaceStart === -1) throw new Error('Generated Client interface not found');
+  const open = source.indexOf('{', interfaceStart);
+  const close = matchingIndex(source, open, '{', '}');
   const body = source.slice(open + 1, close);
   const methods = body
-    .split("\n")
+    .split('\n')
     .map(parseMethod)
     .filter((method) => method !== null);
-  if (methods.length === 0) throw new Error("No contract functions found in the generated Client");
+  if (methods.length === 0) throw new Error('No contract functions found in the generated Client');
   return methods;
 }
 
 async function main() {
   const [generatedIndex, outputPath] = process.argv.slice(2);
   if (!generatedIndex || !outputPath) {
-    console.error("Usage: node extract-governance-bindings.mjs <generated index.ts> <output governance.ts>");
+    console.error(
+      'Usage: node extract-governance-bindings.mjs <generated index.ts> <output governance.ts>'
+    );
     process.exitCode = 2;
     return;
   }
 
-  const source = await readFile(generatedIndex, "utf8");
+  const source = await readFile(generatedIndex, 'utf8');
   const declarations = extractTypeDeclarations(source);
   const functions = extractFunctionSignatures(source);
 
   const output = [
     HEADER,
     PRIMITIVE_ALIASES,
-    declarations.map((declaration) => declaration.text).join("\n\n"),
-    "",
-    "/** Every public governance contract function with its ABI argument and return types. */",
-    "export interface GovernanceContractFunctions {",
-    functions.map((fn) => fn.signature).join("\n"),
-    "}",
-    ""
-  ].join("\n");
+    declarations.map((declaration) => declaration.text).join('\n\n'),
+    '',
+    '/** Every public governance contract function with its ABI argument and return types. */',
+    'export interface GovernanceContractFunctions {',
+    functions.map((fn) => fn.signature).join('\n'),
+    '}',
+    '',
+  ].join('\n');
 
-  await writeFile(outputPath, output, "utf8");
-  console.log(`Wrote ${declarations.length} ABI types and ${functions.length} functions to ${outputPath}`);
+  await writeFile(outputPath, output, 'utf8');
+  console.log(
+    `Wrote ${declarations.length} ABI types and ${functions.length} functions to ${outputPath}`
+  );
 }
 
 const scriptPath = fileURLToPath(import.meta.url);

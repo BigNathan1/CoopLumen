@@ -11,6 +11,7 @@ TOKEN_ADDRESS="${GOVERNANCE_TOKEN_ADDRESS:-}"
 VOTING_PERIOD="${GOVERNANCE_VOTING_PERIOD:-}"
 QUORUM_BPS="${GOVERNANCE_QUORUM_BPS:-}"
 TOTAL_SUPPLY="${GOVERNANCE_TOTAL_SUPPLY:-}"
+PROPOSAL_THRESHOLD="${GOVERNANCE_PROPOSAL_THRESHOLD:-0}"
 DRY_RUN="${DRY_RUN:-false}"
 
 fail() {
@@ -25,6 +26,7 @@ fail() {
 [[ "$VOTING_PERIOD" =~ ^[1-9][0-9]*$ ]] || fail "set GOVERNANCE_VOTING_PERIOD to a positive integer in seconds"
 [[ "$QUORUM_BPS" =~ ^(0|[1-9][0-9]{0,3}|10000)$ ]] || fail "set GOVERNANCE_QUORUM_BPS to an integer from 0 to 10000"
 [[ "$TOTAL_SUPPLY" =~ ^[1-9][0-9]*$ ]] || fail "set GOVERNANCE_TOTAL_SUPPLY to a positive integer"
+[[ "$PROPOSAL_THRESHOLD" =~ ^(0|[1-9][0-9]*)$ ]] || fail "set GOVERNANCE_PROPOSAL_THRESHOLD to a non-negative integer (0 disables the threshold)"
 [[ "$CONTRACT_ALIAS" =~ ^[A-Za-z0-9._-]+$ ]] || fail "GOVERNANCE_CONTRACT_ALIAS contains unsupported characters"
 
 RAW_WASM="$ROOT_DIR/target/wasm32v1-none/release/cooplumen_governance.wasm"
@@ -86,6 +88,7 @@ stellar contract invoke \
   --governance_token "$TOKEN_ADDRESS" \
   --voting_period "$VOTING_PERIOD" \
   --quorum_bps "$QUORUM_BPS" \
-  --total_supply "$TOTAL_SUPPLY"
+  --total_supply "$TOTAL_SUPPLY" \
+  --proposal_threshold "$PROPOSAL_THRESHOLD"
 
 printf 'Initialized governance contract %s on testnet.\n' "$CONTRACT_ID"
