@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAccountDetails } from '@/hooks/useAccountDetails';
+import { useFreighterSign } from '@/hooks/useFreighterSign';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -25,7 +26,13 @@ export function TreasurySignersManager({
   communityId,
   accountPublicKey,
 }: TreasurySignersManagerProps) {
-  const { data: account, error: loadError, isLoading } = useAccountDetails(accountPublicKey);
+  const {
+    data: account,
+    error: loadError,
+    isLoading,
+    mutate: refreshAccount,
+  } = useAccountDetails(accountPublicKey);
+  const { sign } = useFreighterSign();
 
   const [newSignerKey, setNewSignerKey] = useState('');
   const [newSignerWeight, setNewSignerWeight] = useState('1');
@@ -84,9 +91,16 @@ export function TreasurySignersManager({
           message: 'Submitted signer update to multisig approvals.',
         });
       } else {
+        // Single-signer treasury: the connected wallet must hold the treasury
+        // key, so sign the update and submit it directly.
+        const signedXdr = await sign(built.xdr);
+        const { txHash } = await api.post<{ txHash: string }>('/api/v1/tokens/submit', {
+          signedXdr,
+        });
+        await refreshAccount?.();
         setFeedback({
           variant: 'success',
-          message: 'Unsigned signer update transaction built and ready to sign.',
+          message: `Signer update submitted (transaction ${txHash.slice(0, 8)}…).`,
         });
       }
       setNewSignerKey('');

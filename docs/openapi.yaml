@@ -92,9 +92,10 @@ paths:
         '200':
           description: Unsigned signer update XDR built successfully
         '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/schemas/ErrorResponse' }
-        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Caller is not an admin or treasurer of the community }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: accountPublicKey is not the community's treasury account }
   /api/v1/multisig/{id}/reject:
     post:
       tags: [MultiSig]

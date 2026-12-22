@@ -542,6 +542,21 @@ async function buildTreasurySignerUpdate(req: Request, res: Response): Promise<v
   }
 
   const body = req.body as BuildSignerUpdateInput;
+
+  // Only the community's own treasury (issuer) account may be reconfigured here.
+  const [community] = await db.query<{ issuer_public_key: string | null }>(
+    'SELECT issuer_public_key FROM communities WHERE id = $1 AND deleted_at IS NULL',
+    [communityId]
+  );
+  if (!community) {
+    fail(res, 404, 'Community not found');
+    return;
+  }
+  if (community.issuer_public_key !== body.accountPublicKey) {
+    fail(res, 422, "accountPublicKey must be the community's treasury account");
+    return;
+  }
+
   try {
     const result = await buildSignerUpdateTransaction(
       body.accountPublicKey,

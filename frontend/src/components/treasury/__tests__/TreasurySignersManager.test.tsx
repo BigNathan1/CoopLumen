@@ -9,6 +9,11 @@ jest.mock('@/lib/api', () => ({
   },
 }));
 
+const mockSign = jest.fn();
+jest.mock('@/hooks/useFreighterSign', () => ({
+  useFreighterSign: () => ({ sign: mockSign, isSigning: false, error: null }),
+}));
+
 const mockPost = api.post as jest.Mock;
 const MASTER = 'G' + 'A'.repeat(55);
 const SIGNER_1 = 'G' + 'B'.repeat(55);
@@ -88,6 +93,68 @@ describe('TreasurySignersManager', () => {
         addSigners: [{ publicKey: SIGNER_2, weight: 1 }],
       },
     });
+  });
+
+  it('signs and submits the update directly when the treasury is single-signer', async () => {
+    const refresh = jest.fn();
+    mockAccount({
+      data: {
+        ...multiSigAccount,
+        signers: [{ key: MASTER, weight: 1, type: 'ed25519_public_key' }],
+        thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
+      },
+      isLoading: false,
+      error: undefined,
+      mutate: refresh,
+    });
+    mockSign.mockResolvedValueOnce('SIGNED_XDR');
+    mockPost
+      .mockResolvedValueOnce({ xdr: 'UNSIGNED_XDR', requiresMultisig: false, totalWeight: 2 })
+      .mockResolvedValueOnce({ txHash: 'abcdef0123456789' });
+
+    render(<TreasurySignersManager communityId="comm-1" accountPublicKey={MASTER} />);
+
+    fireEvent.change(screen.getByLabelText('Add signer public key'), {
+      target: { value: SIGNER_2 },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Propose signer update' }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/Signer update submitted \(transaction abcdef01/)).toBeInTheDocument()
+    );
+    expect(mockSign).toHaveBeenCalledWith('UNSIGNED_XDR');
+    expect(mockPost).toHaveBeenNthCalledWith(2, '/api/v1/tokens/submit', {
+      signedXdr: 'SIGNED_XDR',
+    });
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('shows an error and submits nothing when the wallet rejects signing', async () => {
+    mockAccount({
+      data: {
+        ...multiSigAccount,
+        signers: [{ key: MASTER, weight: 1, type: 'ed25519_public_key' }],
+        thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
+      },
+      isLoading: false,
+      error: undefined,
+    });
+    mockSign.mockRejectedValueOnce(new Error('User declined'));
+    mockPost.mockResolvedValueOnce({
+      xdr: 'UNSIGNED_XDR',
+      requiresMultisig: false,
+      totalWeight: 2,
+    });
+
+    render(<TreasurySignersManager communityId="comm-1" accountPublicKey={MASTER} />);
+
+    fireEvent.change(screen.getByLabelText('Add signer public key'), {
+      target: { value: SIGNER_2 },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Propose signer update' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('User declined');
+    expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
   it('blocks a threshold update or signer removal that would lock out the treasury', async () => {
