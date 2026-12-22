@@ -1,4 +1,3 @@
-
 -- Performance indexes for frequently used listing and history queries.
 --
 -- The existing single-column indexes support filtering, but do not fully
