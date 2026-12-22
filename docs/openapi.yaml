@@ -2420,6 +2420,24 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
       description: Loan totals for a community, optionally limited to one asset. Outstanding is principal plus flat interest minus repayments on active loans; the repayment rate is repaid over closed (repaid or defaulted) loans, or null when none have closed.
+  /api/v1/tokens/orderbook/{assetCode}/{issuer}:
+    get:
+      tags: [Tokens]
+      summary: Get community token order book and last trade against XLM
+      parameters:
+        - name: assetCode
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9]{1,12}$' }
+        - name: issuer
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/StellarKey' }
+      responses:
+        '200':
+          description: Top 5 bids/asks, spread, and most recent trade
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/holders/{assetCode}/{issuer}:
     parameters:
       - name: assetCode

@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { z } from 'zod';
+import { getLastTrade, getOrderBook } from '../../contracts/dex';
 import {
   buildUnsignedIssueAsset,
   buildUnsignedSetHomeDomain,
@@ -619,6 +620,67 @@ tokenRouter.get('/:communityId', async (req: Request, res: Response, next: NextF
     next(err);
   }
 });
+
+/**
+ * GET /api/v1/tokens/orderbook/:assetCode/:issuer
+ * Returns the top 5 bids/asks, spread, and most recent trade against native XLM.
+ */
+tokenRouter.get(
+  '/orderbook/:assetCode/:issuer',
+  async (req: Request, res: Response, next: NextFunction) => {
+    const parsed = tokenParamsSchema.safeParse(req.params);
+    if (!parsed.success) {
+      res.status(400).json({
+        data: null,
+        error: 'Invalid request parameters',
+        meta: {
+          errors: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+      });
+      return;
+    }
+
+    const { assetCode, issuer } = parsed.data;
+    try {
+      const [book, lastTrade] = await Promise.all([
+        getOrderBook({ code: assetCode, issuer }, { code: 'XLM' }),
+        getLastTrade({ code: assetCode, issuer }, { code: 'XLM' }).catch(() => null),
+      ]);
+
+      const bids = (book.bids ?? []).slice(0, 5);
+      const asks = (book.asks ?? []).slice(0, 5);
+      const bestBid = bids[0]?.price ?? null;
+      const bestAsk = asks[0]?.price ?? null;
+      const spread =
+        bestBid !== null && bestAsk !== null
+          ? (Number(bestAsk) - Number(bestBid)).toFixed(7)
+          : null;
+
+      res.status(200).json({
+        data: {
+          assetCode,
+          issuer,
+          bestBid,
+          bestAsk,
+          spread,
+          lastTrade,
+          bids,
+          asks,
+        },
+      });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
 
 /**
  * GET /api/v1/tokens/holders/:assetCode/:issuer
