@@ -18,13 +18,14 @@ const signTransaction = jest.fn<
     signerAddress: string;
     error?: { code: number; message: string };
   }>,
-  [string]
+  [string, { networkPassphrase: string }?]
 >();
 const unsigned = { xdr: 'unsigned-xdr' };
 const submittedHash = 'a'.repeat(64);
 
 jest.mock('@stellar/freighter-api', () => ({
-  signTransaction: (...args: unknown[]) => signTransaction(...(args as [string])),
+  signTransaction: (...args: unknown[]) =>
+    signTransaction(...(args as [string, { networkPassphrase: string }?])),
 }));
 
 const post = jest.spyOn(api, 'post');
@@ -79,7 +80,9 @@ describe('TransferTokenForm', () => {
       assetIssuer: COMMUNITY_TOKEN_ISSUER,
       amount: '25',
     });
-    expect(signTransaction).toHaveBeenCalledWith('unsigned-xdr');
+    expect(signTransaction).toHaveBeenCalledWith('unsigned-xdr', {
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
     expect(post).toHaveBeenNthCalledWith(2, '/api/v1/tokens/transfer', {
       signedXdr: 'signed-xdr',
     });
