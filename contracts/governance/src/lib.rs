@@ -55,6 +55,8 @@ pub enum GovernanceError {
     UpgradeAlreadyPending = 26,
     /// Proposer's voting power (including direct delegations) is below `proposal_threshold`.
     BelowProposalThreshold = 27,
+    /// Delegatee has reached the maximum number of delegators allowed.
+    TooManyDelegators = 28,
 }
 
 /// Lifecycle status of an on-chain proposal.
@@ -245,6 +247,8 @@ pub enum DataKey {
     VoteUsed(u64, Address),
     Delegation(Address),
     Delegators(Address),
+    /// Configurable cap on delegators per delegatee (defaults to `DEFAULT_MAX_DELEGATORS`).
+    MaxDelegators,
     ProposalCount,
     /// Role assignment of one account, addressed by account and role.
     GovernanceRole(Address, GovernanceRole),
@@ -350,6 +354,10 @@ const DEFAULT_QUERY_LIMIT: u32 = 50;
 
 /// Largest number of rows a bounded query returns.
 const MAX_QUERY_LIMIT: u32 = 200;
+
+/// Default maximum number of delegators a single delegatee may represent.
+/// Keeps `cast_vote` well within Soroban's per-transaction resource budget.
+pub const DEFAULT_MAX_DELEGATORS: u32 = 50;
 
 /// Emitted when an account is granted an operation-scoped governance role.
 #[contractevent(topics = ["role_granted"])]
@@ -618,6 +626,14 @@ impl GovernanceContract {
             .instance()
             .get(&DataKey::Delegators(delegatee.clone()))
             .unwrap_or(Vec::new(&env));
+        let max_delegators: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MaxDelegators)
+            .unwrap_or(DEFAULT_MAX_DELEGATORS);
+        if delegators.len() >= max_delegators {
+            return Err(GovernanceError::TooManyDelegators);
+        }
         delegators.push_back(delegator.clone());
 
         env.storage()
@@ -632,6 +648,38 @@ impl GovernanceContract {
         }
         .publish(&env);
 
+        Ok(())
+    }
+
+    /// Returns the configured maximum number of delegators per delegatee.
+    pub fn get_max_delegators(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::MaxDelegators)
+            .unwrap_or(DEFAULT_MAX_DELEGATORS)
+    }
+
+    /// Updates the maximum number of delegators per delegatee (admin only).
+    pub fn set_max_delegators(
+        env: Env,
+        actor: Address,
+        max_delegators: u32,
+    ) -> Result<(), GovernanceError> {
+        actor.require_auth();
+        let config: Config = env
+            .storage()
+            .instance()
+            .get(&DataKey::Config)
+            .ok_or(GovernanceError::NotInitialized)?;
+        if actor != config.admin {
+            return Err(GovernanceError::Unauthorized);
+        }
+        if max_delegators == 0 {
+            return Err(GovernanceError::InvalidInput);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxDelegators, &max_delegators);
         Ok(())
     }
 
@@ -3598,5 +3646,97 @@ mod test {
             GovernanceError::NoDelegation
         );
         assert!(env.events().all().events().is_empty());
+    }
+
+    #[test]
+    fn test_delegate_enforces_max_delegators_cap() {
+        let (env, admin, _token_admin, token, client) = setup_test();
+        let token_client = StellarAssetClient::new(&env, &token);
+        let delegatee = Address::generate(&env);
+
+        assert_eq!(client.get_max_delegators(), DEFAULT_MAX_DELEGATORS);
+        assert_eq!(
+            client
+                .try_set_max_delegators(&admin, &0)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::InvalidInput
+        );
+        let non_admin = Address::generate(&env);
+        assert_eq!(
+            client
+                .try_set_max_delegators(&non_admin, &5)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::Unauthorized
+        );
+
+        client.set_max_delegators(&admin, &3);
+        assert_eq!(client.get_max_delegators(), 3);
+
+        let d1 = Address::generate(&env);
+        let d2 = Address::generate(&env);
+        let d3 = Address::generate(&env);
+        let d4 = Address::generate(&env);
+        for d in [&d1, &d2, &d3, &d4] {
+            token_client.mint(d, &10);
+        }
+
+        // At cap succeeds
+        client.delegate(&d1, &delegatee);
+        client.delegate(&d2, &delegatee);
+        client.delegate(&d3, &delegatee);
+
+        // One above cap fails
+        assert_eq!(
+            client.try_delegate(&d4, &delegatee).unwrap_err().unwrap(),
+            GovernanceError::TooManyDelegators
+        );
+
+        // Undelegating frees a slot
+        client.undelegate(&d1);
+        client.delegate(&d4, &delegatee);
+    }
+
+    #[test]
+    fn test_cast_vote_at_default_delegator_cap_stays_within_budget() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let token_client = StellarAssetClient::new(&env, &token);
+        let proposer = Address::generate(&env);
+        let delegatee = Address::generate(&env);
+
+        let proposal_id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Budget check"),
+            &String::from_str(&env, "Vote with maximum delegators"),
+            &vec![&env, String::from_str(&env, "noop")],
+        );
+
+        token_client.mint(&delegatee, &100);
+        // Reset unlimited for test setup so minting/delegating 50 accounts doesn't exhaust budget.
+        env.cost_estimate().budget().reset_unlimited();
+        for _ in 0..DEFAULT_MAX_DELEGATORS {
+            let delegator = Address::generate(&env);
+            token_client.mint(&delegator, &10);
+            client.delegate(&delegator, &delegatee);
+        }
+
+        // Measure only the cast_vote invocation (reset_unlimited avoids mock_all_auths
+        // setup history tripping the default budget inside the test host).
+        // Measured at DEFAULT_MAX_DELEGATORS=50: ~11.1M CPU instructions, ~2.74 MB memory.
+        env.cost_estimate().budget().reset_unlimited();
+        client.cast_vote(&proposal_id, &VoteChoice::For, &delegatee);
+
+        let cpu = env.cost_estimate().budget().cpu_instruction_cost();
+        let mem = env.cost_estimate().budget().memory_bytes_cost();
+
+        assert!(cpu < 100_000_000, "CPU budget exceeded: {}", cpu);
+        assert!(mem < 41_943_040, "Memory budget exceeded: {}", mem);
+
+        let proposal = client.get_proposal(&proposal_id);
+        assert_eq!(
+            proposal.votes_for,
+            100 + (DEFAULT_MAX_DELEGATORS as i128) * 10
+        );
     }
 }

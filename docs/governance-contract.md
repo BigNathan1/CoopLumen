@@ -54,6 +54,8 @@ All integer types below are Soroban integers. Every function returns a Soroban
 | `get_admin_transfer_history`   | `start_after: Option<u64>`, `limit: Option<u32>`                                                                                         | `Vec<AdminTransferRecord>`       | Bounded history query, oldest sequence first.                                                                                                                                           |
 | `get_pause_history`            | `scope: Option<String>`, `start_after: Option<u64>`, `limit: Option<u32>`                                                                | `Vec<PauseTransitionRecord>`     | Bounded history query, optionally narrowed to one scope.                                                                                                                                |
 | `get_pending_upgrades`         | `start_after: Option<String>`, `limit: Option<u32>`                                                                                      | `Vec<PendingUpgradeApproval>`    | Bounded query over the pending upgrades that have not expired.                                                                                                                          |
+| `get_max_delegators`           | none                                                                                                                                     | `u32`                            | Read-only; returns the per-delegatee delegator cap (defaults to `50`).                                                                                                                  |
+| `set_max_delegators`           | `actor: Address`, `max_delegators: u32`                                                                                                  | `()`                             | Requires admin authorization. Rejects `0` with `InvalidInput`.                                                                                                                          |
 
 ### Contract types
 
@@ -161,6 +163,7 @@ automatically change when tokens are minted or burned.
 | 25   | `ProtocolPaused`          | The operation is blocked by an active scoped pause.                                 |
 | 26   | `UpgradeAlreadyPending`   | A pending upgrade already exists for this proposal id.                              |
 | 27   | `BelowProposalThreshold`  | Proposer voting power (including direct delegations) is below `proposal_threshold`. |
+| 28   | `TooManyDelegators`       | Delegatee has reached the configured maximum number of delegators.                  |
 
 ### Proposal lifecycle and delegation events
 
@@ -176,6 +179,19 @@ Soroban `Map<Symbol, Val>` keyed by field name.
 | `ProposalFinalizedEvent`      | `("prop_fin", proposal_id: u64)`                           | `status: ProposalStatus`, `votes_for: i128`, `votes_against: i128` | `finalize_proposal` | Voting window closed; `status` is `Passed` or `Rejected` (ties resolve `Rejected`). |
 | `VotingPowerDelegatedEvent`   | `("delegated", delegator: Address)`                        | `delegatee: Address`                                               | `delegate`          | Delegation set or changed; no event is emitted if `delegatee` is unchanged.         |
 | `VotingPowerUndelegatedEvent` | `("undel", delegator: Address, former_delegatee: Address)` | `{}` (empty map)                                                   | `undelegate`        | Active delegation revoked.                                                          |
+
+### Delegation cap and measured vote cost
+
+`delegate` enforces a configurable cap on direct delegators per delegatee
+(`DEFAULT_MAX_DELEGATORS = 50`), adjustable by the admin via
+`set_max_delegators`. At the default cap of 50 delegators, `cast_vote` was
+measured in the Soroban test host at:
+
+- **CPU instructions:** `11,106,025` (~11.1% of the 100M per-transaction limit)
+- **Memory:** `2,737,481` bytes (~6.5% of the 40 MiB per-transaction limit)
+
+This leaves substantial headroom for future contract logic and network cost
+changes while bounding worst-case vote execution cost.
 
 ### Execution events
 
