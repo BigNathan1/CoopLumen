@@ -12,6 +12,7 @@ import { db } from './db';
 import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
 import { redisCache } from './cache/redis';
+import { metricsHandler, metricsMiddleware } from './observability/metrics';
 import { buildStellarToml } from './api/utils/sep10';
 
 const app: Application = express();
@@ -86,6 +87,7 @@ app.use((req, res, next) => {
 });
 app.use(requestLogger);
 app.use(auditStateChange);
+app.use(metricsMiddleware);
 
 type HealthDependency = 'ok' | 'error' | 'not-configured';
 
@@ -140,6 +142,9 @@ app.get('/health/live', liveHandler);
 app.get('/health/ready', readyHandler);
 app.get('/health', readyHandler);
 app.get('/api/health', readyHandler);
+
+// Prometheus scrape endpoint (unversioned, like the health probes).
+app.get('/metrics', metricsHandler);
 
 // SEP-1 / SEP-10 discovery document publishing WEB_AUTH_ENDPOINT and SIGNING_KEY.
 app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
