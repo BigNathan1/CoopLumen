@@ -966,11 +966,13 @@ communityRouter.post(
         const row = updated.rows[0];
         if (!row) return null;
 
+        // A removed member who rejoins starts over as a plain member; the old
+        // row's role (possibly admin) must not come back with the approval.
         await client.query(
           `INSERT INTO members (community_id, stellar_address, role)
            VALUES ($1, $2, 'member')
            ON CONFLICT (community_id, stellar_address)
-           DO UPDATE SET deleted_at = NULL`,
+           DO UPDATE SET deleted_at = NULL, role = 'member'`,
           [req.params.id, row.stellar_address]
         );
 

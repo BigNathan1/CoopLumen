@@ -163,6 +163,8 @@ describe('Membership requests API', () => {
         expect.stringContaining('INSERT INTO members'),
         [communityId, applicantAddr]
       );
+      // A previously removed admin who rejoins must come back as a plain member.
+      expect(clientQuery.mock.calls[1][0]).toMatch(/DO UPDATE SET[^`]*role = 'member'/);
       expect(clientQuery).toHaveBeenNthCalledWith(
         3,
         expect.stringContaining("'membership_request_approved'"),
