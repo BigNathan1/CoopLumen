@@ -1,5 +1,4 @@
 import { Router } from 'express';
-
 import { authRouter } from './auth';
 import { communityRouter } from './communities';
 import { communityHealthRouter } from './communityHealth';
@@ -21,7 +20,7 @@ import { apiKeysRouter } from './apiKeys';
 import { accountRouter } from './account';
 import { proposalRouter } from './proposals';
 import { analyticsRouter } from './analytics';
-
+import { reportsRouter } from './reports';
 import {
   apiLimiter,
   apiSlowDown,
@@ -32,57 +31,42 @@ import {
 } from '../middleware/rateLimit';
 
 /**
- * Combined API router.
- * Mounted under /api/v1 in app.ts.
+ * Combined API router. Mounted under the `/api/v1` version prefix in app.ts so
+ * that future breaking changes can ship under `/api/v2` without disturbing
+ * existing clients.
  */
 export const apiRouter: Router = Router();
 
-// Webhooks use their own HMAC authentication.
+// Signed webhook deliveries arrive in bursts from a few source IPs, and are
+// authenticated by HMAC rather than by client identity, so they sit ahead of the
+// per-IP limiter instead of competing with ordinary clients for its budget.
 apiRouter.use('/webhooks', webhookRouter);
 
-// API-wide protection.
+// API-wide backstop: gradual slowdown first, then a hard limit.
 apiRouter.use(apiSlowDown, apiLimiter);
 
-// Authentication.
+// Tighter per-route limits for the sensitive resources. Each slowdown sits in
+// front of its hard limit so a client is throttled before it is blocked.
 apiRouter.use('/auth', authSlowDown, authLimiter, authRouter);
-
-// Community health must be registered before the
-// general community router.
+// Registered ahead of the general community router so `/:communityId/health`
+// is matched here rather than by a broader community route.
 apiRouter.use('/communities', communityHealthRouter);
-
 apiRouter.use('/communities', communityRouter);
-
-// Tokens.
 apiRouter.use('/tokens', tokenSlowDown, tokenLimiter, tokenRouter);
-
-// Balances and lending.
 apiRouter.use('/balances', balanceRouter);
 apiRouter.use('/loans', loanRouter);
-
-// Reputation.
 apiRouter.use('/reputation', reputationRouter);
-
-// Transactions.
 apiRouter.use('/transactions', transactionRouter);
-
-// Fees and pricing.
 apiRouter.use('/fees', feeRouter);
 apiRouter.use('/prices', pricesRouter);
-
-// Trustlines and accounts.
 apiRouter.use('/trustlines', trustlineRouter);
 apiRouter.use('/accounts', accountsRouter);
-
-// Governance and multisig.
 apiRouter.use('/multisig', multisigRouter);
 apiRouter.use('/batch', batchRouter);
 apiRouter.use('/stream', streamRouter);
-apiRouter.use('/proposals', proposalRouter);
-
-// Compliance.
 apiRouter.use('/kyc', kycRouter);
 apiRouter.use('/api-keys', apiKeysRouter);
-
-// Account and analytics.
 apiRouter.use('/account', accountRouter);
+apiRouter.use('/proposals', proposalRouter);
 apiRouter.use('/analytics', analyticsRouter);
+apiRouter.use('/reports', reportsRouter);

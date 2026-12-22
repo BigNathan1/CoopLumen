@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { LoanDetail } from '../LoanDetail';
 import type { LoanDetail as LoanDetailType } from '@/hooks/useLoans';
 import * as loansHook from '@/hooks/useLoans';
+import * as walletHook from '@/hooks/useWallet';
 
 // Dates render in the runtime's locale, so expectations use the same formatting.
 const dueDate = (iso: string) =>
@@ -318,5 +319,32 @@ describe('LoanDetail', () => {
   it('renders community ID', () => {
     render(<LoanDetail loanId="loan-1" />);
     expect(screen.getByText('community-1')).toBeInTheDocument();
+  });
+
+  it('shows Mark as defaulted action for the lender when an active loan is overdue', () => {
+    jest.spyOn(walletHook, 'useWallet').mockReturnValue({
+      publicKey: baseLoan.lender_address,
+      connected: true,
+      connecting: false,
+      error: null,
+      network: 'TESTNET',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+      expectedNetwork: 'TESTNET',
+      isCorrectNetwork: true,
+      networkMismatch: false,
+      connect: jest.fn(),
+      disconnect: jest.fn(),
+      authenticate: jest.fn(),
+    });
+    jest.spyOn(loansHook, 'useLoan').mockReturnValue({
+      data: { ...baseLoan, status: 'active', due_at: '2020-01-01T00:00:00.000Z' },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: jest.fn(),
+    } as ReturnType<typeof loansHook.useLoan>);
+
+    render(<LoanDetail loanId="loan-1" />);
+    expect(screen.getByRole('button', { name: 'Mark as defaulted' })).toBeInTheDocument();
   });
 });
