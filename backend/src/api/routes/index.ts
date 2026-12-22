@@ -66,4 +66,3 @@ apiRouter.use('/account', accountRouter);
 apiRouter.use('/proposals', proposalRouter);
 apiRouter.use('/analytics', analyticsRouter);
 apiRouter.use('/communities', treasuryReportsRouter);
-apiRouter.use('/communities', communityRouter);

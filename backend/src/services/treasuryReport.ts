@@ -1,5 +1,5 @@
-
 import PdfPrinter from 'pdfmake';
+import type { TDocumentDefinitions, TFontDictionary } from 'pdfmake/interfaces';
 
 export interface TreasuryReportBalance {
   asset_type: string;
@@ -16,7 +16,7 @@ export interface TreasuryReportData {
   generatedAt: Date;
 }
 
-const fonts = {
+const fonts: TFontDictionary = {
   Helvetica: {
     normal: 'Helvetica',
     bold: 'Helvetica-Bold',
@@ -51,7 +51,7 @@ export async function generateTreasuryReport(
     formatBalance(balance.balance),
   ]);
 
-  const definition = {
+  const definition: TDocumentDefinitions = {
     pageSize: 'A4',
     pageMargins: [40, 60, 40, 60],
 

@@ -1,4 +1,3 @@
-
 {
   "common": {
     "retry": "Réessayer",
@@ -42,5 +41,30 @@
   "errors": {
     "generic": "Une erreur s'est produite. Veuillez réessayer.",
     "network": "Impossible de joindre l'API CoopLumen. Vérifiez votre connexion et réessayez."
+  },
+  "membership": {
+    "requestTitle": "Rejoindre cette communauté",
+    "messageLabel": "Message (facultatif)",
+    "messagePlaceholder": "Expliquez aux administrateurs pourquoi vous souhaitez rejoindre…",
+    "requestButton": "Demander à rejoindre",
+    "submitting": "Envoi de la demande…",
+    "statusPending": "Votre demande d'adhésion est en attente de validation.",
+    "statusApproved": "Votre demande d'adhésion a été acceptée.",
+    "statusDeclined": "Votre demande d'adhésion a été refusée.",
+    "requestError": "Impossible d'envoyer la demande d'adhésion.",
+    "queueTitle": "Demandes d'adhésion en attente",
+    "queueLoading": "Chargement des demandes…",
+    "queueEmpty": "Aucune demande en attente.",
+    "queueError": "Impossible de charger les demandes.",
+    "approve": "Accepter",
+    "approving": "Acceptation…",
+    "decline": "Refuser",
+    "declining": "Refus…",
+    "declineReasonLabel": "Motif du refus",
+    "declineReasonPlaceholder": "Indiquez un bref motif…",
+    "declineReasonRequired": "Veuillez saisir un motif avant de refuser.",
+    "approvedFeedback": "Demande acceptée et membre ajouté.",
+    "declinedFeedback": "Demande refusée.",
+    "actionError": "Impossible de mettre à jour la demande."
   }
 }

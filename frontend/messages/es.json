@@ -1,4 +1,3 @@
-
 {
   "common": {
     "retry": "Reintentar",
@@ -42,5 +41,30 @@
   "errors": {
     "generic": "Algo salió mal. Inténtalo de nuevo.",
     "network": "No se puede conectar con la API de CoopLumen. Comprueba tu conexión e inténtalo de nuevo."
+  },
+  "membership": {
+    "requestTitle": "Unirse a esta comunidad",
+    "messageLabel": "Mensaje (opcional)",
+    "messagePlaceholder": "Cuéntales a los administradores por qué quieres unirte…",
+    "requestButton": "Solicitar unirse",
+    "submitting": "Enviando solicitud…",
+    "statusPending": "Tu solicitud para unirte está pendiente de revisión.",
+    "statusApproved": "Tu solicitud para unirte fue aprobada.",
+    "statusDeclined": "Tu solicitud para unirte fue rechazada.",
+    "requestError": "No se pudo enviar la solicitud para unirte.",
+    "queueTitle": "Solicitudes pendientes",
+    "queueLoading": "Cargando solicitudes…",
+    "queueEmpty": "No hay solicitudes pendientes.",
+    "queueError": "No se pudieron cargar las solicitudes.",
+    "approve": "Aprobar",
+    "approving": "Aprobando…",
+    "decline": "Rechazar",
+    "declining": "Rechazando…",
+    "declineReasonLabel": "Motivo del rechazo",
+    "declineReasonPlaceholder": "Indica un motivo breve…",
+    "declineReasonRequired": "Introduce un motivo antes de rechazar.",
+    "approvedFeedback": "Solicitud aprobada y miembro añadido.",
+    "declinedFeedback": "Solicitud rechazada.",
+    "actionError": "No se pudo actualizar la solicitud."
   }
 }
