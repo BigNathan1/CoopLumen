@@ -1,44 +1,11 @@
 import useSWR from 'swr';
 import { fetcher } from '@/lib/swr';
+import type { components } from '@/lib/api-types';
 
-export type LoanStatus = 'pending' | 'active' | 'repaid' | 'defaulted' | 'cancelled';
-
-export interface Loan {
-  id: string;
-  community_id: string;
-  borrower_address: string;
-  lender_address: string;
-  amount: string;
-  amount_repaid: string;
-  interest_rate: string;
-  asset_code: string;
-  asset_issuer: string | null;
-  purpose: string | null;
-  status: LoanStatus;
-  due_at: string | null;
-  disbursed_at: string | null;
-  closed_at: string | null;
-  created_at: string;
-  updated_at: string;
-  /** Principal + flat interest, computed server-side (Stellar-precision string). */
-  total_due: string;
-  /** total_due − amount_repaid, computed server-side (Stellar-precision string). */
-  outstanding: string;
-}
-
-export interface LoanEvent {
-  id: string;
-  loan_id: string;
-  event_type: 'created' | 'disbursed' | 'repayment' | 'closed' | 'defaulted';
-  amount: string | null;
-  payment_id: string | null;
-  note: string | null;
-  created_at: string;
-}
-
-export interface LoanDetail extends Loan {
-  events: LoanEvent[];
-}
+export type LoanStatus = components['schemas']['LoanStatus'];
+export type Loan = components['schemas']['Loan'];
+export type LoanEvent = components['schemas']['LoanEvent'];
+export type LoanDetail = components['schemas']['LoanDetail'];
 
 export interface LoanFilters {
   communityId?: string;

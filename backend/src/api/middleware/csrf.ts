@@ -27,6 +27,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
   // Exempt auth endpoints that establish, refresh, or clear sessions
   if (
     req.path === '/auth/verify' ||
+    req.path === '/auth/sep10' ||
     req.path === '/auth/refresh' ||
     req.path === '/auth/logout' ||
     req.path.startsWith('/auth/challenge')

@@ -26,6 +26,7 @@ fn configured_contract() -> (Env, Address, Address) {
         &VOTING_PERIOD,
         &5_000,
         &1_000,
+        &0,
     );
 
     (env, token, contract)
@@ -203,31 +204,31 @@ fn proposal_creation_and_initialization_input_validation() {
 
     // Invalid zero voting period rejected
     let err_period = client
-        .try_initialize(&admin, &token, &0, &5_000, &1_000)
+        .try_initialize(&admin, &token, &0, &5_000, &1_000, &0)
         .unwrap_err()
         .unwrap();
     assert_eq!(err_period, GovernanceError::InvalidInput);
 
     // Invalid quorum bps > 10000 rejected
     let err_quorum = client
-        .try_initialize(&admin, &token, &VOTING_PERIOD, &10_001, &1_000)
+        .try_initialize(&admin, &token, &VOTING_PERIOD, &10_001, &1_000, &0)
         .unwrap_err()
         .unwrap();
     assert_eq!(err_quorum, GovernanceError::InvalidInput);
 
     // Invalid non-positive total supply rejected
     let err_supply = client
-        .try_initialize(&admin, &token, &VOTING_PERIOD, &5_000, &0)
+        .try_initialize(&admin, &token, &VOTING_PERIOD, &5_000, &0, &0)
         .unwrap_err()
         .unwrap();
     assert_eq!(err_supply, GovernanceError::InvalidInput);
 
     // Successful initialization
-    client.initialize(&admin, &token, &VOTING_PERIOD, &5_000, &1_000);
+    client.initialize(&admin, &token, &VOTING_PERIOD, &5_000, &1_000, &0);
 
     // Re-initialization rejected
     let err_reinit = client
-        .try_initialize(&admin, &token, &VOTING_PERIOD, &5_000, &1_000)
+        .try_initialize(&admin, &token, &VOTING_PERIOD, &5_000, &1_000, &0)
         .unwrap_err()
         .unwrap();
     assert_eq!(err_reinit, GovernanceError::AlreadyInitialized);

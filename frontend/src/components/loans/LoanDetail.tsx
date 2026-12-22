@@ -3,6 +3,7 @@
 import { useLoan, type LoanDetail } from '@/hooks/useLoans';
 import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { LoanActions } from './LoanActions';
 import styles from './LoanDetail.module.css';
 
 const EVENT_LABEL: Record<LoanDetail['events'][0]['event_type'], string> = {
@@ -195,6 +196,8 @@ export function LoanDetail({ loanId }: LoanDetailProps) {
               </div>
             </dl>
           </div>
+
+          <LoanActions loan={loan} />
         </div>
 
         <aside className={styles.sidebar}>
