@@ -356,7 +356,7 @@ jobs:
           components: rustfmt, clippy, llvm-tools-preview
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@6a1a3f8c858a4f4b5fca9f8c20ca8c4bbc5bc8a2 # v2
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-llvm-cov
 
@@ -369,7 +369,19 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Run contract tests with coverage
-        run: cargo llvm-cov --workspace --lcov --output-path coverage/lcov.info
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov --workspace --lcov --output-path coverage/lcov.info
+
+      - name: Contract coverage summary
+        run: |
+          {
+            echo '### Governance contract coverage'
+            echo
+            echo '```'
+            cargo llvm-cov report --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload contract coverage to Codecov
         if: env.CODECOV_TOKEN != ''
