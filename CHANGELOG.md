@@ -11,6 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
+- Token velocity metrics on the analytics dashboard: transactions per day over the last 30 days, their daily average and unique token holders (#551).
+- `GET /api/v1/reports/:communityId` treasurer summary report (membership by role, loan totals, payment volume and audit-log activity for a period), restricted to community admins and treasurers, with Zod validation, route tests and OpenAPI documentation (#552).
+- Web Push for transaction confirmations: a service worker (`public/sw.js`), a `usePushNotifications` hook and a profile toggle that asks for notification permission and, when `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is set, subscribes the browser to push. Confirmed token transfers now show a notification once permission is granted (#549).
 - Mainnet launch documentation in `docs/mainnet/`: a go-live checklist, configuration, issuer account setup, governance contract deployment, audit readiness (controls and threat model), a security audit engagement guide and a launch announcement (#577, #578).
 - Production startup validation: `AUTH_SESSION_SECRET` and `ADMIN_ADDRESSES` are required in production, `STELLAR_NETWORK` must be `testnet` or `mainnet`, and Mainnet-specific configuration problems are logged as warnings.
 - `POST /api/v1/loans/:id/fund` endpoint allowing lenders to fund pending loan requests with Zod validation, response envelope, unit tests, and OpenAPI documentation (#453).
@@ -398,3 +402,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - ESLint + TypeScript strict mode across both workspaces
 - Winston structured logging
 - `README.md`, `PRD.md`, `CONTRIBUTING.md`
+
+- Added Redis as a persistent service in the default Docker Compose development stack, with health checks and backend connectivity.
+- Added a community health metrics endpoint calculating weighted activity, repayment and member participation scores over a 30-day activity window.
+- Added an accessible CommunityHealthScore frontend component with loading, error and unavailable-data states.
+- Added community health calculation and component test coverage.
+- Added Expo and React Native mobile application research and implementation roadmap in `docs/mobile-roadmap.md`.

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authRouter } from './auth';
 import { communityRouter } from './communities';
+import { communityHealthRouter } from './communityHealth';
 import { tokenRouter } from './tokens';
 import { balanceRouter } from './balances';
 import { loanRouter } from './loans';
@@ -19,6 +20,7 @@ import { apiKeysRouter } from './apiKeys';
 import { accountRouter } from './account';
 import { proposalRouter } from './proposals';
 import { analyticsRouter } from './analytics';
+import { reportsRouter } from './reports';
 import {
   apiLimiter,
   apiSlowDown,
@@ -46,6 +48,9 @@ apiRouter.use(apiSlowDown, apiLimiter);
 // Tighter per-route limits for the sensitive resources. Each slowdown sits in
 // front of its hard limit so a client is throttled before it is blocked.
 apiRouter.use('/auth', authSlowDown, authLimiter, authRouter);
+// Registered ahead of the general community router so `/:communityId/health`
+// is matched here rather than by a broader community route.
+apiRouter.use('/communities', communityHealthRouter);
 apiRouter.use('/communities', communityRouter);
 apiRouter.use('/tokens', tokenSlowDown, tokenLimiter, tokenRouter);
 apiRouter.use('/balances', balanceRouter);
@@ -64,3 +69,4 @@ apiRouter.use('/api-keys', apiKeysRouter);
 apiRouter.use('/account', accountRouter);
 apiRouter.use('/proposals', proposalRouter);
 apiRouter.use('/analytics', analyticsRouter);
+apiRouter.use('/reports', reportsRouter);
