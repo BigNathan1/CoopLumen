@@ -238,7 +238,7 @@ describe('POST /api/v1/fees/sponsor', () => {
 
   it('rejects requests when the member has reached the daily sponsorship cap', async () => {
     process.env.FEE_SPONSOR_DAILY_TX_CAP = '3';
-    setupDbTransaction({ usedTxCount: 3 });
+    const clientQuery = setupDbTransaction({ usedTxCount: 3 });
     const submitSpy = jest.spyOn(StellarService, 'submitTransaction');
 
     const res = await request(app)
@@ -249,6 +249,14 @@ describe('POST /api/v1/fees/sponsor', () => {
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe('DAILY_CAP_EXCEEDED');
     expect(submitSpy).not.toHaveBeenCalled();
+
+    // Failed attempts still cost the sponsor a fee on-chain, so the usage
+    // query must count every reservation, not only successful ones.
+    const usageSql = clientQuery.mock.calls
+      .map(([sql]) => sql as string)
+      .find((sql) => sql.includes('FROM audit_log'));
+    expect(usageSql).toBeDefined();
+    expect(usageSql).not.toMatch(/'status'/);
   });
 
   it('rejects when the daily sponsored stroops cap would be exceeded', async () => {

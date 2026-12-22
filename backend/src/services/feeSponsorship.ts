@@ -349,6 +349,9 @@ export async function sponsorMemberTransaction(
       `fee-sponsor:${input.communityId}:${input.memberAddress}`,
     ]);
 
+    // Failed attempts count too: a transaction that fails on-chain still
+    // charges the sponsor its fee, so releasing the cap on failure would let a
+    // member drain the fee account with transactions built to fail.
     const usageRes = await client.query<{ tx_count: number; fee_stroops: string }>(
       `SELECT
          COUNT(*)::int AS tx_count,
@@ -358,7 +361,6 @@ export async function sponsorMemberTransaction(
          AND resource_type = 'community'
          AND resource_id = $1
          AND actor_address = $2
-         AND COALESCE(after_state->>'status', 'submitted') IN ('reserved', 'submitted')
          AND created_at >= ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AT TIME ZONE 'UTC')
          AND created_at < (((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date + 1) AT TIME ZONE 'UTC')`,
       [input.communityId, input.memberAddress]

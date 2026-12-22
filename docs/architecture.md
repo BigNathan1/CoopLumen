@@ -127,7 +127,8 @@ Member signs inner XDR locally → POST /api/v1/fees/sponsor { communityId, sign
     with the community fee sponsor key (FEE_SPONSOR_COMMUNITY_SECRETS or FEE_SPONSOR_SECRET;
     never logged or echoed in errors)
   → Submits to Horizon and finalizes `audit_log` entry with `status: "submitted"` and `txHash`
-    (or `status: "failed"` on Horizon error so the daily cap is released)
+    (or `status: "failed"` on Horizon error; failed attempts still count toward the daily caps,
+    because a transaction that fails on-chain still charges the sponsor its fee)
 ```
 
 ### Sponsored-reserve trustlines (CAP-33)
