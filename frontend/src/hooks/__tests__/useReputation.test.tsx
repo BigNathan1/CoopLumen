@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { configureApi, resetApiConfig } from '@/lib/api';
 import { useReputation } from '../useReputation';
 
 function ReputationProbe({ address }: { address?: string | null }) {
@@ -17,6 +18,7 @@ function ReputationProbe({ address }: { address?: string | null }) {
 describe('useReputation', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+    resetApiConfig();
     // jsdom has no fetch of its own; give spyOn a function to wrap.
     global.fetch = jest.fn() as unknown as typeof fetch;
   });
@@ -32,14 +34,16 @@ describe('useReputation', () => {
     const validAddr = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
     jest.spyOn(global, 'fetch' as never).mockResolvedValue({
       ok: true,
-      json: async () => ({
-        data: {
-          address: validAddr,
-          score: 740,
-          completedLoans: 3,
-          onTimeRepayments: 3,
-        },
-      }),
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          data: {
+            address: validAddr,
+            score: 740,
+            completedLoans: 3,
+            onTimeRepayments: 3,
+          },
+        }),
     } as never);
 
     render(<ReputationProbe address={validAddr} />);
@@ -50,17 +54,46 @@ describe('useReputation', () => {
     });
   });
 
-  test('surfaces error state on failed API response', async () => {
+  test('uses the configured API base URL', async () => {
     const validAddr = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-    jest.spyOn(global, 'fetch' as never).mockResolvedValue({
-      ok: false,
-      status: 502,
+    configureApi({ baseUrl: 'https://api.cooplumen.test' });
+    const fetchSpy = jest.spyOn(global, 'fetch' as never).mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          data: {
+            address: validAddr,
+            score: 740,
+            completedLoans: 3,
+            onTimeRepayments: 3,
+          },
+        }),
     } as never);
 
     render(<ReputationProbe address={validAddr} />);
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Failed to load reputation (502)');
+      expect(screen.getByTestId('rep-score')).toHaveTextContent('740');
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `https://api.cooplumen.test/api/v1/reputation/${validAddr}`,
+      expect.anything()
+    );
+  });
+
+  test('surfaces error state on failed API response', async () => {
+    const validAddr = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    jest.spyOn(global, 'fetch' as never).mockResolvedValue({
+      ok: false,
+      status: 502,
+      text: async () => JSON.stringify({ error: 'Reputation service unavailable' }),
+    } as never);
+
+    render(<ReputationProbe address={validAddr} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Reputation service unavailable');
     });
   });
 });
