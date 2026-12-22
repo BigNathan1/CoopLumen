@@ -16,6 +16,10 @@ import {
   updateMemberSchema,
   setAvatarSchema,
   communityIdParamsSchema,
+  membershipRequestParamsSchema,
+  createMembershipRequestSchema,
+  declineMembershipRequestSchema,
+  listMembershipRequestsQuerySchema,
   getCommunitiesQuerySchema,
 } from '../schemas/community';
 
@@ -697,7 +701,6 @@ communityRouter.put(
     }
   }
 );
-
 /**
  * @route DELETE /api/v1/communities/:id/members/:address
  * @access Public
@@ -805,6 +808,298 @@ communityRouter.post(
         return;
       }
       res.json({ data: result[0] });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+interface MembershipRequestRow {
+  id: string;
+  community_id: string;
+  stellar_address: string;
+  message: string | null;
+  status: 'pending' | 'approved' | 'declined' | 'withdrawn';
+  decision_reason: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * POST /api/v1/communities/:id/membership-requests
+ * Creates a pending join request for the authenticated wallet and notifies community admins.
+ */
+communityRouter.post(
+  '/:id/membership-requests',
+  requireAuth,
+  writeLimiter,
+  validateParams(communityIdParamsSchema),
+  validateBody(createMembershipRequestSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const requester = req.auth!.address;
+      const { message } = req.body as { message?: string };
+
+      const [community] = await db.query<{ id: string; name: string }>(
+        'SELECT id, name FROM communities WHERE id = $1 AND deleted_at IS NULL',
+        [req.params.id]
+      );
+      if (!community) {
+        res.status(404).json({ data: null, error: 'Community not found' });
+        return;
+      }
+
+      const existingMember = await db.query<{ stellar_address: string }>(
+        `SELECT stellar_address FROM members
+         WHERE community_id = $1 AND stellar_address = $2 AND deleted_at IS NULL`,
+        [req.params.id, requester]
+      );
+      if (existingMember.length > 0) {
+        res.status(409).json({ data: null, error: 'Already a member of this community' });
+        return;
+      }
+
+      let created: MembershipRequestRow;
+      try {
+        const rows = await db.query<MembershipRequestRow>(
+          `INSERT INTO membership_requests (community_id, stellar_address, message)
+           VALUES ($1, $2, $3)
+           RETURNING *`,
+          [req.params.id, requester, message ?? null]
+        );
+        created = rows[0];
+      } catch (err) {
+        if ((err as { code?: string }).code === '23505') {
+          res.status(409).json({
+            data: null,
+            error: 'A pending membership request already exists for this community',
+          });
+          return;
+        }
+        throw err;
+      }
+
+      await db.query(
+        `INSERT INTO notifications (stellar_address, community_id, type, title, body, metadata)
+         SELECT m.stellar_address, $1, 'membership_request', $2, $3, $4::jsonb
+           FROM members m
+          WHERE m.community_id = $1 AND m.role = 'admin' AND m.deleted_at IS NULL`,
+        [
+          req.params.id,
+          `New membership request for ${community.name}`,
+          message ?? `${requester} requested to join.`,
+          JSON.stringify({ requestId: created.id, stellarAddress: requester }),
+        ]
+      );
+
+      res.status(201).json({ data: created });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/communities/:id/membership-requests
+ * Lists join requests for a community (admins only).
+ */
+communityRouter.get(
+  '/:id/membership-requests',
+  requireAuth,
+  requireRole(['admin']),
+  validateParams(communityIdParamsSchema),
+  validateQuery(listMembershipRequestsQuerySchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { status } = req.query as unknown as { status?: string };
+      const pagination = parsePagination(req);
+      const conditions = ['community_id = $1'];
+      const params: unknown[] = [req.params.id];
+
+      if (status) {
+        params.push(status);
+        conditions.push(`status = $${params.length}`);
+      }
+
+      const where = `WHERE ${conditions.join(' AND ')}`;
+      const [{ count }] = await db.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count FROM membership_requests ${where}`,
+        params
+      );
+      const rows = await db.query<MembershipRequestRow>(
+        `SELECT * FROM membership_requests ${where}
+         ORDER BY created_at DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, pagination.limit, pagination.offset]
+      );
+
+      res.json({ data: rows, meta: pageMeta(count, pagination) });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/communities/:id/membership-requests/:requestId/approve
+ * Approves a pending join request, adds the requester as a member, and notifies them.
+ */
+communityRouter.post(
+  '/:id/membership-requests/:requestId/approve',
+  requireAuth,
+  requireRole(['admin']),
+  writeLimiter,
+  validateParams(membershipRequestParamsSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const admin = req.auth!.address;
+      const approved = await db.transaction(async (client) => {
+        const updated = await client.query<MembershipRequestRow>(
+          `UPDATE membership_requests
+              SET status = 'approved', decided_by = $1, decided_at = NOW(), updated_at = NOW()
+            WHERE id = $2 AND community_id = $3 AND status = 'pending'
+            RETURNING *`,
+          [admin, req.params.requestId, req.params.id]
+        );
+        const row = updated.rows[0];
+        if (!row) return null;
+
+        // A removed member who rejoins starts over as a plain member; the old
+        // row's role (possibly admin) must not come back with the approval.
+        await client.query(
+          `INSERT INTO members (community_id, stellar_address, role)
+           VALUES ($1, $2, 'member')
+           ON CONFLICT (community_id, stellar_address)
+           DO UPDATE SET deleted_at = NULL, role = 'member'`,
+          [req.params.id, row.stellar_address]
+        );
+
+        await client.query(
+          `INSERT INTO notifications (stellar_address, community_id, type, title, body, metadata)
+           VALUES ($1, $2, 'membership_request_approved', $3, $4, $5::jsonb)`,
+          [
+            row.stellar_address,
+            req.params.id,
+            'Membership request approved',
+            'Your request to join the community has been approved.',
+            JSON.stringify({ requestId: row.id, decidedBy: admin }),
+          ]
+        );
+
+        return row;
+      });
+
+      if (!approved) {
+        res.status(404).json({ data: null, error: 'Pending membership request not found' });
+        return;
+      }
+
+      res.json({ data: approved });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/communities/:id/membership-requests/:requestId/decline
+ * Declines a pending join request with a reason and notifies the requester.
+ */
+communityRouter.post(
+  '/:id/membership-requests/:requestId/decline',
+  requireAuth,
+  requireRole(['admin']),
+  writeLimiter,
+  validateParams(membershipRequestParamsSchema),
+  validateBody(declineMembershipRequestSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const admin = req.auth!.address;
+      const { reason } = req.body as { reason: string };
+
+      const declined = await db.transaction(async (client) => {
+        const updated = await client.query<MembershipRequestRow>(
+          `UPDATE membership_requests
+              SET status = 'declined',
+                  decision_reason = $1,
+                  decided_by = $2,
+                  decided_at = NOW(),
+                  updated_at = NOW()
+            WHERE id = $3 AND community_id = $4 AND status = 'pending'
+            RETURNING *`,
+          [reason, admin, req.params.requestId, req.params.id]
+        );
+        const row = updated.rows[0];
+        if (!row) return null;
+
+        await client.query(
+          `INSERT INTO notifications (stellar_address, community_id, type, title, body, metadata)
+           VALUES ($1, $2, 'membership_request_declined', $3, $4, $5::jsonb)`,
+          [
+            row.stellar_address,
+            req.params.id,
+            'Membership request declined',
+            reason,
+            JSON.stringify({ requestId: row.id, decidedBy: admin, reason }),
+          ]
+        );
+
+        return row;
+      });
+
+      if (!declined) {
+        res.status(404).json({ data: null, error: 'Pending membership request not found' });
+        return;
+      }
+
+      res.json({ data: declined });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * DELETE /api/v1/communities/:id/membership-requests/:requestId
+ * Allows the original requester to withdraw their own pending request.
+ */
+communityRouter.delete(
+  '/:id/membership-requests/:requestId',
+  requireAuth,
+  writeLimiter,
+  validateParams(membershipRequestParamsSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const caller = req.auth!.address;
+      const [existing] = await db.query<MembershipRequestRow>(
+        `SELECT * FROM membership_requests WHERE id = $1 AND community_id = $2`,
+        [req.params.requestId, req.params.id]
+      );
+
+      if (!existing) {
+        res.status(404).json({ data: null, error: 'Membership request not found' });
+        return;
+      }
+      if (existing.stellar_address !== caller) {
+        res.status(403).json({ data: null, error: 'Only the requester can withdraw this request' });
+        return;
+      }
+      if (existing.status !== 'pending') {
+        res.status(409).json({ data: null, error: 'Only pending requests can be withdrawn' });
+        return;
+      }
+
+      const [withdrawn] = await db.query<MembershipRequestRow>(
+        `UPDATE membership_requests
+            SET status = 'withdrawn', decided_by = $1, decided_at = NOW(), updated_at = NOW()
+          WHERE id = $2 AND community_id = $3 AND status = 'pending'
+          RETURNING *`,
+        [caller, req.params.requestId, req.params.id]
+      );
+
+      res.json({ data: withdrawn });
     } catch (err) {
       next(err);
     }
