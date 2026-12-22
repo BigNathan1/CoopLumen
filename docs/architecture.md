@@ -106,6 +106,40 @@ Member fills transfer form → POST /api/v1/transactions/unsigned
   → Balance updates via SWR poll
 ```
 
+### Sponsor fees for members without XLM (CAP-0015 fee-bump)
+
+New members with zero XLM cannot pay Stellar network fees on their own. The community fee account covers the network fee without ever seeing the member's private key:
+
+```
+Member signs inner XDR locally → POST /api/v1/fees/sponsor { communityId, signedXdr }
+  → Policy check (offline):
+      · Valid non-expired inner Transaction (not already a FeeBumpTransaction)
+      · Inner source (and any operation-level source) equals authenticated member
+      · Valid Ed25519 signature by the member over the inner transaction hash
+      · Every operation is in FEE_SPONSOR_ALLOWED_OPS (changeTrust, payment, pathPaymentStrictSend,
+        pathPaymentStrictReceive, claimClaimableBalance, invokeHostFunction)
+      · Outer CAP-0015 fee <= FEE_SPONSOR_MAX_FEE_STROOPS
+  → Policy check (transactional DB + advisory lock):
+      · Caller is an active member of communityId
+      · Member has not exceeded FEE_SPONSOR_DAILY_TX_CAP or FEE_SPONSOR_DAILY_STROOPS_CAP today (UTC)
+      · Writes `fee_bump_sponsored` reservation row to `audit_log`
+  → contracts/feeBump.submitFeeBumpTransaction() wraps & signs outer FeeBumpTransaction
+    with the community fee sponsor key (FEE_SPONSOR_COMMUNITY_SECRETS or FEE_SPONSOR_SECRET;
+    never logged or echoed in errors)
+  → Submits to Horizon and finalizes `audit_log` entry with `status: "submitted"` and `txHash`
+    (or `status: "failed"` on Horizon error; failed attempts still count toward the daily caps,
+    because a transaction that fails on-chain still charges the sponsor its fee)
+```
+
+### Sponsored-reserve trustlines (CAP-33)
+
+Every Stellar trustline locks a **0.5 XLM** base reserve on the ledger. When a member's XLM balance is too low to cover that reserve (`< 1.0 XLM`), `frontend/src/hooks/useTrustline.ts` switches to `POST /api/v1/trustlines/build-sponsored`:
+
+- **What the community pays:** The community sponsor account (`RESERVE_SPONSOR_COMMUNITY_SECRETS` or `RESERVE_SPONSOR_SECRET`) locks **0.5 XLM** per sponsored trustline plus the network base fee for the 3-operation envelope (`beginSponsoringFutureReserves` → `changeTrust` → `endSponsoringFutureReserves`).
+- **Signing order:** The backend signs first with the sponsor key and returns the partially signed XDR; the member co-signs in Freighter and submits via `POST /api/v1/tokens/submit`.
+- **Per-community cap:** Capped by `RESERVE_SPONSOR_MAX_PER_COMMUNITY` (default `100` sponsored trustlines = 50 XLM locked). Each sponsorship is recorded in `audit_log` with `action = 'trustline_reserve_sponsored'`.
+- **Reclaiming reserves:** When a member later removes the trustline (`changeTrust` with `limit: "0"`), Stellar automatically releases the 0.5 XLM base reserve back to the sponsor account.
+
 ---
 
 ## Directory Structure
