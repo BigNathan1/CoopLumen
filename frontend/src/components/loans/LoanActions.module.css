@@ -60,7 +60,8 @@
 
 .primary:disabled,
 .ghost:disabled,
-.danger:disabled {
+.danger:disabled,
+.dangerSolid:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -68,4 +69,46 @@
 .error {
   font-size: 0.75rem;
   color: var(--color-error);
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialogWarning {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.dialogError {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: calc(var(--radius) / 2);
+  border: 1px solid color-mix(in srgb, var(--color-error) 40%, transparent);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  font-size: 0.85rem;
+  color: var(--color-error);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.dangerSolid {
+  border: none;
+  border-radius: calc(var(--radius) / 2);
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  background: var(--color-error);
+  color: #fff;
+  cursor: pointer;
 }

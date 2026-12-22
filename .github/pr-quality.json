@@ -43,6 +43,7 @@
       "docs/openapi.yaml",
       "**/__snapshots__/**",
       "frontend/messages/**",
+      "frontend/src/lib/api-types.ts",
       "CHANGELOG.md"
     ]
   },
@@ -75,7 +76,8 @@
       "**/*.d.ts",
       "backend/src/db/migrations/**",
       "backend/src/db/seed*.ts",
-      "backend/src/testing/**"
+      "backend/src/testing/**",
+      "frontend/src/lib/api-types.ts"
     ],
     "inlinePattern": "^\\s*#\\[test\\]"
   },
