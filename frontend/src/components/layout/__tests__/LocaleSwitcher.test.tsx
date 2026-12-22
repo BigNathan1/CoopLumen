@@ -82,8 +82,6 @@ describe('LocaleSwitcher', () => {
   });
 });
 
-
-
 it('allows users to select Spanish and French', async () => {
   const user = userEvent.setup();
 
@@ -103,4 +101,3 @@ it('allows users to select Spanish and French', async () => {
   expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('fr');
   expect(document.documentElement.lang).toBe('fr');
 });
-

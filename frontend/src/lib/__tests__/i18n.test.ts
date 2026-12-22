@@ -36,14 +36,14 @@ describe('locale metadata', () => {
     }
   });
 
- it('accepts only supported locales', () => {
-  expect(isLocale('en')).toBe(true);
-  expect(isLocale('sw')).toBe(true);
-  expect(isLocale('es')).toBe(true);
-  expect(isLocale('fr')).toBe(true);
-  expect(isLocale('de')).toBe(false);
-  expect(isLocale(null)).toBe(false);
-});
+  it('accepts only supported locales', () => {
+    expect(isLocale('en')).toBe(true);
+    expect(isLocale('sw')).toBe(true);
+    expect(isLocale('es')).toBe(true);
+    expect(isLocale('fr')).toBe(true);
+    expect(isLocale('de')).toBe(false);
+    expect(isLocale(null)).toBe(false);
+  });
 
   it('resolves direction from the language subtag', () => {
     expect(getDirection('en')).toBe('ltr');
@@ -104,7 +104,7 @@ describe('translation helpers', () => {
   });
 
   it('falls back to English for a locale without a catalog', () => {
-    const t = createTranslator('fr');
+    const t = createTranslator('de');
     expect(t('nav.profile')).toBe('Profile');
   });
 });
@@ -124,7 +124,7 @@ describe('persistence and DOM application', () => {
   });
 
   it('ignores an unrecognised stored value', () => {
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'fr');
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'de');
     expect(readStoredLocale()).toBeNull();
   });
 
@@ -138,9 +138,6 @@ describe('persistence and DOM application', () => {
   });
 });
 
-
-
-
 describe('Spanish and French catalogs', () => {
   const catalogs = [
     { locale: 'es', catalog: es as MessageCatalog },
@@ -153,11 +150,9 @@ describe('Spanish and French catalogs', () => {
 
   it.each(catalogs)('$locale preserves English interpolation placeholders', ({ catalog }) => {
     for (const key of keyPaths(en as MessageCatalog)) {
-      const englishSlots =
-        (lookup(en as MessageCatalog, key) as string).match(/\{(\w+)\}/g) ?? [];
+      const englishSlots = (lookup(en as MessageCatalog, key) as string).match(/\{(\w+)\}/g) ?? [];
 
-      const translatedSlots =
-        (lookup(catalog, key) as string).match(/\{(\w+)\}/g) ?? [];
+      const translatedSlots = (lookup(catalog, key) as string).match(/\{(\w+)\}/g) ?? [];
 
       expect(translatedSlots).toEqual(englishSlots);
     }

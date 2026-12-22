@@ -40,13 +40,9 @@ function formatBalance(value: string): string {
   });
 }
 
-export async function generateTreasuryReport(
-  report: TreasuryReportData
-): Promise<Buffer> {
+export async function generateTreasuryReport(report: TreasuryReportData): Promise<Buffer> {
   const balanceRows = report.balances.map((balance) => [
-    balance.asset_type === 'native'
-      ? 'XLM'
-      : balance.asset_code ?? 'Unknown asset',
+    balance.asset_type === 'native' ? 'XLM' : (balance.asset_code ?? 'Unknown asset'),
     balance.asset_issuer ?? 'Native asset',
     formatBalance(balance.balance),
   ]);
@@ -106,9 +102,7 @@ export async function generateTreasuryReport(
               { text: 'Issuer', style: 'tableHeader' },
               { text: 'Balance', style: 'tableHeader' },
             ],
-            ...(balanceRows.length > 0
-              ? balanceRows
-              : [['No assets', 'N/A', '0.00']]),
+            ...(balanceRows.length > 0 ? balanceRows : [['No assets', 'N/A', '0.00']]),
           ],
         },
         layout: 'lightHorizontalLines',

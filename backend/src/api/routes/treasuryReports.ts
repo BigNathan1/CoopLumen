@@ -4,10 +4,7 @@ import { StellarService } from '../../contracts/stellar';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { validateParams } from '../middleware/validate';
 import { communityIdParamsSchema } from '../schemas/community';
-import {
-  generateTreasuryReport,
-  type TreasuryReportBalance,
-} from '../../services/treasuryReport';
+import { generateTreasuryReport, type TreasuryReportBalance } from '../../services/treasuryReport';
 
 interface TreasuryCommunity {
   id: string;
@@ -39,9 +36,9 @@ treasuryReportsRouter.get(
         return;
       }
 
-      const balances = await StellarService.getAccountBalance(
+      const balances = (await StellarService.getAccountBalance(
         community.issuer_public_key
-      ) as TreasuryReportBalance[];
+      )) as TreasuryReportBalance[];
 
       const pdf = await generateTreasuryReport({
         communityId: community.id,
@@ -54,10 +51,7 @@ treasuryReportsRouter.get(
       const filename = `cooplumen-treasury-${community.id}.pdf`;
 
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader(
-        'Content-Disposition',
-        `attachment; filename="${filename}"`
-      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Content-Length', pdf.length);
       res.setHeader('Cache-Control', 'private, no-store');
 
