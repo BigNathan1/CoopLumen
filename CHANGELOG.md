@@ -11,6 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
+- Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
 - Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
 - Token velocity metrics on the analytics dashboard: transactions per day over the last 30 days, their daily average and unique token holders (#551).
 - `GET /api/v1/reports/:communityId` treasurer summary report (membership by role, loan totals, payment volume and audit-log activity for a period), restricted to community admins and treasurers, with Zod validation, route tests and OpenAPI documentation (#552).

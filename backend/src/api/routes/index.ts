@@ -20,6 +20,7 @@ import { apiKeysRouter } from './apiKeys';
 import { accountRouter } from './account';
 import { proposalRouter } from './proposals';
 import { analyticsRouter } from './analytics';
+import { treasuryReportsRouter } from './treasuryReports';
 import { reportsRouter } from './reports';
 import {
   apiLimiter,
@@ -69,4 +70,5 @@ apiRouter.use('/api-keys', apiKeysRouter);
 apiRouter.use('/account', accountRouter);
 apiRouter.use('/proposals', proposalRouter);
 apiRouter.use('/analytics', analyticsRouter);
+apiRouter.use('/communities', treasuryReportsRouter);
 apiRouter.use('/reports', reportsRouter);

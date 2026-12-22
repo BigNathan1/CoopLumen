@@ -2723,6 +2723,49 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/communities/{id}/treasury/report:
+    get:
+      summary: Download the treasury report as a PDF
+      tags: [Reports]
+      description: A PDF snapshot of the community treasury (issuer) account with its current Stellar balances and the time the report was generated. Restricted to community admins and treasurers.
+      security:
+        - SessionToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Treasury report PDF, sent as an attachment
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: attachment; filename="cooplumen-treasury-{id}.pdf"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Caller is not an admin or treasurer of the community
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Community not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/orderbook/{assetCode}/{issuer}:
     get:
       tags: [Tokens]
