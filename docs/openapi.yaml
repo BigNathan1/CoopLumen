@@ -321,11 +321,11 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    allOf:
-                      - $ref: '#/components/schemas/GovernanceProposal'
-                      - type: object
-                        properties:
-                          tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
+                    type: object
+                    required: [proposal, tally]
+                    properties:
+                      proposal: { $ref: '#/components/schemas/GovernanceProposal' }
+                      tally: { $ref: '#/components/schemas/ProposalVoteTally' }
                   meta:
                     type: object
                     additionalProperties: true
@@ -654,6 +654,149 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/{id}/membership-requests:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Communities]
+      summary: Submit a membership join request
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMembershipRequest' }
+      responses:
+        '201':
+          description: Pending membership request created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '401': { description: Authentication required }
+        '404': { description: Community not found }
+        '409': { description: Already a member or pending request exists }
+    get:
+      tags: [Communities]
+      summary: List membership requests (admins only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, declined, withdrawn]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated membership requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/MembershipRequest' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { description: Authentication required }
+        '403': { description: Admin role required }
+
+  /api/v1/communities/{id}/membership-requests/{requestId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Communities]
+      summary: Withdraw a pending membership request
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Request withdrawn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '401': { description: Authentication required }
+        '403': { description: Only the requester can withdraw }
+        '404': { description: Request not found }
+        '409': { description: Only pending requests can be withdrawn }
+
+  /api/v1/communities/{id}/membership-requests/{requestId}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Communities]
+      summary: Approve a pending membership request (admins only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Request approved and member added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '401': { description: Authentication required }
+        '403': { description: Admin role required }
+        '404': { description: Pending request not found }
+
+  /api/v1/communities/{id}/membership-requests/{requestId}/decline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Communities]
+      summary: Decline a pending membership request with a reason (admins only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeclineMembershipRequest' }
+      responses:
+        '200':
+          description: Request declined
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MembershipRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Authentication required }
+        '403': { description: Admin role required }
+        '404': { description: Pending request not found }
+
   /api/v1/auth/challenge/{publicKey}:
     parameters:
       - name: publicKey
@@ -909,6 +1052,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/fees/sponsor:
+    post:
+      tags: [Fees]
+      summary: Sponsor network fees for a member-signed transaction via a fee-bump envelope
+      description: >
+        Verifies the member-signed inner transaction against community fee-sponsorship policy (allowed operation types, member source and signature, maximum fee, active community membership, and daily caps), records an audit log entry, wraps the inner transaction in a CAP-0015 fee-bump transaction signed by the configured community fee account, and submits it to Horizon.
+      security:
+        - SessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [communityId, signedXdr]
+              properties:
+                communityId:
+                  type: string
+                  format: uuid
+                signedXdr:
+                  type: string
+                  minLength: 1
+                  maxLength: 100000
+                  description: Base64-encoded inner transaction XDR signed by the authenticated member.
+      responses:
+        '200':
+          description: Sponsored fee-bump transaction submitted to Horizon
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [txHash, sponsorPublicKey, feeStroops, operationTypes, auditLogId]
+                    properties:
+                      txHash: { type: string }
+                      sponsorPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                      feeStroops: { type: string }
+                      operationTypes:
+                        type: array
+                        items: { type: string }
+                      auditLogId: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Non-member, source mismatch, or disallowed operation type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429':
+          description: Daily sponsored transaction or fee cap exceeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502':
+          description: Horizon unavailable or rejected submission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: Fee sponsorship key is not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/stream/payments:
     get:
@@ -1225,6 +1440,12 @@ paths:
                 distributorPublicKey: { $ref: '#/components/schemas/StellarKey' }
                 amount:
                   { type: string, description: Decimal string amount with up to 7 decimal places }
+                homeDomain:
+                  {
+                    type: string,
+                    maxLength: 32,
+                    description: Optional issuer home_domain hostname (defaults to STELLAR_HOME_DOMAIN),
+                  }
                 memo: { type: string, maxLength: 28 }
       responses:
         '200':
@@ -1242,6 +1463,50 @@ paths:
                           type: string,
                           description: Base64-encoded unsigned Stellar transaction XDR,
                         }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/tokens/build-home-domain:
+    post:
+      tags: [Tokens]
+      summary: Build an unsigned setOptions transaction to set an issuer's home_domain
+      description: >-
+        Builds an unsigned XDR transaction with a `setOptions` operation setting `home_domain` on an already-issued token's issuer account. Requires `admin` or `treasurer` role in the community.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [issuerPublicKey]
+              properties:
+                communityId: { type: string, format: uuid, description: Optional community UUID }
+                issuerPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                homeDomain:
+                  {
+                    type: string,
+                    maxLength: 32,
+                    description: Optional hostname override (defaults to STELLAR_HOME_DOMAIN),
+                  }
+      responses:
+        '200':
+          description: Unsigned setOptions transaction built successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      xdr: { type: string }
+                      homeDomain: { type: string }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/schemas/ErrorResponse' }
         '403': { $ref: '#/components/schemas/ErrorResponse' }
@@ -1279,6 +1544,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/trustlines/build-sponsored:
+    post:
+      tags: [Transactions, Tokens]
+      summary: Build a CAP-33 sponsored-reserve trustline transaction signed by the community sponsor
+      description: >-
+        Produces a 3-operation transaction (`beginSponsoringFutureReserves`, `changeTrust`, `endSponsoringFutureReserves`), signs it with the community reserve sponsor key, enforces `RESERVE_SPONSOR_MAX_PER_COMMUNITY`, and returns the partially signed XDR for the member's wallet to co-sign and submit.
+      security:
+        - SessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [communityId, accountPublicKey, assetCode, assetIssuer]
+              properties:
+                communityId: { type: string, format: uuid }
+                accountPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                assetIssuer: { $ref: '#/components/schemas/StellarKey' }
+                limit: { type: string }
+      responses:
+        '200':
+          description: Sponsored trustline XDR built and signed by sponsor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [xdr, sponsorPublicKey, reserveXlm, remainingSponsored]
+                    properties:
+                      xdr: { type: string }
+                      sponsorPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                      reserveXlm: { type: string }
+                      remainingSponsored: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/schemas/ErrorResponse' }
+        '503': { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/tokens/build-airdrop:
     post:
@@ -2181,6 +2492,24 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
       description: Loan totals for a community, optionally limited to one asset. Outstanding is principal plus flat interest minus repayments on active loans; the repayment rate is repaid over closed (repaid or defaulted) loans, or null when none have closed.
+  /api/v1/tokens/orderbook/{assetCode}/{issuer}:
+    get:
+      tags: [Tokens]
+      summary: Get community token order book and last trade against XLM
+      parameters:
+        - name: assetCode
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9]{1,12}$' }
+        - name: issuer
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/StellarKey' }
+      responses:
+        '200':
+          description: Top 5 bids/asks, spread, and most recent trade
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/holders/{assetCode}/{issuer}:
     parameters:
       - name: assetCode
@@ -2454,25 +2783,72 @@ components:
         start_time: { type: string, format: date-time }
         end_time: { type: string, format: date-time }
         votingEndsAt: { type: string, format: date-time }
+    ProposalType:
+      type: string
+      enum:
+        [general, loan_approval, member_removal, treasury_spend, settings_change, token_issuance]
+    ProposalStatus:
+      type: string
+      enum: [draft, active, passed, rejected, executed, cancelled]
+    ProposalVoteTally:
+      type: object
+      required: [for, against, abstain, totalWeight]
+      properties:
+        for: { type: string }
+        against: { type: string }
+        abstain: { type: string }
+        totalWeight: { type: string }
+        counts:
+          type: object
+          required: [for, against, abstain]
+          properties:
+            for: { type: integer }
+            against: { type: integer }
+            abstain: { type: integer }
     GovernanceProposal:
       type: object
+      required:
+        - id
+        - community_id
+        - proposer_address
+        - title
+        - description
+        - type
+        - status
+        - quorum_percent
+        - metadata
+        - voting_starts_at
+        - voting_ends_at
+        - executed_at
+        - stellar_tx_hash
+        - created_at
+        - updated_at
+        - votes_for
+        - votes_against
+        - votes_abstain
+        - total_weight
       properties:
         id: { type: string, format: uuid }
         community_id: { type: string, format: uuid }
         proposer_address: { $ref: '#/components/schemas/StellarKey' }
         title: { type: string }
         description: { type: string, nullable: true }
-        type: { type: string }
-        status: { type: string }
+        type: { $ref: '#/components/schemas/ProposalType' }
+        status: { $ref: '#/components/schemas/ProposalStatus' }
         quorum_percent: { type: string }
         metadata: { type: object, nullable: true, additionalProperties: true }
         voting_starts_at: { type: string, format: date-time }
         voting_ends_at: { type: string, format: date-time }
+        executed_at: { type: string, format: date-time, nullable: true }
+        stellar_tx_hash: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
         start_time: { type: string, format: date-time }
         end_time: { type: string, format: date-time }
         votes_for: { type: string }
         votes_against: { type: string }
         votes_abstain: { type: string }
+        total_weight: { type: string }
         on_chain_id:
           { type: string, nullable: true, description: Proposal identifier in the Soroban contract }
         tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
@@ -2692,6 +3068,14 @@ components:
         version: { type: string }
     Community:
       type: object
+      required:
+        - id
+        - name
+        - description
+        - issuer_public_key
+        - asset_code
+        - asset_issuer
+        - created_at
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2710,6 +3094,30 @@ components:
           type: string
           enum: [admin, treasurer, member, observer]
         joined_at: { type: string, format: date-time }
+    MembershipRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        community_id: { type: string, format: uuid }
+        stellar_address: { $ref: '#/components/schemas/StellarKey' }
+        message: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [pending, approved, declined, withdrawn]
+        decision_reason: { type: string, nullable: true }
+        decided_by: { type: string, nullable: true }
+        decided_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreateMembershipRequest:
+      type: object
+      properties:
+        message: { type: string, maxLength: 500 }
+    DeclineMembershipRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
     CommunityDetail:
       allOf:
         - $ref: '#/components/schemas/Community'
@@ -3115,6 +3523,25 @@ components:
               description: One-time wallet challenge string to sign with Freighter.
     Loan:
       type: object
+      required:
+        - id
+        - community_id
+        - borrower_address
+        - lender_address
+        - amount
+        - amount_repaid
+        - interest_rate
+        - asset_code
+        - asset_issuer
+        - purpose
+        - status
+        - due_at
+        - disbursed_at
+        - closed_at
+        - created_at
+        - updated_at
+        - total_due
+        - outstanding
       properties:
         id: { type: string, format: uuid }
         community_id: { type: string, format: uuid }
@@ -3122,19 +3549,24 @@ components:
         lender_address: { $ref: '#/components/schemas/StellarKey' }
         amount: { type: string }
         amount_repaid: { type: string }
+        interest_rate: { type: string }
         asset_code: { type: string }
-        asset_issuer: { $ref: '#/components/schemas/StellarKey' }
+        asset_issuer:
+          allOf:
+            - $ref: '#/components/schemas/StellarKey'
+          nullable: true
         purpose: { type: string, nullable: true }
-        status:
-          type: string
-          enum: [pending, active, repaid, defaulted, cancelled, overdue]
+        status: { $ref: '#/components/schemas/LoanStatus' }
         due_at: { type: string, format: date-time, nullable: true }
         disbursed_at: { type: string, format: date-time, nullable: true }
         closed_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        total_due: { type: string }
+        outstanding: { type: string }
     LoanEvent:
       type: object
+      required: [id, loan_id, event_type, amount, payment_id, note, created_at]
       properties:
         id: { type: string, format: uuid }
         loan_id: { type: string, format: uuid }
@@ -3167,6 +3599,7 @@ components:
         assetIssuer: { $ref: '#/components/schemas/StellarKey' }
         purpose: { type: string, maxLength: 280 }
         dueAt: { type: string, format: date-time }
+        interestRate: { type: number, minimum: 0, maximum: 1000 }
     CommunityPoolLoanRequest:
       type: object
       required: [communityId, amount, dueAt]
@@ -3285,13 +3718,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/Loan'
         - type: object
+          required: [events]
           properties:
             events:
               type: array
               items: { $ref: '#/components/schemas/LoanEvent' }
     LoanStatus:
       type: string
-      enum: [pending, active, repaid, defaulted, cancelled, overdue]
+      enum: [pending, active, repaid, defaulted, cancelled]
     RepayLoan:
       type: object
       required: [amount]

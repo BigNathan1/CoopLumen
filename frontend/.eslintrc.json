@@ -1,4 +1,11 @@
 {
   "extends": "next/core-web-vitals",
-  "ignorePatterns": [".next/", "out/", "coverage/", "playwright-report/", "test-results/"]
+  "ignorePatterns": [
+    ".next/",
+    "out/",
+    "coverage/",
+    "playwright-report/",
+    "test-results/",
+    "src/lib/api-types.ts"
+  ]
 }

@@ -30,6 +30,10 @@ export interface Vote {
 export interface Config {
   admin: string;
   governance_token: string;
+  /**
+ * Minimum token balance (including direct delegations) required to create a proposal.
+ */
+proposal_threshold: i128;
   quorum_bps: u32;
   /**
  * Total supply of the governance token, used as the quorum denominator.
@@ -40,7 +44,7 @@ total_supply: i128;
   voting_period: u64;
 }
 
-export type DataKey = {tag: "Config", values: void} | {tag: "Proposal", values: readonly [u64]} | {tag: "Vote", values: readonly [u64, string]} | {tag: "VoteUsed", values: readonly [u64, string]} | {tag: "Delegation", values: readonly [string]} | {tag: "Delegators", values: readonly [string]} | {tag: "ProposalCount", values: void} | {tag: "GovernanceRole", values: readonly [string, GovernanceRole]} | {tag: "AdminHistorySeq", values: void} | {tag: "AdminTransferHistory", values: void} | {tag: "PendingAdminTransfer", values: void} | {tag: "PauseHistorySeq", values: void} | {tag: "PauseHistory", values: void} | {tag: "PauseScope", values: readonly [string]} | {tag: "PendingUpgrades", values: void} | {tag: "PendingUpgradeHashes", values: void} | {tag: "UpgradeApprovals", values: readonly [string]};
+export type DataKey = {tag: "Config", values: void} | {tag: "Proposal", values: readonly [u64]} | {tag: "Vote", values: readonly [u64, string]} | {tag: "VoteUsed", values: readonly [u64, string]} | {tag: "Delegation", values: readonly [string]} | {tag: "Delegators", values: readonly [string]} | {tag: "MaxDelegators", values: void} | {tag: "ProposalCount", values: void} | {tag: "GovernanceRole", values: readonly [string, GovernanceRole]} | {tag: "AdminHistorySeq", values: void} | {tag: "AdminTransferHistory", values: void} | {tag: "PendingAdminTransfer", values: void} | {tag: "PauseHistorySeq", values: void} | {tag: "PauseHistory", values: void} | {tag: "PauseScope", values: readonly [string]} | {tag: "PendingUpgrades", values: void} | {tag: "PendingUpgradeHashes", values: void} | {tag: "UpgradeApprovals", values: readonly [string]};
 
 export interface Proposal {
   actions: Array<string>;
@@ -138,7 +142,15 @@ export const GovernanceError = {
   /**
    * A pending upgrade already exists for this proposal id.
    */
-  26: {message:"UpgradeAlreadyPending"}
+  26: {message:"UpgradeAlreadyPending"},
+  /**
+   * Proposer's voting power (including direct delegations) is below `proposal_threshold`.
+   */
+  27: {message:"BelowProposalThreshold"},
+  /**
+   * Delegatee has reached the maximum number of delegators allowed.
+   */
+  28: {message:"TooManyDelegators"}
 }
 
 export interface AdminTransferRecord {
@@ -269,7 +281,7 @@ export interface GovernanceContractFunctions {
   is_paused: (args: { scope: string }) => boolean;
   get_config: (args: Record<string, never>) => Result<Config>;
   grant_role: (args: { actor: string; account: string; role: GovernanceRole }) => Result<void>;
-  initialize: (args: { admin: string; governance_token: string; voting_period: u64; quorum_bps: u32; total_supply: i128 }) => Result<void>;
+  initialize: (args: { admin: string; governance_token: string; voting_period: u64; quorum_bps: u32; total_supply: i128; proposal_threshold: i128 }) => Result<void>;
   undelegate: (args: { delegator: string }) => Result<void>;
   revoke_role: (args: { actor: string; account: string; role: GovernanceRole }) => Result<void>;
   get_proposal: (args: { proposal_id: u64 }) => Result<Proposal>;
@@ -285,6 +297,8 @@ export interface GovernanceContractFunctions {
   execute_proposal: (args: { proposal_id: u64; executor: string }) => Result<void>;
   finalize_proposal: (args: { proposal_id: u64 }) => Result<ProposalStatus>;
   get_pause_history: (args: { scope: Option<string>; start_after: Option<u64>; limit: Option<u32> }) => Array<PauseTransitionRecord>;
+  get_max_delegators: (args: Record<string, never>) => u32;
+  set_max_delegators: (args: { actor: string; max_delegators: u32 }) => Result<void>;
   get_pending_upgrade: (args: { proposal_id: string }) => Option<PendingUpgradeApproval>;
   get_pending_upgrades: (args: { start_after: Option<string>; limit: Option<u32> }) => Array<PendingUpgradeApproval>;
   accept_admin_transfer: (args: { actor: string }) => Result<void>;

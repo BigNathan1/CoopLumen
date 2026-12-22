@@ -2,6 +2,12 @@ import { render, screen } from '@testing-library/react';
 import { TokenCard } from '@/components/tokens/TokenCard';
 import type { Token } from '@/hooks/useTokens';
 
+jest.mock('@/hooks/useOrderBook', () => ({
+  useOrderBook: jest.fn(() => ({ data: undefined, error: undefined, isLoading: true })),
+}));
+
+const { useOrderBook } = jest.requireMock('@/hooks/useOrderBook') as { useOrderBook: jest.Mock };
+
 const ISSUER = 'G' + 'A'.repeat(55);
 const DISTRIBUTOR = 'G' + 'B'.repeat(55);
 
@@ -21,6 +27,12 @@ const baseToken: Token = {
 };
 
 describe('TokenCard', () => {
+  it('shows the token/XLM order book panel for the token', () => {
+    render(<TokenCard token={baseToken} />);
+    expect(screen.getByRole('region', { name: 'COOP/XLM order book' })).toBeInTheDocument();
+    expect(useOrderBook).toHaveBeenCalledWith('COOP', ISSUER);
+  });
+
   it('renders the asset code prominently', () => {
     render(<TokenCard token={baseToken} />);
     expect(screen.getByText('COOP')).toBeInTheDocument();

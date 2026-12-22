@@ -155,6 +155,32 @@ jobs:
       - name: Check OpenAPI spec structure
         run: node scripts/ci/check-openapi.js
 
+  openapi-routes:
+    name: OpenAPI route coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install root deps
+        run: npm ci
+
+      - name: Install backend deps
+        working-directory: backend
+        run: npm ci
+
+      - name: Run OpenAPI route coverage unit tests
+        run: node --test scripts/ci/__tests__/check-openapi-routes.test.js
+
+      # Starts in --warn mode until the open OpenAPI backlog issues (#1111-#1113)
+      # land on main; remove --warn to make route drift block merges.
+      - name: Check Express routes against OpenAPI spec
+        run: node scripts/ci/check-openapi-routes.js --warn
+
   typecheck:
     name: Type-check
     runs-on: ubuntu-latest
@@ -177,6 +203,14 @@ jobs:
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci
+
+      - name: Verify generated OpenAPI frontend types are fresh
+        working-directory: frontend
+        run: npm run check:api-types
+
+      - name: Test the API type generator
+        working-directory: frontend
+        run: npm run test:scripts
 
       - name: Type-check frontend
         working-directory: frontend
@@ -602,8 +636,12 @@ jobs:
       - name: Install root deps
         run: npm ci
 
+      - name: Install backend deps
+        working-directory: backend
+        run: npm ci
+
       - name: Test CI, security and WASM budget scripts
-        run: node --test scripts/check-governance-wasm-size.test.mjs scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
+        run: node --test scripts/check-governance-wasm-size.test.mjs scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/check-openapi-routes.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
 
       - name: Validate production compose file
         run: |
@@ -691,6 +729,7 @@ jobs:
         changes,
         dependency-review,
         lint,
+        openapi-routes,
         typecheck,
         test-backend,
         test-frontend,
