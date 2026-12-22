@@ -80,6 +80,11 @@ function pruneExpiredSep10Challenges(): void {
   }
 }
 
+/** Number of outstanding challenges (for tests). */
+export function pendingSep10ChallengeCount(): number {
+  return pendingSep10Challenges.size;
+}
+
 export function resetPendingSep10Challenges(): void {
   pendingSep10Challenges.clear();
 }
@@ -115,6 +120,11 @@ export function buildSep10Challenge(
   const hash = txObj.hash().toString('hex');
   const expiresAt = Date.now() + timeoutSeconds * 1000;
 
+  // One outstanding challenge per account, like the legacy flow, so anonymous
+  // callers cannot grow this map without bound by requesting challenges.
+  for (const [pendingHash, entry] of pendingSep10Challenges) {
+    if (entry.account === account) pendingSep10Challenges.delete(pendingHash);
+  }
   pendingSep10Challenges.set(hash, { account, expiresAt });
 
   return {

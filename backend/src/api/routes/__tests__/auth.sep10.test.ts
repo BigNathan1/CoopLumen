@@ -3,7 +3,7 @@ import { Keypair, Networks, TransactionBuilder, WebAuth } from '@stellar/stellar
 import app from '../../../app';
 import { StellarService } from '../../../contracts/stellar';
 import { resetFailedAuthAttempts } from '../auth';
-import { resetPendingSep10Challenges } from '../../utils/sep10';
+import { pendingSep10ChallengeCount, resetPendingSep10Challenges } from '../../utils/sep10';
 
 describe('SEP-10 web authentication', () => {
   const serverKeypair = Keypair.random();
@@ -73,6 +73,45 @@ describe('SEP-10 web authentication', () => {
     const cookies = verifyRes.headers['set-cookie'] as unknown as string[];
     expect(cookies.some((c) => c.startsWith('cooplumen_session='))).toBe(true);
     expect(cookies.some((c) => c.startsWith('cooplumen_refresh='))).toBe(true);
+  });
+
+  it('signs in even when the browser still holds a stale CSRF cookie', async () => {
+    const challengeRes = await request(app)
+      .get('/api/v1/auth/sep10')
+      .query({ account: clientKeypair.publicKey() });
+    const tx = TransactionBuilder.fromXDR(challengeRes.body.transaction, Networks.TESTNET);
+    tx.sign(clientKeypair);
+
+    const verifyRes = await request(app)
+      .post('/api/v1/auth/sep10')
+      .set('Cookie', 'cooplumen_csrf=stale-token')
+      .send({ transaction: tx.toXDR() });
+
+    expect(verifyRes.status).toBe(200);
+  });
+
+  it('keeps one outstanding challenge per account and only the latest verifies', async () => {
+    const first = await request(app)
+      .get('/api/v1/auth/sep10')
+      .query({ account: clientKeypair.publicKey() });
+    const second = await request(app)
+      .get('/api/v1/auth/sep10')
+      .query({ account: clientKeypair.publicKey() });
+    expect(pendingSep10ChallengeCount()).toBe(1);
+
+    const stale = TransactionBuilder.fromXDR(first.body.transaction, Networks.TESTNET);
+    stale.sign(clientKeypair);
+    const staleRes = await request(app)
+      .post('/api/v1/auth/sep10')
+      .send({ transaction: stale.toXDR() });
+    expect(staleRes.status).toBe(401);
+
+    const latest = TransactionBuilder.fromXDR(second.body.transaction, Networks.TESTNET);
+    latest.sign(clientKeypair);
+    const latestRes = await request(app)
+      .post('/api/v1/auth/sep10')
+      .send({ transaction: latest.toXDR() });
+    expect(latestRes.status).toBe(200);
   });
 
   it('rejects a replayed SEP-10 challenge transaction', async () => {
