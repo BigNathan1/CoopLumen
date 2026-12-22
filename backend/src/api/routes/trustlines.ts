@@ -162,7 +162,24 @@ trustlineRouter.post(
           [communityId]
         );
         const used = Number(countRes.rows[0]?.count ?? 0);
-        if (used >= cap) {
+
+        // A member who already holds a reservation for this asset (built but maybe
+        // not yet submitted) can rebuild without using up another slot of the cap.
+        const priorRes = await client.query<{ id: string }>(
+          `SELECT id
+             FROM audit_log
+            WHERE action = 'trustline_reserve_sponsored'
+              AND resource_type = 'community'
+              AND resource_id = $1
+              AND actor_address = $2
+              AND after_state->>'assetCode' = $3
+              AND after_state->>'assetIssuer' = $4
+            LIMIT 1`,
+          [communityId, accountPublicKey, assetCode, assetIssuer]
+        );
+        const alreadyReserved = priorRes.rows.length > 0;
+
+        if (!alreadyReserved && used >= cap) {
           return {
             status: 429 as const,
             error: `Community sponsored reserve cap (${cap}) has been reached.`,
@@ -185,28 +202,30 @@ trustlineRouter.post(
           limit,
         });
 
-        await client.query(
-          `INSERT INTO audit_log
-             (actor_address, ip_address, action, resource_type, resource_id, after_state)
-           VALUES ($1, $2, 'trustline_reserve_sponsored', 'community', $3, $4::jsonb)`,
-          [
-            accountPublicKey,
-            req.ip ?? null,
-            communityId,
-            JSON.stringify({
-              assetCode,
-              assetIssuer,
-              sponsorPublicKey: built.sponsorPublicKey,
-              reserveXlm: built.reserveXlm,
-            }),
-          ]
-        );
+        if (!alreadyReserved) {
+          await client.query(
+            `INSERT INTO audit_log
+               (actor_address, ip_address, action, resource_type, resource_id, after_state)
+             VALUES ($1, $2, 'trustline_reserve_sponsored', 'community', $3, $4::jsonb)`,
+            [
+              accountPublicKey,
+              req.ip ?? null,
+              communityId,
+              JSON.stringify({
+                assetCode,
+                assetIssuer,
+                sponsorPublicKey: built.sponsorPublicKey,
+                reserveXlm: built.reserveXlm,
+              }),
+            ]
+          );
+        }
 
         return {
           status: 200 as const,
           data: {
             ...built,
-            remainingSponsored: Math.max(0, cap - used - 1),
+            remainingSponsored: Math.max(0, cap - used - (alreadyReserved ? 0 : 1)),
           },
         };
       });

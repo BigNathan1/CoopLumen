@@ -69,11 +69,11 @@ export function useTrustline() {
           throw new Error(signError.message);
         }
 
-        const { hash } = await api.post<{ hash: string }>('/api/v1/tokens/submit', {
+        const { txHash } = await api.post<{ txHash: string }>('/api/v1/tokens/submit', {
           signedXdr: signedTxXdr,
         });
 
-        return { txHash: hash, sponsored };
+        return { txHash, sponsored };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to establish trustline';
         setError(message);

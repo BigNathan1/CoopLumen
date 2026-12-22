@@ -38,7 +38,7 @@ describe('useTrustline', () => {
   it('uses /api/v1/trustlines/build-sponsored when the member has insufficient XLM', async () => {
     mockPost
       .mockResolvedValueOnce({ xdr: 'SPONSORED_XDR' })
-      .mockResolvedValueOnce({ hash: 'tx-sponsored-1' });
+      .mockResolvedValueOnce({ txHash: 'tx-sponsored-1' });
 
     const { result } = renderHook(() => useTrustline());
 
@@ -69,7 +69,7 @@ describe('useTrustline', () => {
   it('uses /api/v1/tokens/build-trustline when the member holds enough XLM', async () => {
     mockPost
       .mockResolvedValueOnce({ xdr: 'UNSIGNED_XDR' })
-      .mockResolvedValueOnce({ hash: 'tx-self-1' });
+      .mockResolvedValueOnce({ txHash: 'tx-self-1' });
 
     const { result } = renderHook(() => useTrustline());
 

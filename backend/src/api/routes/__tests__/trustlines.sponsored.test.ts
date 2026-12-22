@@ -37,13 +37,21 @@ function authHeader(address: string): string {
   return `Bearer ${createSessionToken(address).token}`;
 }
 
-function setupDb(opts: { communityExists?: boolean; isMember?: boolean; usedCount?: number }) {
+function setupDb(opts: {
+  communityExists?: boolean;
+  isMember?: boolean;
+  usedCount?: number;
+  alreadyReserved?: boolean;
+}) {
   const clientQuery = jest.fn(async (sql: string) => {
     if (sql.includes('FROM communities')) {
       return { rows: opts.communityExists === false ? [] : [{ id: COMMUNITY_ID }] };
     }
     if (sql.includes('FROM members')) {
       return { rows: opts.isMember === false ? [] : [{ role: 'member' }] };
+    }
+    if (sql.includes('actor_address = $2')) {
+      return { rows: opts.alreadyReserved ? [{ id: 'audit-1' }] : [] };
     }
     if (sql.includes('COUNT(*)')) {
       return { rows: [{ count: opts.usedCount ?? 0 }] };
@@ -151,6 +159,36 @@ describe('POST /api/v1/trustlines/build-sponsored', () => {
 
     expect(res.status).toBe(429);
     expect(res.body.error).toMatch(/cap \(2\)/i);
+  });
+
+  it('lets a member rebuild an existing reservation at the cap without using another slot', async () => {
+    const clientQuery = setupDb({ usedCount: 2, alreadyReserved: true });
+    jest.spyOn(StellarService, 'loadAccount').mockImplementation(async (pubKey) => {
+      if (pubKey === sponsor.publicKey()) {
+        return new Account(pubKey, '10') as Awaited<ReturnType<typeof StellarService.loadAccount>>;
+      }
+      return {
+        accountId: () => pubKey,
+        balances: [{ asset_type: 'native', balance: '0.0000000' }],
+      } as unknown as Awaited<ReturnType<typeof StellarService.loadAccount>>;
+    });
+
+    const res = await request(app)
+      .post('/api/v1/trustlines/build-sponsored')
+      .set('Authorization', authHeader(member.publicKey()))
+      .send({
+        communityId: COMMUNITY_ID,
+        accountPublicKey: member.publicKey(),
+        assetCode: 'COOP',
+        assetIssuer: ISSUER_KEY,
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.remainingSponsored).toBe(0);
+    expect(clientQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO audit_log'),
+      expect.anything()
+    );
   });
 
   it('rejects non-members and requests for another account', async () => {
