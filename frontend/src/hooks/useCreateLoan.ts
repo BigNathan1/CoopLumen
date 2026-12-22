@@ -1,19 +1,10 @@
 import { useState, useCallback } from 'react';
 import { mutate } from 'swr';
 import { api } from '@/lib/api';
+import type { components } from '@/lib/api-types';
 import type { Loan } from './useLoans';
 
-export interface CreateLoanInput {
-  communityId: string;
-  borrowerAddress: string;
-  lenderAddress: string;
-  amount: string;
-  assetCode: string;
-  assetIssuer?: string;
-  purpose?: string;
-  dueAt?: string;
-  interestRate?: number;
-}
+export type CreateLoanInput = components['schemas']['CreateLoan'];
 
 /**
  * Creates a loan via POST /api/v1/loans and revalidates every cached loan list

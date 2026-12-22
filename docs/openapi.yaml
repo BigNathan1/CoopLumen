@@ -321,11 +321,11 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    allOf:
-                      - $ref: '#/components/schemas/GovernanceProposal'
-                      - type: object
-                        properties:
-                          tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
+                    type: object
+                    required: [proposal, tally]
+                    properties:
+                      proposal: { $ref: '#/components/schemas/GovernanceProposal' }
+                      tally: { $ref: '#/components/schemas/ProposalVoteTally' }
                   meta:
                     type: object
                     additionalProperties: true
@@ -2500,25 +2500,72 @@ components:
         start_time: { type: string, format: date-time }
         end_time: { type: string, format: date-time }
         votingEndsAt: { type: string, format: date-time }
+    ProposalType:
+      type: string
+      enum:
+        [general, loan_approval, member_removal, treasury_spend, settings_change, token_issuance]
+    ProposalStatus:
+      type: string
+      enum: [draft, active, passed, rejected, executed, cancelled]
+    ProposalVoteTally:
+      type: object
+      required: [for, against, abstain, totalWeight]
+      properties:
+        for: { type: string }
+        against: { type: string }
+        abstain: { type: string }
+        totalWeight: { type: string }
+        counts:
+          type: object
+          required: [for, against, abstain]
+          properties:
+            for: { type: integer }
+            against: { type: integer }
+            abstain: { type: integer }
     GovernanceProposal:
       type: object
+      required:
+        - id
+        - community_id
+        - proposer_address
+        - title
+        - description
+        - type
+        - status
+        - quorum_percent
+        - metadata
+        - voting_starts_at
+        - voting_ends_at
+        - executed_at
+        - stellar_tx_hash
+        - created_at
+        - updated_at
+        - votes_for
+        - votes_against
+        - votes_abstain
+        - total_weight
       properties:
         id: { type: string, format: uuid }
         community_id: { type: string, format: uuid }
         proposer_address: { $ref: '#/components/schemas/StellarKey' }
         title: { type: string }
         description: { type: string, nullable: true }
-        type: { type: string }
-        status: { type: string }
+        type: { $ref: '#/components/schemas/ProposalType' }
+        status: { $ref: '#/components/schemas/ProposalStatus' }
         quorum_percent: { type: string }
         metadata: { type: object, nullable: true, additionalProperties: true }
         voting_starts_at: { type: string, format: date-time }
         voting_ends_at: { type: string, format: date-time }
+        executed_at: { type: string, format: date-time, nullable: true }
+        stellar_tx_hash: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
         start_time: { type: string, format: date-time }
         end_time: { type: string, format: date-time }
         votes_for: { type: string }
         votes_against: { type: string }
         votes_abstain: { type: string }
+        total_weight: { type: string }
         on_chain_id:
           { type: string, nullable: true, description: Proposal identifier in the Soroban contract }
         tally: { $ref: '#/components/schemas/GovernanceProposalTally' }
@@ -2738,6 +2785,14 @@ components:
         version: { type: string }
     Community:
       type: object
+      required:
+        - id
+        - name
+        - description
+        - issuer_public_key
+        - asset_code
+        - asset_issuer
+        - created_at
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3161,6 +3216,25 @@ components:
               description: One-time wallet challenge string to sign with Freighter.
     Loan:
       type: object
+      required:
+        - id
+        - community_id
+        - borrower_address
+        - lender_address
+        - amount
+        - amount_repaid
+        - interest_rate
+        - asset_code
+        - asset_issuer
+        - purpose
+        - status
+        - due_at
+        - disbursed_at
+        - closed_at
+        - created_at
+        - updated_at
+        - total_due
+        - outstanding
       properties:
         id: { type: string, format: uuid }
         community_id: { type: string, format: uuid }
@@ -3168,19 +3242,24 @@ components:
         lender_address: { $ref: '#/components/schemas/StellarKey' }
         amount: { type: string }
         amount_repaid: { type: string }
+        interest_rate: { type: string }
         asset_code: { type: string }
-        asset_issuer: { $ref: '#/components/schemas/StellarKey' }
+        asset_issuer:
+          allOf:
+            - $ref: '#/components/schemas/StellarKey'
+          nullable: true
         purpose: { type: string, nullable: true }
-        status:
-          type: string
-          enum: [pending, active, repaid, defaulted, cancelled, overdue]
+        status: { $ref: '#/components/schemas/LoanStatus' }
         due_at: { type: string, format: date-time, nullable: true }
         disbursed_at: { type: string, format: date-time, nullable: true }
         closed_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        total_due: { type: string }
+        outstanding: { type: string }
     LoanEvent:
       type: object
+      required: [id, loan_id, event_type, amount, payment_id, note, created_at]
       properties:
         id: { type: string, format: uuid }
         loan_id: { type: string, format: uuid }
@@ -3213,6 +3292,7 @@ components:
         assetIssuer: { $ref: '#/components/schemas/StellarKey' }
         purpose: { type: string, maxLength: 280 }
         dueAt: { type: string, format: date-time }
+        interestRate: { type: number, minimum: 0, maximum: 1000 }
     CommunityPoolLoanRequest:
       type: object
       required: [communityId, amount, dueAt]
@@ -3331,13 +3411,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/Loan'
         - type: object
+          required: [events]
           properties:
             events:
               type: array
               items: { $ref: '#/components/schemas/LoanEvent' }
     LoanStatus:
       type: string
-      enum: [pending, active, repaid, defaulted, cancelled, overdue]
+      enum: [pending, active, repaid, defaulted, cancelled]
     RepayLoan:
       type: object
       required: [amount]
