@@ -67,16 +67,25 @@ CoopLumen Phase 2 enables community members to request, fund, and repay peer-to-
 | `stellar_address`    | TEXT         | Member's Stellar address                             |
 | `community_id`       | UUID         | Foreign key to `communities(id)` with CASCADE DELETE |
 | `score`              | NUMERIC(5,2) | Computed reputation score (0-100)                    |
-| `total_loans`        | INTEGER      | Total loans taken                                    |
-| `on_time_repayments` | INTEGER      | Count of on-time repayments                          |
-| `defaults`           | INTEGER      | Count of defaulted loans                             |
+| `total_loans`        | INTEGER      | Funded loans counted (pending and cancelled excluded) |
+| `on_time_repayments` | INTEGER      | Funded loans fully repaid by `due_at`                |
+| `defaults`           | INTEGER      | Count of defaulted loans (or funded and past due)     |
 | `last_calculated_at` | TIMESTAMPTZ  | When score was last computed                         |
 | `created_at`         | TIMESTAMPTZ  | Creation timestamp                                   |
 | `updated_at`         | TIMESTAMPTZ  | Last update timestamp (auto-maintained)              |
 
 **Unique constraint:** `(stellar_address, community_id)`
 
-**Score calculation:** `(on_time_repayments / total_loans) * 100`, rounded to 2 decimals. With no loan history, score defaults to 50 (neutral).
+**Score calculation:** one formula for every code path, implemented in `backend/src/services/reputation.ts` (`computeReputationScore`) and used by the loan routes, the `loanDefaults` job and the reputation API:
+
+- **Only funded loans count.** Statuses `active`, `overdue`, `repaid` and `defaulted` are funded. A `pending` request that was never funded and a `cancelled` loan are ignored entirely — they neither raise nor lower a score.
+- **On time** means the loan was fully repaid by `due_at`: status `repaid` with `closed_at <= due_at`. A loan with no due date cannot be late. A single early partial repayment does not make a loan on time.
+- **Default** means status `defaulted`, or a funded loan still unpaid after `due_at`.
+- A loan fully repaid **after** `due_at` still counts in `total_loans`, but is neither on time nor a default.
+- `score = round(on_time_repayments / total_loans * 100, 2)`.
+- **Neutral score:** a member with no funded loans has a score of **50** — never 0 or 100 for an empty history.
+
+Rows written before this formula was unified can be rewritten with `npm run recalc:reputation --prefix backend` (idempotent).
 
 ## Escrow Mechanism
 
@@ -84,9 +93,9 @@ CoopLumen Phase 2 enables community members to request, fund, and repay peer-to-
 
 2. **Escrow Lock on Funding (Disbursement):** Lender calls `POST /api/v1/loans/:id/disburse`. Backend creates a Stellar **claimable balance** (`createLoanEscrow`) locking the lender's funds. The borrower can claim this balance once the loan is active. On success, loan status transitions to `active`, `disbursed_at` is set, and `escrow_balance_id` records the claimable balance ID.
 
-3. **Disbursement & Repayment:** Borrower repays via `POST /api/v1/loans/:id/repay`. Each repayment creates a `loan_repayments` record, updates `amount_repaid`, and when `amount_repaid >= total_due`, loan status becomes `repaid` and `closed_at` is set. On-time repayments increment the borrower's `on_time_repayments` counter in `reputation_scores`.
+3. **Disbursement & Repayment:** Borrower repays via `POST /api/v1/loans/:id/repay`. Each repayment creates a `loan_repayments` record, updates `amount_repaid`, and when `amount_repaid >= total_due`, loan status becomes `repaid` and `closed_at` is set. The borrower's reputation row is then recomputed from loan history with the single formula documented above.
 
-4. **Default Handling:** Lender can mark an overdue `active` loan as `defaulted` via `POST /api/v1/loans/:id/default`, or the automated job `POST /api/v1/loans/detect-defaults` transitions overdue loans. Defaults increment the `defaults` counter in `reputation_scores`.
+4. **Default Handling:** Lender can mark an overdue `active` loan as `defaulted` via `POST /api/v1/loans/:id/default`, or the automated job `POST /api/v1/loans/detect-defaults` transitions overdue loans. The borrower's reputation row is recomputed with the same formula, so the new default is reflected immediately.
 
 5. **Cancellation:** Borrower or lender can cancel a `pending` loan via `DELETE /api/v1/loans/:id`.
 

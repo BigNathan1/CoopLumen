@@ -132,7 +132,6 @@ status (`Executed`) in the `proposals` read model, so subsequent reads reflect
 the on-chain outcome without requiring a separate indexer pass. The read model
 remains a projection: the contract is still the authority for whether a
 proposal executed.
-=======
 
 ## Read interface
 

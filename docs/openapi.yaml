@@ -952,7 +952,9 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar payment transaction
       description: >
-        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields.
+        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields. Sends an `Idempotency-Key` to make retries safe; the key is scoped to the account that signed the XDR.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -979,8 +981,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DailyTransactionLimitResponse'
+        '409': { $ref: '#/components/responses/IdempotentRequestInProgress' }
         '422':
-          description: The Stellar network rejected the signed transaction
+          description: >
+            The Stellar network rejected the signed transaction, or the
+            `Idempotency-Key` was reused with a different request body
+            (error code `IDEMPOTENCY_KEY_REUSE`)
           content:
             application/json:
               schema:
@@ -1324,7 +1330,10 @@ paths:
     post:
       tags: [BatchPayments]
       summary: Execute atomic batch payment to multiple recipients
-      description: Submits a single transaction carrying up to 100 payment operations.
+      description: >
+        Submits a single transaction carrying up to 100 payment operations. Send an `Idempotency-Key` so a retry after a timeout replays the first result instead of paying every destination twice.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -1361,6 +1370,8 @@ paths:
                       totalAmount: { type: string }
                       memo: { type: string, nullable: true }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/IdempotentRequestInProgress' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/batch/preview:
     post:
@@ -1788,6 +1799,7 @@ paths:
   /api/v1/loans/{id}/fund:
     parameters:
       - $ref: '#/components/parameters/LoanId'
+      - $ref: '#/components/parameters/IdempotencyKey'
     post:
       tags: [Loans]
       summary: Fund a loan request
@@ -1815,11 +1827,14 @@ paths:
           description: Borrower cannot fund their own loan
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Loan is not in `pending` status
+          description: Loan is not in `pending` status, or an Idempotency-Key retry is still in flight
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }, or an Idempotency-Key retry is still in flight
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/loans/{id}/disburse:
     parameters:
       - $ref: '#/components/parameters/LoanId'
+      - $ref: '#/components/parameters/IdempotencyKey'
     post:
       tags: [Loans]
       summary: Disburse a loan
@@ -1843,7 +1858,8 @@ paths:
                   data: { $ref: '#/components/schemas/Loan' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Loan is not in `pending` status
+          description: Loan is not in `pending` status, or an Idempotency-Key retry is still in flight
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/loans/borrower/{address}:
     parameters:
@@ -1876,6 +1892,7 @@ paths:
   /api/v1/loans/{id}/repay:
     parameters:
       - $ref: '#/components/parameters/LoanId'
+      - $ref: '#/components/parameters/IdempotencyKey'
     post:
       tags: [Loans]
       summary: Record a loan repayment
@@ -1921,10 +1938,11 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Loan is not in `active` status
+          description: Loan is not in `active` status, or an Idempotency-Key retry is still in flight
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/multisig/{id}/execute:
     parameters:
@@ -2327,6 +2345,19 @@ components:
       in: query
       description: Page size, capped at 100.
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >
+        Client-generated key (max 255 characters) that makes this write safe to
+        retry. A repeat with the same body replays the first response without
+        repeating the side effect, a repeat with a different body answers 422,
+        and a duplicate while the original is still running answers 409. Keys
+        are scoped to the authenticated address, so one member can never replay
+        another member's response. Omit the header for a plain, non-idempotent
+        request.
+      schema: { type: string, maxLength: 255 }
   responses:
     ValidationError:
       description: Request validation failed
@@ -2342,6 +2373,22 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     Unauthorized:
       description: Authentication required, or the session token is missing or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    IdempotencyKeyReuse:
+      description: >
+        The Idempotency-Key was already used with a different request body.
+        Send a fresh key for a genuinely new action.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    IdempotentRequestInProgress:
+      description: >
+        A request carrying this Idempotency-Key is still running. Retry shortly
+        to receive the stored response instead of repeating the side effect.
       content:
         application/json:
           schema:

@@ -10,6 +10,7 @@ import { invalidateBalanceCache } from '../../cache/balances';
 import { StellarService } from '../../contracts/stellar';
 import { validateBody } from '../middleware/validate';
 import { requireAdmin, requireAuth, requireRole } from '../middleware/auth';
+import { idempotency } from '../middleware/idempotency';
 import {
   buildAirdropSchema,
   buildBurnTokenSchema,
@@ -389,7 +390,28 @@ tokenRouter.post('/submit', async (req: Request, res: Response): Promise<void> =
  * POST /api/v1/tokens/transfer
  * Submits a client-signed payment transaction on behalf of a user.
  */
-tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void> => {
+/**
+ * Caller an idempotency key is scoped to on `/tokens/transfer` (#1086). The
+ * route has no session — the signed XDR is the credential — so the key belongs
+ * to the account that signed it. Payloads that cannot be parsed return null
+ * and skip idempotency; the handler rejects them before any side effect.
+ */
+function transferIdempotencyCaller(req: Request): string | null {
+  if (req.auth?.address) return req.auth.address;
+  const signedXdr = (req.body as { signedXdr?: unknown } | undefined)?.signedXdr;
+  if (typeof signedXdr !== 'string' || signedXdr.length === 0) return null;
+  try {
+    const transaction = TransactionBuilder.fromXDR(signedXdr, StellarService.getNetwork());
+    return getTransactionSource(transaction) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+tokenRouter.post(
+  '/transfer',
+  idempotency({ caller: transferIdempotencyCaller }),
+  async (req: Request, res: Response): Promise<void> => {
   const parsed = transferSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({

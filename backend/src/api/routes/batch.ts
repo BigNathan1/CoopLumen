@@ -11,6 +11,7 @@ import { isValidStellarPublicKey } from '../utils/stellar';
 import { mapHorizonError } from '../utils/horizonError';
 import { requireAuth } from '../middleware/auth';
 import { writeLimiter } from '../middleware/rateLimit';
+import { idempotency } from '../middleware/idempotency';
 
 export const batchRouter = Router();
 
@@ -30,6 +31,8 @@ batchRouter.post(
   '/disburse',
   requireAuth,
   writeLimiter,
+  // A retried batch must not pay every destination twice (#1086).
+  idempotency(),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = batchDisburseSchema.safeParse(req.body);
 

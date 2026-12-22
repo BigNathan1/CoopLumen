@@ -76,6 +76,34 @@ Stellar is the source of truth for balances and transactions. PostgreSQL stores 
 - Transactions: 20-second refresh
 - Mutations use `mutate()` for optimistic updates
 
+### Idempotent retries on money-moving endpoints
+
+Flaky mobile connections make clients retry writes, and a naive retry funds,
+repays or transfers twice. `POST /api/v1/loans/:id/{fund,disburse,repay}`,
+`POST /api/v1/tokens/transfer` and `POST /api/v1/batch/disburse` accept an
+optional `Idempotency-Key` header handled by
+`backend/src/api/middleware/idempotency.ts`:
+
+- the first request claims `(caller, key)` in `idempotency_keys`
+  (migration `033_idempotency_caller_scope.sql`) with `state = 'in_flight'`
+  and runs normally;
+- a repeat with the **same body** replays the stored response — same status,
+  same body, no repeated side effect;
+- the same key with a **different body** answers `422`
+  (`IDEMPOTENCY_KEY_REUSE`);
+- a repeat while the original is still running answers `409`
+  (`IDEMPOTENT_REQUEST_IN_PROGRESS`);
+- keys are scoped to the authenticated address (the signed XDR's source
+  account on `/tokens/transfer`), so one member cannot replay another's
+  response;
+- only 2xx responses are stored; a failure releases the key so a corrected
+  retry can run.
+
+The frontend generates a fresh key per user action and reuses it on retry
+(`frontend/src/lib/api.ts`, `useLoanActions`, `useTransferToken`). Retention
+of old keys is deliberately not handled here — see the follow-up issue in
+#1086.
+
 ---
 
 ## Data Flow Examples
@@ -149,6 +177,7 @@ CoopLumen/
 - Helmet.js enforces CSP, HSTS, X-Frame-Options
 - CORS restricted to `FRONTEND_URL`
 - Rate limiting on all write endpoints (Phase 1: `express-rate-limit`)
+- Idempotency-Key replay protection on money-moving writes (fund, disburse, repay, transfer, batch) — see [Idempotent retries](#idempotent-retries-on-money-moving-endpoints)
 - JWT authentication (wallet-challenge-response) in Phase 1 — see [Wallet Authentication Flow](security/auth-flow.md)
 - Multi-sig treasury accounts in Phase 2
 - Soroban-governed treasury in Phase 3

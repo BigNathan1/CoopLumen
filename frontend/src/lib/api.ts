@@ -222,6 +222,33 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'method'> {
   timeoutMs?: number;
   /** Set to `false` to send the request without an `Authorization` header. */
   auth?: boolean;
+  /**
+   * Replay-protection key for money-moving writes (#1086). Generate one with
+   * {@link createIdempotencyKey} when the user action starts and send the same
+   * value on every retry of that action; the backend then replays the first
+   * response instead of repeating the funding, repayment or transfer.
+   */
+  idempotencyKey?: string;
+}
+
+/** Header the backend reads for replay protection on money-moving writes. */
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+
+/**
+ * Generates a fresh `Idempotency-Key` for one user action (#1086).
+ *
+ * Call it when the action begins and keep the value for every retry of that
+ * same action, so a network failure cannot fund, repay or transfer twice.
+ * Drop it once the action succeeds so the next action gets a new key.
+ */
+export function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  // Older browsers and non-secure contexts have no randomUUID.
+  return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}${Math.random()
+    .toString(36)
+    .slice(2, 12)}`;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -360,10 +387,14 @@ export async function requestRaw<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<ApiEnvelope<T>> {
-  const { query, body, timeoutMs, auth = true, headers: headerInit, signal, ...rest } = options;
+  const { query, body, timeoutMs, auth = true, headers: headerInit, signal, idempotencyKey, ...rest } =
+    options;
 
   const jsonBody = isJsonSerialisable(body);
   const headers = await buildHeaders(headerInit, jsonBody, auth, method);
+  if (idempotencyKey) {
+    headers.set(IDEMPOTENCY_KEY_HEADER, idempotencyKey);
+  }
   const timeout = timeoutMs ?? config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const controller = new AbortController();

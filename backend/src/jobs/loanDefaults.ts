@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { PoolClient } from 'pg';
+import { calculateReputationScore } from '../services/reputation';
 
 export interface DefaultedLoanResult {
   id: string;
@@ -8,38 +9,6 @@ export interface DefaultedLoanResult {
   lender_address: string;
   amount: string;
   due_at: string;
-}
-
-/**
- * Upserts a borrower's reputation row and recomputes their score.
- */
-async function bumpReputation(
-  client: PoolClient,
-  communityId: string,
-  address: string,
-  field: 'total_loans' | 'on_time_repayments' | 'defaults'
-): Promise<void> {
-  const {
-    rows: [row],
-  } = await client.query<{ on_time_repayments: number; defaults: number }>(
-    `INSERT INTO reputation_scores (stellar_address, community_id, ${field})
-     VALUES ($1, $2, 1)
-     ON CONFLICT (stellar_address, community_id)
-     DO UPDATE SET ${field} = reputation_scores.${field} + 1
-     RETURNING on_time_repayments, defaults`,
-    [address, communityId]
-  );
-
-  const onTime = Number(row?.on_time_repayments ?? 0);
-  const defaults = Number(row?.defaults ?? 0);
-  const score = Math.round(((100 * (onTime + 1)) / (onTime + defaults + 2)) * 100) / 100;
-
-  await client.query(
-    `UPDATE reputation_scores
-     SET score = $1, last_calculated_at = NOW()
-     WHERE stellar_address = $2 AND community_id = $3`,
-    [score, address, communityId]
-  );
 }
 
 /**
@@ -98,7 +67,9 @@ export async function detectLoanDefaults(): Promise<DefaultedLoanResult[]> {
         ]
       );
 
-      await bumpReputation(client, loan.community_id, loan.borrower_address, 'defaults');
+      // Recompute from the loan rows (this loan is now `defaulted` inside the
+      // same transaction) using the single shared reputation formula.
+      await calculateReputationScore(client, loan.community_id, loan.borrower_address);
 
       return rows[0];
     });
