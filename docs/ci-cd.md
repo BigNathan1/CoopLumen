@@ -22,7 +22,7 @@ expensive jobs run only for the areas that changed:
 | `docker`    | backend or frontend                        | `docker-build`, then `trivy-scan`              |
 | `scripts`   | `scripts/**`, `deploy/**`, `.github/**`    | `deploy-scripts` (shell and Node script tests) |
 
-`lint`, `typecheck`, `security-audit`, `commitlint` and `dependency-review`
+`lint`, `openapi-routes`, `typecheck`, `security-audit`, `commitlint` and `dependency-review`
 always run. Every job runs regardless of paths on pushes (including `main`), on
 manual runs, and when a pull request changes `.github/workflows/`, a root
 `package.json`/`package-lock.json`, a `docker-compose*.yml` file or the
@@ -44,23 +44,43 @@ the runtime is a one-line change.
 
 ### Jobs
 
-| Job              | What it checks                                                                                                                                                                                                                                             | Timeout |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `lint`           | ESLint + Prettier `--check` for `backend/`, `frontend/`, and the repo root (root covers `scripts/`, `docs/`, and config files that per-workspace runs left unexamined)                                                                                     | 20 min  |
-| `typecheck`      | `tsc --noEmit` for both packages                                                                                                                                                                                                                           | 20 min  |
-| `test-backend`   | Jest against real Postgres 16 and Redis 7 service containers; migrations run first; tests run serially (`--runInBand --coverage`) to avoid race conditions on a shared DB. Coverage goes to SonarCloud and, when `CODECOV_TOKEN` is set, Codecov           | 20 min  |
-| `test-frontend`  | Jest (jsdom) for components and hooks (`--runInBand --coverage`), with coverage uploaded to Codecov when `CODECOV_TOKEN` is set                                                                                                                            | 20 min  |
-| `changes`        | Classifies changed paths for the path filters above                                                                                                                                                                                                        | 5 min   |
-| `test-contracts` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and `cargo test --workspace` for the Soroban governance contract crate                                                                                                                       | 20 min  |
-| `e2e`            | Boots the full Docker Compose stack (`docker-compose.yml` + `docker-compose.e2e.yml`), runs migrations, executes the Playwright suite (`npm run test:e2e`) and uploads the `playwright-report` artifact                                                    | 30 min  |
-| `build`          | `npm run build` for both packages — catches build-only breakage that `tsc --noEmit` alone misses (e.g. Next.js server/client boundary errors)                                                                                                              | —       |
-| `docker-build`   | `docker build` for both `Dockerfile`s (the production image path); also checks the backend image ships the migration runner and its `.sql` files                                                                                                           | —       |
-| `trivy-scan`     | Trivy scan of the backend and frontend images, failing on high or critical vulnerabilities that have a fix                                                                                                                                                 | —       |
-| `security-audit` | `npm audit --omit=dev --audit-level=high` for both packages fails the job on a high-severity advisory in a production dependency. A full audit including dev tooling is reported but does not fail the job                                                 | —       |
-| `commitlint`     | Every commit in the PR against `commitlint.config.js` (Conventional Commits). PR-only (skipped on direct pushes). Requires `fetch-depth: 0` so the full commit range is available                                                                          | —       |
-| `deploy-scripts` | ShellCheck on `scripts/deploy/*.sh`; tests for health polling, blue/green deploy (migrations, failure, rollback), smoke tests and chat notifications; validates the prod compose and nginx config                                                          | 15 min  |
-| `sonarcloud`     | SonarCloud analysis and quality gate on the backend and frontend, using the lcov reports from the test jobs. Skipped with a warning when `SONAR_TOKEN` is unavailable (see below)                                                                          | 20 min  |
-| `quality-gate`   | Aggregates `changes`, `lint`, `typecheck`, `test-backend`, `test-frontend`, `test-contracts`, `e2e`, `build`, `docker-build`, `trivy-scan`, `deploy-scripts`, `sonarcloud` and `commitlint` into one pass/fail. Point branch protection at this single job | —       |
+| Job              | What it checks                                                                                                                                                                                                                                                                                                                                     | Timeout |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `lint`           | ESLint + Prettier `--check` for `backend/`, `frontend/`, and the repo root (root covers `scripts/`, `docs/`, and config files that per-workspace runs left unexamined)                                                                                                                                                                             | 20 min  |
+| `openapi-routes` | Imports the Express app, walks its router stack (`scripts/ci/check-openapi-routes.js`), and compares every registered route against `docs/openapi.yaml` (honouring `scripts/ci/openapi-route-allowlist.json`)                                                                                                                                      | 10 min  |
+| `typecheck`      | `tsc --noEmit` for both packages                                                                                                                                                                                                                                                                                                                   | 20 min  |
+| `test-backend`   | Jest against real Postgres 16 and Redis 7 service containers; migrations run first; tests run serially (`--runInBand --coverage`) to avoid race conditions on a shared DB. Coverage goes to SonarCloud and, when `CODECOV_TOKEN` is set, Codecov                                                                                                   | 20 min  |
+| `test-frontend`  | Jest (jsdom) for components and hooks (`--runInBand --coverage`), with coverage uploaded to Codecov when `CODECOV_TOKEN` is set                                                                                                                                                                                                                    | 20 min  |
+| `changes`        | Classifies changed paths for the path filters above                                                                                                                                                                                                                                                                                                | 5 min   |
+| `test-contracts` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, then `cargo llvm-cov --workspace` for the Soroban governance contract crate. The lcov report is uploaded to Codecov with a `contracts` flag (when `CODECOV_TOKEN` is set) and as an artifact, and a per-file coverage summary is written to the job summary. Part of `quality-gate` | 20 min  |
+| `e2e`            | Boots the full Docker Compose stack (`docker-compose.yml` + `docker-compose.e2e.yml`), runs migrations, executes the Playwright suite (`npm run test:e2e`) and uploads the `playwright-report` artifact                                                                                                                                            | 30 min  |
+| `build`          | `npm run build` for both packages — catches build-only breakage that `tsc --noEmit` alone misses (e.g. Next.js server/client boundary errors)                                                                                                                                                                                                      | —       |
+| `docker-build`   | `docker build` for both `Dockerfile`s (the production image path); also checks the backend image ships the migration runner and its `.sql` files                                                                                                                                                                                                   | —       |
+| `trivy-scan`     | Trivy scan of the backend and frontend images, failing on high or critical vulnerabilities that have a fix                                                                                                                                                                                                                                         | —       |
+| `security-audit` | `npm audit --omit=dev --audit-level=high` for both packages fails the job on a high-severity advisory in a production dependency. A full audit including dev tooling is reported but does not fail the job                                                                                                                                         | —       |
+| `commitlint`     | Every commit in the PR against `commitlint.config.js` (Conventional Commits). PR-only (skipped on direct pushes). Requires `fetch-depth: 0` so the full commit range is available                                                                                                                                                                  | —       |
+| `deploy-scripts` | ShellCheck on `scripts/deploy/*.sh`; tests for health polling, blue/green deploy (migrations, failure, rollback), smoke tests and chat notifications; validates the prod compose and nginx config                                                                                                                                                  | 15 min  |
+| `sonarcloud`     | SonarCloud analysis and quality gate on the backend and frontend, using the lcov reports from the test jobs. Skipped with a warning when `SONAR_TOKEN` is unavailable (see below)                                                                                                                                                                  | 20 min  |
+| `quality-gate`   | Aggregates `changes`, `lint`, `openapi-routes`, `typecheck`, `test-backend`, `test-frontend`, `test-contracts`, `e2e`, `build`, `docker-build`, `trivy-scan`, `deploy-scripts`, `sonarcloud` and `commitlint` into one pass/fail. Point branch protection at this single job                                                                       | —       |
+
+#### `openapi-routes` — Express router vs OpenAPI spec coverage
+
+`scripts/ci/check-openapi-routes.js` imports `backend/src/app.ts` via `ts-node`,
+walks Express's router stack recursively (no source-file regexes), normalizes
+`:param` segments to OpenAPI `{param}` placeholders, and compares every
+registered HTTP method + path against `docs/openapi.yaml`.
+
+- **Undocumented routes** (present in Express, absent from `docs/openapi.yaml`)
+  and **unimplemented operations** (present in `docs/openapi.yaml`, absent from
+  Express) both fail the script by default (`exit 1`).
+- Intentional exceptions (such as the unversioned `/health` and `/api/health`
+  probes) live in `scripts/ci/openapi-route-allowlist.json`. Every exception
+  must specify `method`, `path`, `kind` (`undocumented` or `unimplemented`), and
+  a non-empty `reason`; malformed or stale allowlist entries fail validation.
+- The CI job is wired into `quality-gate` and currently passes `--warn` while
+  the open OpenAPI documentation backlog issues (`#1111`–`#1113`) land on
+  `main`. Once those paths are documented, drop `--warn` in `.github/workflows/ci.yml`
+  so route drift blocks merges.
 
 > **Why `security-audit` is not in `quality-gate`:** A new upstream CVE would
 > immediately block every open PR without giving the team time to triage or

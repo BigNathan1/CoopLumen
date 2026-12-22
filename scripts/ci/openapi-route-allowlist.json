@@ -1,0 +1,16 @@
+{
+  "exceptions": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "kind": "undocumented",
+      "reason": "Unversioned infrastructure readiness probe kept outside the /api/v1 REST contract."
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "kind": "undocumented",
+      "reason": "Unversioned legacy health probe alias kept for load-balancer compatibility."
+    }
+  ]
+}
