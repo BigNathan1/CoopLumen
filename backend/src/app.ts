@@ -10,6 +10,7 @@ import { csrfProtection } from './api/middleware/csrf';
 import { db } from './db';
 import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
+import { buildStellarToml } from './api/utils/sep10';
 
 const app: Application = express();
 
@@ -103,6 +104,18 @@ const healthHandler = (_req: Request, res: Response, next: NextFunction): void =
 // Health checks stay unversioned so infra probes have a stable path.
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
+
+// SEP-1 / SEP-10 discovery document publishing WEB_AUTH_ENDPOINT and SIGNING_KEY.
+app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
+  const configuredOrigin = process.env.API_PUBLIC_URL?.trim();
+  const origin =
+    configuredOrigin && configuredOrigin.length > 0
+      ? configuredOrigin
+      : `${req.protocol}://${req.get('host')}`;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.status(200).send(buildStellarToml(origin));
+});
 
 // Apply the community write limit to every nested community resource endpoint.
 // The limiter itself skips GET, HEAD, and OPTIONS requests.

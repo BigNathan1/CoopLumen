@@ -130,6 +130,15 @@ Member signs inner XDR locally → POST /api/v1/fees/sponsor { communityId, sign
     (or `status: "failed"` on Horizon error so the daily cap is released)
 ```
 
+### Sponsored-reserve trustlines (CAP-33)
+
+Every Stellar trustline locks a **0.5 XLM** base reserve on the ledger. When a member's XLM balance is too low to cover that reserve (`< 1.0 XLM`), `frontend/src/hooks/useTrustline.ts` switches to `POST /api/v1/trustlines/build-sponsored`:
+
+- **What the community pays:** The community sponsor account (`RESERVE_SPONSOR_COMMUNITY_SECRETS` or `RESERVE_SPONSOR_SECRET`) locks **0.5 XLM** per sponsored trustline plus the network base fee for the 3-operation envelope (`beginSponsoringFutureReserves` → `changeTrust` → `endSponsoringFutureReserves`).
+- **Signing order:** The backend signs first with the sponsor key and returns the partially signed XDR; the member co-signs in Freighter and submits via `POST /api/v1/tokens/submit`.
+- **Per-community cap:** Capped by `RESERVE_SPONSOR_MAX_PER_COMMUNITY` (default `100` sponsored trustlines = 50 XLM locked). Each sponsorship is recorded in `audit_log` with `action = 'trustline_reserve_sponsored'`.
+- **Reclaiming reserves:** When a member later removes the trustline (`changeTrust` with `limit: "0"`), Stellar automatically releases the 0.5 XLM base reserve back to the sponsor account.
+
 ---
 
 ## Directory Structure

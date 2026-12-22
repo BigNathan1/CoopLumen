@@ -90,12 +90,10 @@ export function useReputation(address: string | undefined | null): UseReputation
       setIsLoading(true);
       setError(null);
       try {
-        const response = await fetch(`/api/v1/reputation/${encodeURIComponent(address.trim())}`);
-        if (!response.ok) {
-          throw new Error(`Failed to load reputation (${response.status})`);
-        }
-        const payload = (await response.json()) as { data: ReputationData };
-        if (isCurrent()) setData(payload.data);
+        const payload = await fetcher<ReputationData>(
+          `/api/v1/reputation/${encodeURIComponent(address.trim())}`
+        );
+        if (isCurrent()) setData(payload);
       } catch (err) {
         if (isCurrent()) {
           setError(err instanceof Error ? err.message : 'Unable to load reputation');

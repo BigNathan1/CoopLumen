@@ -169,3 +169,8 @@ export function useAuth(): AuthContextType {
   }
   return context;
 }
+
+/** Returns the active auth context when inside an `AuthProvider`, otherwise `undefined`. */
+export function useOptionalAuth(): AuthContextType | undefined {
+  return useContext(AuthContext);
+}
