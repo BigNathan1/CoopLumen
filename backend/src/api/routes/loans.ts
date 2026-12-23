@@ -45,7 +45,26 @@ interface Loan {
   closed_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Members' per-community display names; null when unset (clients fall back to the address). */
+  borrower_name?: string | null;
+  lender_name?: string | null;
 }
+
+/**
+ * Read-side loan query that also resolves each party's per-community display
+ * name. Correlated subselects keep it to one row per loan and one round trip.
+ * Callers append their own `WHERE`, which refers to unqualified `loans` columns.
+ */
+const LOAN_WITH_NAMES_SELECT = `SELECT l.*,
+  (SELECT m.display_name FROM members m
+    WHERE m.community_id = l.community_id
+      AND m.stellar_address = l.borrower_address
+      AND m.deleted_at IS NULL) AS borrower_name,
+  (SELECT m.display_name FROM members m
+    WHERE m.community_id = l.community_id
+      AND m.stellar_address = l.lender_address
+      AND m.deleted_at IS NULL) AS lender_name
+  FROM loans l`;
 
 interface LoanRepayment {
   id: string;
@@ -170,7 +189,7 @@ loanRouter.get('/', async (req, res, next) => {
 
     const listParams = [...params, pagination.limit, pagination.offset];
     const loans = await db.query<Loan>(
-      `SELECT * FROM loans ${where}
+      `${LOAN_WITH_NAMES_SELECT} ${where}
        ORDER BY ${sortBy} ${order}
        LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
       listParams
@@ -208,7 +227,7 @@ loanRouter.get('/borrower/:address', async (req, res, next) => {
     );
 
     const loans = await db.query<Loan>(
-      `SELECT * FROM loans
+      `${LOAN_WITH_NAMES_SELECT}
        WHERE borrower_address = $1
        ORDER BY created_at DESC
        LIMIT $2 OFFSET $3`,
@@ -241,7 +260,9 @@ loanRouter.get(
   validateParams(loanParamsSchema),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const [loan] = await db.query<Loan>('SELECT * FROM loans WHERE id = $1', [req.params.id]);
+      const [loan] = await db.query<Loan>(`${LOAN_WITH_NAMES_SELECT} WHERE id = $1`, [
+        req.params.id,
+      ]);
       if (!loan) {
         return next();
       }
@@ -307,7 +328,7 @@ loanRouter.get(
 
       const listParams = [...params, pagination.limit, pagination.offset];
       const loans = await db.query<Loan>(
-        `SELECT * FROM loans ${where}
+        `${LOAN_WITH_NAMES_SELECT} ${where}
          ORDER BY created_at DESC
          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
         listParams

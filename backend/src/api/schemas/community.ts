@@ -150,3 +150,40 @@ export const getCommunitiesQuerySchema = z.object({
     )
     .default('DESC'),
 });
+
+/** Longest display name a member may set (mirrors `members_display_name_check`). */
+export const DISPLAY_NAME_MAX_LENGTH = 32;
+
+const STELLAR_ADDRESS_LOOKALIKE = /^[GM][A-Z2-7]{55,68}$/;
+
+/**
+ * A member's per-community display name, or `null` to clear it.
+ *
+ * Names are trimmed and limited to 1-32 characters. Control and invisible
+ * formatting characters (including bidirectional overrides) are rejected, and
+ * so is anything shaped like a Stellar address, so a name can never pose as
+ * another member's key. HTML-significant characters are allowed because every
+ * client escapes on render; rejecting them here would be false safety.
+ */
+export const setDisplayNameSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, { message: 'displayName must not be empty; send null to clear it' })
+    .max(DISPLAY_NAME_MAX_LENGTH, {
+      message: `displayName must be at most ${DISPLAY_NAME_MAX_LENGTH} characters`,
+    })
+    .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), {
+      message: 'displayName must not contain control or invisible characters',
+    })
+    .refine((value) => !STELLAR_ADDRESS_LOOKALIKE.test(value), {
+      message: 'displayName must not look like a Stellar address',
+    })
+    .nullable(),
+});
+
+/** Validates `:id` and `:address` on member sub-resources. */
+export const memberParamsSchema = z.object({
+  id: z.string().uuid({ message: 'Community ID must be a valid UUID' }),
+  address: stellarPublicKey,
+});
