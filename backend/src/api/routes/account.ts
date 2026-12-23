@@ -38,6 +38,7 @@ accountRouter.get(
         transactions,
         auditEvents,
         multisigRequests,
+        webhookRegistrations,
       ] = await Promise.all([
         db.query<ExportRow>('SELECT * FROM members WHERE stellar_address = $1 ORDER BY joined_at', [
           publicKey,
@@ -82,6 +83,10 @@ accountRouter.get(
           'SELECT * FROM multisig_requests WHERE proposer_address = $1 ORDER BY created_at',
           [publicKey]
         ),
+        db.query<ExportRow>(
+          'SELECT * FROM webhook_registrations WHERE owner_address = $1 ORDER BY created_at',
+          [publicKey]
+        ),
       ]);
 
       const exportedAt = new Date().toISOString();
@@ -104,6 +109,7 @@ accountRouter.get(
           transactions,
           auditEvents,
           multisigRequests,
+          webhookRegistrations,
         },
         error: null,
       });
@@ -139,6 +145,7 @@ accountRouter.delete(
         await remove('reputation_scores', 'stellar_address');
         await remove('trustlines', 'stellar_address');
         await remove('multisig_requests', 'proposer_address');
+        await remove('webhook_registrations', 'owner_address');
         await remove('loans', 'borrower_address');
         await remove('loans', 'lender_address');
         await remove('members', 'stellar_address');

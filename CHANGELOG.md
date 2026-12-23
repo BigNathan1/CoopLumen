@@ -11,6 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `POST /api/v1/webhooks` lets an authenticated account register an https endpoint for transaction confirmations (#162).
+- `transaction.succeeded` and `transaction.failed` events received on `POST /api/v1/webhooks/stellar` are written to `transactions_log`, once per transaction. These events must now carry `transactionHash` and `sourceAccount` in `data` (#163).
+- `GET /api/v1/accounts/:publicKey/operations` proxies Horizon's operations with cursor paging (#164).
+- `POST /api/v1/tokens/transfer` records a `payment_sent` event in `transactions_log` once the network accepts the payment (#165).
 - Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
 - Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
 - Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).

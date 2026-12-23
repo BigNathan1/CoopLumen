@@ -36,6 +36,7 @@ import {
   UNVERIFIED_DAILY_LIMIT,
 } from '../../services/compliance';
 import type { TransferReservation } from '../../services/compliance';
+import { logPaymentSent } from '../../services/transactionLog';
 import { logger } from '../../utils/logger';
 import {
   getNativeBalance,
@@ -525,6 +526,23 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
           error: error instanceof Error ? error.message : String(error),
         });
       }
+    }
+    // The payment is already on the ledger, so a failed audit write must not
+    // turn the response into an error the client would retry.
+    try {
+      await logPaymentSent({
+        txHash: result.hash,
+        senderAddress: sourcePublicKey,
+        destinationAddress: payment.destination,
+        assetCode: payment.asset.isNative() ? 'XLM' : payment.asset.code,
+        assetIssuer: payment.asset.isNative() ? null : payment.asset.issuer,
+        amount: payment.amount,
+      });
+    } catch (error) {
+      logger.error('Failed to log payment_sent event', {
+        txHash: result.hash,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
     await invalidateBalanceCache([sourcePublicKey, getTransactionDestination(transaction)]);
     res.status(200).json({ data: { txHash: result.hash } });

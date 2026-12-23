@@ -48,6 +48,8 @@ jest.mock('@stellar/stellar-sdk', () => ({
 }));
 
 import app from '../../../app';
+import { db } from '../../../db';
+import { logger } from '../../../utils/logger';
 import { redisCache } from '../../../cache/redis';
 import { StellarService } from '../../../contracts/stellar';
 import {
@@ -156,6 +158,78 @@ describe('POST /api/v1/tokens/transfer', () => {
     expect(response.body).toEqual({ data: { txHash: 'tx-hash-1' } });
     expect(mockRedisClient.del).toHaveBeenCalledWith(`balances:${sourcePublicKey}`);
     expect(mockRedisClient.del).toHaveBeenCalledWith(`balances:${destinationPublicKey}`);
+  });
+
+  describe('payment_sent event', () => {
+    const issuer = `G${'C'.repeat(55)}`;
+    const logWrites = (): unknown[][] =>
+      (db.query as jest.Mock).mock.calls.filter(([sql]) =>
+        String(sql).includes('INSERT INTO transactions_log')
+      );
+    const transfer = (asset: object, submitTransaction: jest.Mock): request.Test => {
+      mockFromXDR.mockReturnValueOnce({
+        fee: 100,
+        source: sourcePublicKey,
+        operations: [
+          { type: 'payment', destination: destinationPublicKey, asset, amount: '2.5000000' },
+        ],
+      });
+      setMockServer({
+        submitTransaction,
+        loadAccount: jest.fn().mockResolvedValue({ balances: [] }),
+      });
+      return request(app).post('/api/v1/tokens/transfer').send({ signedXdr: 'AAAA' });
+    };
+
+    it.each([
+      ['XLM', null, { isNative: (): boolean => true }],
+      ['COOP', issuer, { isNative: (): boolean => false, code: 'COOP', issuer }],
+    ])('is logged for a successful %s transfer', async (assetCode, assetIssuer, asset) => {
+      const response = await transfer(asset, jest.fn().mockResolvedValueOnce({ hash: 'tx-log' }));
+
+      expect(response.status).toBe(200);
+      expect(logWrites()).toHaveLength(1);
+      expect(logWrites()[0][1]).toEqual([
+        assetCode,
+        assetIssuer,
+        sourcePublicKey,
+        'tx-log',
+        JSON.stringify({
+          destination: destinationPublicKey,
+          asset_code: assetCode,
+          asset_issuer: assetIssuer,
+          amount: '2.5000000',
+        }),
+      ]);
+    });
+
+    it('is not logged when the network rejects the payment', async () => {
+      const response = await transfer(
+        { isNative: (): boolean => true },
+        jest.fn().mockRejectedValueOnce({
+          response: { data: { extras: { result_codes: { operations: ['op_no_trust'] } } } },
+        })
+      );
+
+      expect(response.status).toBe(422);
+      expect(logWrites()).toEqual([]);
+    });
+
+    it('does not fail a payment that is already on the ledger when the write fails', async () => {
+      (db.query as jest.Mock).mockRejectedValueOnce(new Error('connection lost'));
+
+      const response = await transfer(
+        { isNative: (): boolean => true },
+        jest.fn().mockResolvedValueOnce({ hash: 'tx-unlogged' })
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ data: { txHash: 'tx-unlogged' } });
+      expect(logger.error).toHaveBeenCalledWith('Failed to log payment_sent event', {
+        txHash: 'tx-unlogged',
+        error: 'connection lost',
+      });
+    });
   });
 
   it('rejects a community-token transfer that exceeds the unverified daily limit', async () => {

@@ -1,11 +1,71 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { verifyKycWebhookSignature, verifyWebhookSignature } from '../middleware/webhookSignature';
 import { validateBody } from '../middleware/validate';
-import { kycWebhookSchema, KycWebhookPayload, stellarWebhookSchema } from '../schemas/webhook';
+import { requireAuth } from '../middleware/auth';
+import { writeLimiter } from '../middleware/rateLimit';
+import {
+  isTransactionEventType,
+  kycWebhookSchema,
+  KycWebhookPayload,
+  registerWebhookSchema,
+  RegisterWebhookInput,
+  stellarWebhookSchema,
+  StellarWebhookPayload,
+  transactionEventDataSchema,
+} from '../schemas/webhook';
+import { logTransactionConfirmation } from '../../services/transactionLog';
 import { logger } from '../../utils/logger';
 import { db } from '../../db';
 
 export const webhookRouter = Router();
+
+interface WebhookRegistrationRow {
+  id: string;
+  url: string;
+  event_types: string[];
+  created_at: string;
+}
+
+/**
+ * POST /api/v1/webhooks
+ * Registers an https endpoint of the authenticated account for transaction
+ * confirmations. This router is mounted ahead of the API-wide limiter for the
+ * sake of the signed deliveries below, so this route brings its own.
+ */
+webhookRouter.post(
+  '/',
+  writeLimiter,
+  requireAuth,
+  validateBody(registerWebhookSchema),
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const { url, eventTypes } = req.body as RegisterWebhookInput;
+
+    try {
+      const [registration] = await db.query<WebhookRegistrationRow>(
+        `INSERT INTO webhook_registrations (owner_address, url, event_types)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (owner_address, url) DO NOTHING
+         RETURNING id, url, event_types, created_at`,
+        [req.auth!.address, url, eventTypes]
+      );
+      if (!registration) {
+        res.status(409).json({ data: null, error: 'This URL is already registered' });
+        return;
+      }
+
+      res.status(201).json({
+        data: {
+          id: registration.id,
+          url: registration.url,
+          eventTypes: registration.event_types,
+          createdAt: registration.created_at,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 /**
  * POST /api/v1/webhooks/stellar
@@ -14,17 +74,38 @@ export const webhookRouter = Router();
  * `verifyWebhookSignature`) computed over the raw request body with
  * `STELLAR_WEBHOOK_SECRET`; requests without one are rejected before the
  * body is even validated.
+ *
+ * `transaction.*` events are written to `transactions_log`. A failed write is
+ * answered with a 500 so that the source redelivers the event.
  */
 webhookRouter.post(
   '/stellar',
   verifyWebhookSignature,
   validateBody(stellarWebhookSchema),
-  (req: Request, res: Response): void => {
-    const { eventId, eventType } = req.body as { eventId: string; eventType: string };
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const { eventId, eventType, occurredAt, data } = req.body as StellarWebhookPayload;
 
     logger.info('Received Stellar webhook event', { eventId, eventType });
 
-    res.status(200).json({ data: { received: true, eventId } });
+    try {
+      if (isTransactionEventType(eventType)) {
+        const { transactionHash, sourceAccount } = transactionEventDataSchema.parse(data);
+        const logged = await logTransactionConfirmation({
+          eventId,
+          eventType,
+          occurredAt,
+          txHash: transactionHash,
+          sourceAddress: sourceAccount,
+        });
+        if (!logged) {
+          logger.info('Ignored a repeated transaction confirmation', { eventId, transactionHash });
+        }
+      }
+
+      res.status(200).json({ data: { received: true, eventId } });
+    } catch (error) {
+      next(error);
+    }
   }
 );
 
