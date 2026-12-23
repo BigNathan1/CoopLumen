@@ -46,8 +46,25 @@ describe('LoanCard', () => {
 
   it('shortens borrower and lender addresses', () => {
     render(<LoanCard loan={baseLoan} />);
-    expect(screen.getByText(/Borrower GAAA…AAAA/)).toBeInTheDocument();
-    expect(screen.getByText(/Lender GBBB…BBBB/)).toBeInTheDocument();
+    expect(screen.getByText('GAAA…AAAA')).toHaveAttribute('title', baseLoan.borrower_address);
+    expect(screen.getByText('GBBB…BBBB')).toHaveAttribute('title', baseLoan.lender_address);
+  });
+
+  it('shows display names instead of addresses, keeping the address on hover', () => {
+    render(<LoanCard loan={{ ...baseLoan, borrower_name: 'Amina', lender_name: 'Tunde' }} />);
+
+    expect(screen.getByText('Amina')).toHaveAttribute('title', baseLoan.borrower_address);
+    expect(screen.getByText('Tunde')).toHaveAttribute('title', baseLoan.lender_address);
+    expect(screen.queryByText('GAAA…AAAA')).toBeNull();
+  });
+
+  it('escapes markup in a display name', () => {
+    const { container } = render(
+      <LoanCard loan={{ ...baseLoan, borrower_name: '<script>alert(1)</script>' }} />
+    );
+
+    expect(container.querySelector('script')).toBeNull();
+    expect(container).toHaveTextContent('<script>alert(1)</script>');
   });
 
   it('shows the interest rate and total due for an interest-bearing loan', () => {

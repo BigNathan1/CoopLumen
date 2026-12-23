@@ -824,6 +824,57 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/{id}/members/{address}/display-name:
+    put:
+      tags: [Communities]
+      summary: Set or clear a member's display name
+      description: >
+        Members set or clear their own per-community display name. Admins may
+        only clear (`displayName: null`) another member's name.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: address
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/StellarKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 32
+                  description: >
+                    Trimmed, 1-32 characters, no control or invisible characters and
+                    nothing shaped like a Stellar address. `null` clears the name.
+      responses:
+        '200':
+          description: Updated member
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Authentication required }
+        '403':
+          {
+            description: Not the member themselves or an admin,
+            or an admin tried to set another member's name,
+          }
+        '404': { description: Member not found }
+
   /api/v1/communities/{communityId}/health:
     get:
       summary: Get a community's health score
@@ -3497,6 +3548,10 @@ components:
           type: string
           enum: [admin, treasurer, member, observer]
         joined_at: { type: string, format: date-time }
+        display_name:
+          type: string
+          nullable: true
+          description: Per-community display name; null when unset (show the address).
     MembershipRequest:
       type: object
       properties:
@@ -3965,6 +4020,10 @@ components:
         closed_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        borrower_name:
+          { type: string, nullable: true, description: Borrower's display name in this community }
+        lender_name:
+          { type: string, nullable: true, description: Lender's display name in this community }
         total_due: { type: string }
         outstanding: { type: string }
     LoanEvent:

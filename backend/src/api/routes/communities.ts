@@ -24,10 +24,20 @@ import {
   declineMembershipRequestSchema,
   listMembershipRequestsQuerySchema,
   getCommunitiesQuerySchema,
+  setDisplayNameSchema,
+  memberParamsSchema,
 } from '../schemas/community';
 import { checkInviteUsability, generateInviteToken, hashInviteToken } from '../utils/inviteToken';
 
 export const communityRouter: Router = Router();
+
+/** A member row as returned by the members endpoints. */
+interface MemberRow {
+  stellar_address: string;
+  role: string;
+  joined_at: string;
+  display_name: string | null;
+}
 
 interface Community {
   id: string;
@@ -570,8 +580,8 @@ communityRouter.get('/:id/members', async (req, res, next) => {
     );
 
     const listParams = [...params, pagination.limit, pagination.offset];
-    const members = await db.query<{ stellar_address: string; role: string; joined_at: string }>(
-      `SELECT stellar_address, role, joined_at FROM members ${where}
+    const members = await db.query<MemberRow>(
+      `SELECT stellar_address, role, joined_at, display_name FROM members ${where}
        ORDER BY joined_at
        LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
       listParams
@@ -615,12 +625,12 @@ communityRouter.post(
         return;
       }
 
-      const result = await db.query<{ stellar_address: string; role: string; joined_at: string }>(
+      const result = await db.query<MemberRow>(
         `INSERT INTO members (community_id, stellar_address, role)
          VALUES ($1, $2, $3)
          ON CONFLICT (community_id, stellar_address)
          DO UPDATE SET role = EXCLUDED.role, deleted_at = NULL
-         RETURNING stellar_address, role, joined_at`,
+         RETURNING stellar_address, role, joined_at, display_name`,
         [req.params.id, stellarAddress, role ?? 'member']
       );
       res.status(201).json({ data: result[0] });
@@ -648,8 +658,8 @@ communityRouter.get('/:id/members/:address', async (req, res, next) => {
       return;
     }
 
-    const [member] = await db.query<{ stellar_address: string; role: string; joined_at: string }>(
-      `SELECT stellar_address, role, joined_at FROM members
+    const [member] = await db.query<MemberRow>(
+      `SELECT stellar_address, role, joined_at, display_name FROM members
        WHERE community_id = $1 AND stellar_address = $2 AND deleted_at IS NULL`,
       [req.params.id, req.params.address]
     );
@@ -689,10 +699,10 @@ communityRouter.put(
       }
 
       const { role } = req.body as { role: string };
-      const result = await db.query<{ stellar_address: string; role: string; joined_at: string }>(
+      const result = await db.query<MemberRow>(
         `UPDATE members SET role = $1
          WHERE community_id = $2 AND stellar_address = $3 AND deleted_at IS NULL
-         RETURNING stellar_address, role, joined_at`,
+         RETURNING stellar_address, role, joined_at, display_name`,
         [role, req.params.id, req.params.address]
       );
       if (result.length === 0) {
@@ -705,6 +715,74 @@ communityRouter.put(
     }
   }
 );
+/**
+ * @route PUT /api/v1/communities/:id/members/:address/display-name
+ * @access Authenticated community member (own name) or community admin (clear only)
+ * @description Sets or clears a member's per-community display name. Members
+ * manage their own name; admins may only clear (`displayName: null`) another
+ * member's name, e.g. to remove an offensive one.
+ * @param {string} id - Community UUID.
+ * @param {string} address - Stellar StrKey of the member whose name changes.
+ * @param {string|null} body.displayName - 1-32 characters, or `null` to clear.
+ * @returns {200} `{ data: Member }`
+ * @returns {400} Invalid `displayName`, `id` or `address`.
+ * @returns {403} Caller is neither the member nor an admin, or an admin tried to set another member's name.
+ * @returns {404} Member or community not found.
+ * @see docs/openapi.yaml — PUT /api/v1/communities/{id}/members/{address}/display-name
+ */
+communityRouter.put(
+  '/:id/members/:address/display-name',
+  requireAuth,
+  writeLimiter,
+  validateParams(memberParamsSchema),
+  validateBody(setDisplayNameSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const caller = req.auth!.address;
+      const { displayName } = req.body as { displayName: string | null };
+      const isSelf = caller === req.params.address;
+
+      if (!isSelf) {
+        const [actor] = await db.query<{ role: string }>(
+          `SELECT role FROM members
+            WHERE community_id = $1 AND stellar_address = $2 AND deleted_at IS NULL`,
+          [req.params.id, caller]
+        );
+        if (actor?.role !== 'admin') {
+          res.status(403).json({ data: null, error: 'You can only change your own display name' });
+          return;
+        }
+        if (displayName !== null) {
+          res.status(403).json({
+            data: null,
+            error: "Admins can clear another member's display name but not set it",
+          });
+          return;
+        }
+      }
+
+      const result = await db.query<MemberRow>(
+        `UPDATE members m SET display_name = $1
+           FROM communities c
+          WHERE c.id = m.community_id
+            AND c.deleted_at IS NULL
+            AND m.community_id = $2
+            AND m.stellar_address = $3
+            AND m.deleted_at IS NULL
+        RETURNING m.stellar_address, m.role, m.joined_at, m.display_name`,
+        [displayName, req.params.id, req.params.address]
+      );
+      if (result.length === 0) {
+        res.status(404).json({ data: null, error: 'Member not found' });
+        return;
+      }
+      res.json({ data: result[0] });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 /**
  * @route DELETE /api/v1/communities/:id/members/:address
  * @access Public
