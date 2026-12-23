@@ -87,6 +87,19 @@
   --color-success-subtle: color-mix(in srgb, var(--color-success) 16%, transparent);
   --color-info-subtle: color-mix(in srgb, var(--color-info) 16%, transparent);
   --color-warning-subtle: color-mix(in srgb, var(--color-warning) 16%, transparent);
+
+  /*
+   * Brand and status colours as text. The base colours are fills and borders;
+   * as small text, above all on their own subtle tint, they fall short of the
+   * 4.5:1 contrast WCAG AA asks for. These shades reach it in both themes.
+   */
+  --color-primary-text: color-mix(in srgb, var(--color-primary) 65%, var(--color-emphasis-mix));
+  --color-secondary-text: color-mix(in srgb, var(--color-secondary) 65%, var(--color-emphasis-mix));
+  --color-error-text: color-mix(in srgb, var(--color-error) 65%, var(--color-emphasis-mix));
+  --color-success-text: color-mix(in srgb, var(--color-success) 65%, var(--color-emphasis-mix));
+  --color-info-text: color-mix(in srgb, var(--color-info) 65%, var(--color-emphasis-mix));
+  --color-warning-text: color-mix(in srgb, var(--color-warning) 65%, var(--color-emphasis-mix));
+
   --color-danger: var(--color-error);
   --color-danger-subtle: var(--color-error-subtle);
   --color-danger-ring: color-mix(in srgb, var(--color-error) 40%, transparent);
@@ -316,7 +329,7 @@ body {
 }
 
 a {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   text-decoration: none;
 }
 
@@ -579,7 +592,7 @@ html[dir='rtl'] {
 }
 
 .alert-message {
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font-size: 0.875rem;
   line-height: 1.5;
 }
@@ -666,7 +679,7 @@ html[dir='rtl'] {
 }
 
 .stellar-address a {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-size: 0.875rem;
 }
 
@@ -769,7 +782,7 @@ html[dir='rtl'] {
 }
 
 .alert-message {
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font-size: 0.875rem;
   line-height: 1.5;
 }

@@ -18,7 +18,7 @@
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .name {
@@ -104,7 +104,7 @@
   border-radius: var(--radius);
   padding: 4px 10px;
   font-size: 0.8125rem;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   cursor: pointer;
 }
 

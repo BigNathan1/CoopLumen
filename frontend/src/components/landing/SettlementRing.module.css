@@ -216,7 +216,7 @@
 }
 
 .metricValue[data-settled] {
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
 }
 
 .metricValue[data-settled] .statusDot {
