@@ -1,8 +1,15 @@
 import { Router, Request, Response } from 'express';
 import { randomBytes } from 'crypto';
 import { Keypair } from '@stellar/stellar-sdk';
-import { validateBody, validateParams } from '../middleware/validate';
-import { authChallengeParamsSchema, authChallengeSchema, authVerifySchema } from '../schemas/auth';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate';
+import {
+  authChallengeParamsSchema,
+  authChallengeSchema,
+  authVerifySchema,
+  sep10ChallengeQuerySchema,
+  sep10VerifySchema,
+} from '../schemas/auth';
+import { Sep10AuthError, buildSep10Challenge, verifySep10Challenge } from '../utils/sep10';
 import { createSessionToken } from '../utils/sessionToken';
 import { clearAuthCookie, setAuthCookie } from '../utils/authCookie';
 import { clearCsrfCookie, generateCsrfToken, setCsrfCookie } from '../utils/csrf';
@@ -50,19 +57,24 @@ function issueChallenge(address: string): string {
   return challenge;
 }
 
+const LEGACY_CHALLENGE_SUNSET = 'Wed, 01 Jul 2027 00:00:00 GMT';
+
+function setLegacyDeprecationHeaders(res: Response): void {
+  res.setHeader('Deprecation', 'true');
+  res.setHeader('Sunset', LEGACY_CHALLENGE_SUNSET);
+  res.setHeader('Link', '</api/v1/auth/sep10>; rel="successor-version"');
+}
+
 /**
  * @route GET /api/v1/auth/challenge/:publicKey
  * @access Public
- * @description First step of wallet sign-in: issues a one-time message for the
- * caller to sign with the Freighter wallet that controls `publicKey`, proving
- * they hold its private key without ever transmitting it.
- * @param {string} params.publicKey - Stellar StrKey the caller claims to control.
- * @returns {200} `{ data: { challenge } }`
+ * @deprecated Use GET /api/v1/auth/sep10?account=<publicKey> instead.
  */
 authRouter.get(
   '/challenge/:publicKey',
   validateParams(authChallengeParamsSchema),
   (req: Request, res: Response): void => {
+    setLegacyDeprecationHeaders(res);
     const { publicKey } = req.params as { publicKey: string };
     res.json({ data: { challenge: issueChallenge(publicKey) } });
   }
@@ -71,20 +83,87 @@ authRouter.get(
 /**
  * @route POST /api/v1/auth/challenge
  * @access Public
- * @description First step of wallet sign-in: issues a one-time message for the
- * caller to sign with the Freighter wallet that controls `address`, proving
- * they hold its private key without ever transmitting it.
- * @param {string} body.address - Stellar StrKey the caller claims to control.
- * @returns {200} `{ data: { challenge } }`
+ * @deprecated Use GET /api/v1/auth/sep10?account=<address> instead.
  */
 authRouter.post(
   '/challenge',
   validateBody(authChallengeSchema),
   (req: Request, res: Response): void => {
+    setLegacyDeprecationHeaders(res);
     const { address } = req.body as { address: string };
     res.json({ data: { challenge: issueChallenge(address) } });
   }
 );
+
+/**
+ * @route GET /api/v1/auth/sep10
+ * @access Public
+ * @description Issues a SEP-10 challenge transaction XDR for the given account.
+ */
+authRouter.get(
+  '/sep10',
+  validateQuery(sep10ChallengeQuerySchema),
+  (req: Request, res: Response): void => {
+    const { account, memo, client_domain } = req.query as unknown as {
+      account: string;
+      memo?: string;
+      client_domain?: string;
+    };
+    const challenge = buildSep10Challenge(account, {
+      memo,
+      clientDomain: client_domain,
+    });
+    res.json({
+      transaction: challenge.transaction,
+      network_passphrase: challenge.network_passphrase,
+      data: {
+        transaction: challenge.transaction,
+        network_passphrase: challenge.network_passphrase,
+      },
+    });
+  }
+);
+
+/**
+ * @route POST /api/v1/auth/sep10
+ * @access Public
+ * @description Verifies a signed SEP-10 challenge transaction and issues session cookies + token.
+ */
+authRouter.post('/sep10', validateBody(sep10VerifySchema), (req: Request, res: Response): void => {
+  const clientIp = getClientIp(req);
+  if (isIpBlockedFromAuth(clientIp)) {
+    res.status(429).json({
+      data: null,
+      error: 'Too many failed authentication attempts. Please try again later.',
+    });
+    return;
+  }
+
+  const { transaction } = req.body as { transaction: string };
+  let account: string;
+  try {
+    ({ account } = verifySep10Challenge(transaction));
+  } catch (err) {
+    recordFailedAuthAttempt(clientIp);
+    const status = err instanceof Sep10AuthError ? err.status : 401;
+    const message = err instanceof Error ? err.message : 'SEP-10 verification failed';
+    res.status(status).json({ data: null, error: message });
+    return;
+  }
+
+  clearFailedAuthAttempts(clientIp);
+
+  const { token, expiresAt } = createSessionToken(account);
+  setAuthCookie(res, token, expiresAt);
+  const refresh = issueRefreshToken(account);
+  setRefreshCookie(res, refresh.token, refresh.expiresAt);
+  const csrfToken = generateCsrfToken();
+  setCsrfCookie(res, csrfToken);
+  res.json({
+    token,
+    data: { token, address: account, expiresAt, csrfToken },
+  });
+});
 
 export const MAX_FAILED_AUTH_ATTEMPTS = 10;
 export const FAILED_AUTH_WINDOW_MS = 5 * 60 * 1000; // 5 minutes

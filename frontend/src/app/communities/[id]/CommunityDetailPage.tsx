@@ -3,11 +3,14 @@
 import Link from 'next/link';
 import { useCommunity } from '@/hooks/useCommunities';
 import { useCommunityMembers } from '@/hooks/useCommunityMembers';
+import { useOptionalAuth } from '@/hooks/useAuth';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { Alert } from '@/components/ui/Alert';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { MemberList } from '@/components/community/MemberList';
+import { CommunityHealthScore } from '@/components/community/CommunityHealthScore';
+import { JoinRequestCard } from '@/components/community/JoinRequestCard';
 import styles from './CommunityDetailPage.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
 
@@ -42,6 +45,11 @@ export function CommunityDetailPage({ communityId }: Props) {
     error: membersError,
     isLoading: membersLoading,
   } = useCommunityMembers(communityId);
+  const auth = useOptionalAuth();
+  const isMember = Boolean(
+    auth?.address && members?.some((m) => m.stellar_address === auth.address)
+  );
+  const showJoinRequest = Boolean(auth?.isAuthenticated && !membersLoading && !isMember);
 
   /* Full-page loading state */
   if (communityLoading) {
@@ -141,6 +149,12 @@ export function CommunityDetailPage({ communityId }: Props) {
                 </dl>
               </div>
             </Card>
+
+            <div>
+              <Card>
+                <CommunityHealthScore communityId={communityId} />
+              </Card>
+            </div>
           </div>
 
           <div>
@@ -151,6 +165,11 @@ export function CommunityDetailPage({ communityId }: Props) {
                 error={membersError as Error | undefined}
               />
             </Card>
+            {showJoinRequest && (
+              <Card>
+                <JoinRequestCard communityId={communityId} />
+              </Card>
+            )}
           </div>
         </div>
       </div>
