@@ -257,6 +257,29 @@ describe('GET /api/v1/stream/payments', () => {
     req3.emit('close');
   });
 
+  it('falls back to the default cap when STREAM_MAX_PER_IP is invalid', () => {
+    // NaN would make `count > cap` always false and silently remove the cap.
+    setStreamEnv({ STREAM_MAX_PER_IP: 'abc', STREAM_MAX_PER_ACCOUNT: '100' });
+    streamConcurrencyManager.reset();
+    mockStream();
+
+    const requests = [];
+    for (let i = 0; i < 5; i += 1) {
+      const res = fakeResponse();
+      const req = fakeRequest({ publicKey: PUBLIC_KEY, cursor: 'now' }, '5.6.7.8');
+      streamPaymentsHandler(req as unknown as Request, res as unknown as Response);
+      expect(res.statusCode).toBe(200);
+      requests.push(req);
+    }
+
+    const extra = fakeResponse();
+    const extraReq = fakeRequest({ publicKey: PUBLIC_KEY, cursor: 'now' }, '5.6.7.8');
+    streamPaymentsHandler(extraReq as unknown as Request, extra as unknown as Response);
+    expect(extra.statusCode).toBe(429);
+
+    for (const req of requests) req.emit('close');
+  });
+
   it('caps streams per account across different IPs', () => {
     setStreamEnv({ STREAM_MAX_PER_IP: '100', STREAM_MAX_PER_ACCOUNT: '1' });
     streamConcurrencyManager.reset();
@@ -283,7 +306,11 @@ describe('GET /api/v1/stream/payments', () => {
   });
 
   it('logs a warning and returns 429 when the global cap is reached', () => {
-    setStreamEnv({ STREAM_MAX_GLOBAL: '1', STREAM_MAX_PER_IP: '100', STREAM_MAX_PER_ACCOUNT: '100' });
+    setStreamEnv({
+      STREAM_MAX_GLOBAL: '1',
+      STREAM_MAX_PER_IP: '100',
+      STREAM_MAX_PER_ACCOUNT: '100',
+    });
     streamConcurrencyManager.reset();
     mockStream();
 
@@ -300,8 +327,8 @@ describe('GET /api/v1/stream/payments', () => {
     expect(res2.headers['retry-after']).toBeDefined();
     expect(logger.warn).toHaveBeenCalled();
     expect(
-      ((logger.warn as unknown as jest.Mock).mock.calls as unknown[][]).some(
-        ([message]) => String(message).includes('Global payment-stream concurrency cap reached')
+      ((logger.warn as unknown as jest.Mock).mock.calls as unknown[][]).some(([message]) =>
+        String(message).includes('Global payment-stream concurrency cap reached')
       )
     ).toBe(true);
 

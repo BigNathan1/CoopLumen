@@ -23,12 +23,28 @@ const DEFAULT_CAPACITY: StreamConcurrencyCapacity = {
   retryAfterMs: 5000,
 };
 
+/**
+ * A positive integer from the environment, or the default. An invalid value
+ * must not become NaN: `count > NaN` is always false, which would silently
+ * disable the cap.
+ */
+function positiveIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    logger.warn(`Ignoring invalid ${name}; using the default`, { value: raw, default: fallback });
+    return fallback;
+  }
+  return value;
+}
+
 function readCapacity(): StreamConcurrencyCapacity {
   return {
-    perIp: Number(process.env.STREAM_MAX_PER_IP ?? DEFAULT_CAPACITY.perIp),
-    perAccount: Number(process.env.STREAM_MAX_PER_ACCOUNT ?? DEFAULT_CAPACITY.perAccount),
-    global: Number(process.env.STREAM_MAX_GLOBAL ?? DEFAULT_CAPACITY.global),
-    retryAfterMs: Number(process.env.STREAM_RETRY_AFTER_MS ?? DEFAULT_CAPACITY.retryAfterMs),
+    perIp: positiveIntEnv('STREAM_MAX_PER_IP', DEFAULT_CAPACITY.perIp),
+    perAccount: positiveIntEnv('STREAM_MAX_PER_ACCOUNT', DEFAULT_CAPACITY.perAccount),
+    global: positiveIntEnv('STREAM_MAX_GLOBAL', DEFAULT_CAPACITY.global),
+    retryAfterMs: positiveIntEnv('STREAM_RETRY_AFTER_MS', DEFAULT_CAPACITY.retryAfterMs),
   };
 }
 
