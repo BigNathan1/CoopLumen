@@ -22,7 +22,11 @@ describe('buildSecurityHeaders', () => {
     expect(csp).toContain(`script-src 'self' 'nonce-abc123'`);
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).toContain(`frame-ancestors 'none'`);
-    expect(csp).toContain(`connect-src 'self' https://api.example.com https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org`);
+    expect(csp).toContain(`style-src-attr 'unsafe-inline'`);
+    expect(csp).toContain(`object-src 'none'`);
+    expect(csp).toContain(
+      `connect-src 'self' https://api.example.com https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org`
+    );
   });
 
   it('emits report-only header instead when CSP_REPORT_ONLY is set', () => {
@@ -77,7 +81,9 @@ describe('buildSecurityHeaders', () => {
     });
 
     const csp = headers['Content-Security-Policy'];
-    expect(csp).toContain(`connect-src 'self' https://api.example.com https://horizon-testnet.stellar.org`);
+    expect(csp).toContain(
+      `connect-src 'self' https://api.example.com https://horizon-testnet.stellar.org`
+    );
     expect(csp).not.toContain('soroban');
   });
 });
