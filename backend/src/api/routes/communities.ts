@@ -25,6 +25,7 @@ import {
   listMembershipRequestsQuerySchema,
   getCommunitiesQuerySchema,
 } from '../schemas/community';
+import { getRestoreGraceDays } from '../utils/restoreGrace';
 import { checkInviteUsability, generateInviteToken, hashInviteToken } from '../utils/inviteToken';
 
 export const communityRouter: Router = Router();
@@ -261,6 +262,42 @@ communityRouter.get('/search', async (req, res, next) => {
     );
 
     res.json({ data: communities, meta: pageMeta(count, pagination) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * @route GET /api/v1/communities/deleted
+ * @access Authenticated
+ * @description Lists the caller's "Recently deleted" communities: soft-deleted
+ * communities inside the restore grace period where the caller is an active
+ * admin. Most recently deleted first.
+ * @returns {200} `{ data: DeletedCommunity[], meta: { graceDays } }` where each item
+ * carries `deleted_at`, `deleted_by` and `restorable_until`.
+ * @see docs/openapi.yaml — GET /api/v1/communities/deleted
+ */
+communityRouter.get('/deleted', requireAuth, async (req, res, next) => {
+  try {
+    const graceDays = getRestoreGraceDays();
+    const communities = await db.query<
+      Community & { deleted_at: string; deleted_by: string | null }
+    >(
+      `SELECT c.id, c.name, c.description, c.asset_code, c.avatar_url,
+              c.deleted_at, c.deleted_by,
+              c.deleted_at + ($2 * INTERVAL '1 day') AS restorable_until
+         FROM communities c
+         JOIN members m
+           ON m.community_id = c.id
+          AND m.stellar_address = $1
+          AND m.role = 'admin'
+          AND m.deleted_at IS NULL
+        WHERE c.deleted_at IS NOT NULL
+          AND c.deleted_at >= NOW() - ($2 * INTERVAL '1 day')
+        ORDER BY c.deleted_at DESC`,
+      [req.auth!.address, graceDays]
+    );
+    res.json({ data: communities, meta: { graceDays } });
   } catch (err) {
     next(err);
   }
@@ -516,8 +553,9 @@ communityRouter.delete(
 
     try {
       const result = await db.query<{ id: string }>(
-        'UPDATE communities SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id',
-        [req.params.id]
+        `UPDATE communities SET deleted_at = NOW(), deleted_by = $2
+         WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+        [req.params.id, req.auth!.address]
       );
       if (result.length === 0) {
         res.status(404).json({ data: null, error: 'Community not found' });
@@ -525,6 +563,72 @@ communityRouter.delete(
       }
       res.json({ data: { id: result[0].id, deleted: true } });
     } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * @route POST /api/v1/communities/:id/restore
+ * @access Community admin
+ * @description Restores a soft-deleted community while it is still inside the
+ * restore grace period (`COMMUNITY_RESTORE_GRACE_DAYS`, default 30). Any active
+ * admin of the community may restore it, not only the admin who deleted it.
+ * @param {string} id - Community UUID.
+ * @returns {200} `{ data: { id, restored: true } }`
+ * @returns {403} Caller is not an admin of the community.
+ * @returns {404} Community does not exist.
+ * @returns {409} Community is not deleted, or a live community now uses its name.
+ * @returns {410} The grace period has elapsed.
+ * @see docs/openapi.yaml — POST /api/v1/communities/{id}/restore
+ */
+communityRouter.post(
+  '/:id/restore',
+  requireAuth,
+  writeLimiter,
+  validateParams(communityIdParamsSchema),
+  requireRole(['admin']),
+  async (req, res, next) => {
+    try {
+      const graceDays = getRestoreGraceDays();
+      const restored = await db.query<{ id: string }>(
+        `UPDATE communities SET deleted_at = NULL, deleted_by = NULL
+          WHERE id = $1
+            AND deleted_at IS NOT NULL
+            AND deleted_at >= NOW() - ($2 * INTERVAL '1 day')
+        RETURNING id`,
+        [req.params.id, graceDays]
+      );
+      if (restored.length > 0) {
+        res.json({ data: { id: restored[0].id, restored: true } });
+        return;
+      }
+
+      // Nothing was restored: say why, so the caller knows whether to retry.
+      const [community] = await db.query<{ deleted_at: string | null }>(
+        'SELECT deleted_at FROM communities WHERE id = $1',
+        [req.params.id]
+      );
+      if (!community) {
+        res.status(404).json({ data: null, error: 'Community not found' });
+        return;
+      }
+      if (community.deleted_at === null) {
+        res.status(409).json({ data: null, error: 'Community is not deleted' });
+        return;
+      }
+      res.status(410).json({
+        data: null,
+        error: `Restore period of ${graceDays} days has elapsed`,
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        res.status(409).json({
+          data: null,
+          error: 'A community with this name already exists; rename it before restoring',
+        });
+        return;
+      }
       next(err);
     }
   }

@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Community restore: `POST /api/v1/communities/:id/restore` and `GET /api/v1/communities/deleted` for admins within the grace period set by `COMMUNITY_RESTORE_GRACE_DAYS` (default 30), migration `036_add_community_deleted_by`, and a "Recently deleted" page at `/communities/deleted` with a restore button (#1136).
 - Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
 - Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
 - Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
