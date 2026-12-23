@@ -2,6 +2,7 @@ import express, { NextFunction, Request, Response, Application } from 'express';
 import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
+import { docsRouter } from './api/routes/docs';
 import { apiRouter } from './api/routes';
 import { errorHandler } from './api/middleware/errorHandler';
 import { notFound } from './api/middleware/notFound';
@@ -11,6 +12,8 @@ import { csrfProtection } from './api/middleware/csrf';
 import { db } from './db';
 import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
+import { redisCache } from './cache/redis';
+import { metricsHandler, metricsMiddleware } from './observability/metrics';
 import { buildStellarToml } from './api/utils/sep10';
 
 const app: Application = express();
@@ -101,26 +104,64 @@ app.use((req, res, next) => {
 });
 app.use(requestLogger);
 app.use(auditStateChange);
+app.use(metricsMiddleware);
 
-const healthHandler = (_req: Request, res: Response, next: NextFunction): void => {
-  Promise.allSettled([db.ping(), StellarService.ping()])
-    .then(([dbResult, stellarResult]) => {
-      const dbOk = dbResult.status === 'fulfilled' && dbResult.value;
-      const stellarOk = stellarResult.status === 'fulfilled' && stellarResult.value;
-      res.status(dbOk ? 200 : 503).json({
-        status: dbOk ? 'ok' : 'degraded',
-        db: dbOk ? 'ok' : 'error',
-        stellar: stellarOk ? 'ok' : 'error',
-        uptime: Math.floor(process.uptime()),
-        version: '0.1.0',
-      });
-    })
-    .catch(next);
+type HealthDependency = 'ok' | 'error' | 'not-configured';
+
+/** Liveness probe: the process is up, no dependencies are checked. */
+const liveHandler = (_req: Request, res: Response): void => {
+  res.status(200).json({
+    status: 'ok',
+    uptime: Math.floor(process.uptime()),
+    version: '0.1.0',
+  });
+};
+
+/**
+ * Readiness probe: the database is required; Redis and Horizon are reported
+ * but never fail readiness on their own (they are optional dependencies).
+ */
+const readyHandler = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const [dbResult, stellarResult] = await Promise.allSettled([db.ping(), StellarService.ping()]);
+    const dbOk = dbResult.status === 'fulfilled' && dbResult.value === true;
+    const stellarOk = stellarResult.status === 'fulfilled' && stellarResult.value === true;
+
+    // Redis is optional: reported, but never fails readiness on its own.
+    let redisStatus: HealthDependency = 'not-configured';
+    if (redisCache.isConfigured()) {
+      try {
+        await redisCache.sendCommand(['PING']);
+        redisStatus = 'ok';
+      } catch {
+        redisStatus = 'error';
+      }
+    }
+
+    const ready = dbOk;
+    res.status(ready ? 200 : 503).json({
+      status: ready ? 'ok' : 'degraded',
+      db: dbOk ? 'ok' : 'error',
+      stellar: stellarOk ? 'ok' : 'error',
+      redis: redisStatus,
+      uptime: Math.floor(process.uptime()),
+      version: '0.1.0',
+    });
+  } catch (err) {
+    next(err);
+  }
 };
 
 // Health checks stay unversioned so infra probes have a stable path.
-app.get('/health', healthHandler);
-app.get('/api/health', healthHandler);
+// /health is an alias of /health/ready, which is what deploy scripts and the
+// container HEALTHCHECK should wait on. /health/live is dependency-free.
+app.get('/health/live', liveHandler);
+app.get('/health/ready', readyHandler);
+app.get('/health', readyHandler);
+app.get('/api/health', readyHandler);
+
+// Prometheus scrape endpoint (unversioned, like the health probes).
+app.get('/metrics', metricsHandler);
 
 // SEP-1 / SEP-10 discovery document publishing WEB_AUTH_ENDPOINT and SIGNING_KEY.
 app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
@@ -139,6 +180,10 @@ app.get('/.well-known/stellar.toml', (req: Request, res: Response): void => {
 app.use('/api/v1/communities', communityWriteLimiter);
 
 // All resource routes live under the /api/v1 version prefix.
+// Public API documentation. Kept outside /api/v1 so the documentation URL
+// stays stable across API versions.
+app.use('/api/docs', docsRouter);
+
 app.use('/api/v1', csrfProtection, apiRouter);
 
 app.use(notFound);

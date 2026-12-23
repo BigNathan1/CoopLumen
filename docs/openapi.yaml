@@ -45,8 +45,129 @@ tags:
     description: Wallet sign-in (challenge, signature, session cookie)
   - name: Analytics
     description: Aggregated loan metrics per community
+  - name: Health
+    description: Liveness and readiness probes
 
 paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: |
+        Reports that the service process is up. No dependencies are checked, so
+        this is safe to use as a Kubernetes liveness probe. A database blip must
+        not trigger a container restart.
+      operationId: getHealthLive
+      responses:
+        '200':
+          description: The service process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, uptime, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                    example: ok
+                  uptime:
+                    type: integer
+                    example: 123
+                  version:
+                    type: string
+                    example: 0.1.0
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: |
+        Reports whether the service is ready to serve traffic. The database is
+        required; Redis and Horizon are reported but never fail readiness on
+        their own. Use this (or the /health alias) for readiness probes and
+        deploy scripts.
+      operationId: getHealthReady
+      responses:
+        '200':
+          description: The service is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, db, stellar, redis, uptime, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                    example: ok
+                  db:
+                    type: string
+                    enum: [ok, error]
+                    example: ok
+                  stellar:
+                    type: string
+                    enum: [ok, error]
+                    example: ok
+                  redis:
+                    type: string
+                    enum: [ok, error, not-configured]
+                    example: ok
+                  uptime:
+                    type: integer
+                    example: 123
+                  version:
+                    type: string
+                    example: 0.1.0
+        '503':
+          description: The service is not ready (database unavailable).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, db, uptime, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [degraded]
+                    example: degraded
+                  db:
+                    type: string
+                    enum: [error]
+                    example: error
+                  stellar:
+                    type: string
+                    example: ok
+                  redis:
+                    type: string
+                    example: ok
+                  uptime:
+                    type: integer
+                    example: 123
+                  version:
+                    type: string
+                    example: 0.1.0
+  /health:
+    get:
+      tags: [Health]
+      summary: Readiness probe (alias)
+      description: Alias of /health/ready, kept for deploy scripts.
+      operationId: getHealth
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthReady'
+        '503':
+          $ref: '#/components/responses/HealthNotReady'
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Readiness probe (versioned alias)
+      description: Alias of /health/ready under the /api prefix.
+      operationId: getApiHealth
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthReady'
+        '503':
+          $ref: '#/components/responses/HealthNotReady'
   /api/v1/multisig/community/{communityId}/signers/build:
     post:
       tags: [MultiSig]
@@ -703,6 +824,42 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/{communityId}/health:
+    get:
+      summary: Get a community's health score
+      tags: [Communities]
+      description: Composite health score (weighted activity, loan repayment rate and member participation over a recent window) with the underlying metrics. Components with no data are null.
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Community health score and metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      score: { type: number, nullable: true }
+                      activityScore: { type: number, nullable: true }
+                      repaymentRate: { type: number, nullable: true }
+                      participationRate: { type: number, nullable: true }
+                      activeMembers: { type: integer }
+                      participatingMembers: { type: integer }
+                      recentTransactions: { type: integer }
+                      windowDays: { type: integer }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/communities/{id}/membership-requests:
     parameters:
       - name: id
@@ -2637,6 +2794,49 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/communities/{id}/treasury/report:
+    get:
+      summary: Download the treasury report as a PDF
+      tags: [Reports]
+      description: A PDF snapshot of the community treasury (issuer) account with its current Stellar balances and the time the report was generated. Restricted to community admins and treasurers.
+      security:
+        - SessionToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Treasury report PDF, sent as an attachment
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: attachment; filename="cooplumen-treasury-{id}.pdf"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Caller is not an admin or treasurer of the community
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Community not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/orderbook/{assetCode}/{issuer}:
     get:
       tags: [Tokens]
@@ -2820,6 +3020,64 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    HealthReady:
+      description: The service is ready.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, db, stellar, redis, uptime, version]
+            properties:
+              status:
+                type: string
+                enum: [ok]
+                example: ok
+              db:
+                type: string
+                enum: [ok, error]
+                example: ok
+              stellar:
+                type: string
+                enum: [ok, error]
+                example: ok
+              redis:
+                type: string
+                enum: [ok, error, not-configured]
+                example: ok
+              uptime:
+                type: integer
+                example: 123
+              version:
+                type: string
+                example: 0.1.0
+    HealthNotReady:
+      description: The service is not ready (database unavailable).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, db, uptime, version]
+            properties:
+              status:
+                type: string
+                enum: [degraded]
+                example: degraded
+              db:
+                type: string
+                enum: [error]
+                example: error
+              stellar:
+                type: string
+                example: ok
+              redis:
+                type: string
+                example: ok
+              uptime:
+                type: integer
+                example: 123
+              version:
+                type: string
+                example: 0.1.0
   schemas:
     MultiSigRequest:
       type: object
