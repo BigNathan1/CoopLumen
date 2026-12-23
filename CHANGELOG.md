@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Offline app shell: `public/sw.js` now precaches an offline page and caches hashed static assets and icons, serves `/offline.html` when a navigation fails, and removes caches from older versions. API calls, non-GET requests and HTML pages are never cached. Registered in production by `ServiceWorkerRegistration`; `/sw.js` is served with `no-cache` headers (#548).
 - Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
 - Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
 - Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
