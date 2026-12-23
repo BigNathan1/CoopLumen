@@ -87,24 +87,40 @@ function validateEnv(): void {
   // either disable the guard or reject every request immediately.
   const timeoutConfig = readTimeoutConfig();
   const retryConfig = readRetryConfig();
-  if (!Number.isFinite(timeoutConfig.horizonRequestTimeoutMs) || timeoutConfig.horizonRequestTimeoutMs <= 0) {
-    logger.error(`Invalid STELLAR_HORIZON_TIMEOUT_MS: "${timeoutConfig.horizonRequestTimeoutMs}". Must be a positive number of milliseconds.`);
+  if (
+    !Number.isFinite(timeoutConfig.horizonRequestTimeoutMs) ||
+    timeoutConfig.horizonRequestTimeoutMs <= 0
+  ) {
+    logger.error(
+      `Invalid STELLAR_HORIZON_TIMEOUT_MS: "${timeoutConfig.horizonRequestTimeoutMs}". Must be a positive number of milliseconds.`
+    );
     process.exit(1);
   }
-  if (!Number.isFinite(timeoutConfig.sorobanRequestTimeoutMs) || timeoutConfig.sorobanRequestTimeoutMs <= 0) {
-    logger.error(`Invalid STELLAR_SOROBAN_TIMEOUT_MS: "${timeoutConfig.sorobanRequestTimeoutMs}". Must be a positive number of milliseconds.`);
+  if (
+    !Number.isFinite(timeoutConfig.sorobanRequestTimeoutMs) ||
+    timeoutConfig.sorobanRequestTimeoutMs <= 0
+  ) {
+    logger.error(
+      `Invalid STELLAR_SOROBAN_TIMEOUT_MS: "${timeoutConfig.sorobanRequestTimeoutMs}". Must be a positive number of milliseconds.`
+    );
     process.exit(1);
   }
-  if (!Number.isFinite(retryConfig.maxAttempts) || retryConfig.maxAttempts < 1) {
-    logger.error(`Invalid HORIZON_MAX_ATTEMPTS: "${retryConfig.maxAttempts}". Must be a positive integer.`);
+  if (!Number.isInteger(retryConfig.maxAttempts) || retryConfig.maxAttempts < 1) {
+    logger.error(
+      `Invalid HORIZON_MAX_ATTEMPTS: "${retryConfig.maxAttempts}". Must be a positive integer.`
+    );
     process.exit(1);
   }
   if (!Number.isFinite(retryConfig.baseDelayMs) || retryConfig.baseDelayMs < 0) {
-    logger.error(`Invalid HORIZON_BASE_DELAY_MS: "${retryConfig.baseDelayMs}". Must be a non-negative number of milliseconds.`);
+    logger.error(
+      `Invalid HORIZON_BASE_DELAY_MS: "${retryConfig.baseDelayMs}". Must be a non-negative number of milliseconds.`
+    );
     process.exit(1);
   }
   if (!Number.isFinite(retryConfig.maxDelayMs) || retryConfig.maxDelayMs < 0) {
-    logger.error(`Invalid HORIZON_MAX_DELAY_MS: "${retryConfig.maxDelayMs}". Must be a non-negative number of milliseconds.`);
+    logger.error(
+      `Invalid HORIZON_MAX_DELAY_MS: "${retryConfig.maxDelayMs}". Must be a non-negative number of milliseconds.`
+    );
     process.exit(1);
   }
 }

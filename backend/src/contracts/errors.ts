@@ -67,7 +67,7 @@ export class StellarError extends Error {
 /**
  * A Horizon or Soroban RPC call that exceeded its configured timeout. Surfaces
  * as a 504 gateway timeout through the existing StellarError mapping, so call
-   sites and the Express error handler treat it like any other mapped upstream
+ * sites and the Express error handler treat it like any other mapped upstream
  * failure rather than an opaque hang.
  */
 export class StellarTimeoutError extends StellarError {

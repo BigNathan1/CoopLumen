@@ -139,6 +139,28 @@ export function readRetryConfig(): StellarRetryConfig {
   };
 }
 
+/**
+ * Bounds one upstream call by `timeoutMs`, rejecting with a 504
+ * `StellarTimeoutError` when it is exceeded. Uses `AbortSignal.timeout`, whose
+ * timer is internal and unref'd: nothing is left pending once the call settles,
+ * and a slow call cannot keep the process alive.
+ */
+export function withDeadline<T>(
+  operationName: string,
+  timeoutMs: number,
+  request: () => Promise<T>
+): Promise<T> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new StellarTimeoutError(operationName, timeoutMs));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve()
+      .then(request)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 interface HorizonErrorShape {
   response?: {
     status?: number;
@@ -419,7 +441,12 @@ class StellarServiceClass {
   }
 
   async call<T>(operationName: string, request: () => Promise<T>): Promise<T> {
-    return this.withTimeout(operationName, () => this.withRetry(operationName, request));
+    const { horizonRequestTimeoutMs } = readTimeoutConfig();
+    // The timeout bounds each attempt; a timed-out attempt has no HTTP status,
+    // so it is not retried.
+    return this.withRetry(operationName, () =>
+      withDeadline(operationName, horizonRequestTimeoutMs, request)
+    );
   }
 
   /**
@@ -473,35 +500,9 @@ class StellarServiceClass {
     throw new Error(`Stellar operation ${operationName} exhausted all retry attempts.`);
   }
 
-  /**
-   * Bounds a Horizon or Soroban RPC call by its configured request timeout.
-   * A slow upstream is rejected with a `StellarTimeoutError` (mapped to 504)
-   * instead of leaving the request hanging and holding a socket open.
-   */
-  private async withTimeout<T>(operationName: string, request: () => Promise<T>): Promise<T> {
-    const { horizonRequestTimeoutMs } = readTimeoutConfig();
-    const timeout = new Promise<never>((_resolve, reject) => {
-      setTimeout(
-        () => reject(new StellarTimeoutError(operationName, horizonRequestTimeoutMs)),
-        horizonRequestTimeoutMs
-      );
-    });
-    return Promise.race([request(), timeout]);
-  }
-
-  /**
-   * Bounds a Soroban RPC call by its configured request timeout, mapped to a
-   * 504 `StellarTimeoutError` on the same footing as Horizon calls.
-   */
-  private async withSorobanTimeout<T>(operationName: string, request: () => Promise<T>): Promise<T> {
-    const { sorobanRequestTimeoutMs } = readTimeoutConfig();
-    const timeout = new Promise<never>((_resolve, reject) => {
-      setTimeout(
-        () => reject(new StellarTimeoutError(operationName, sorobanRequestTimeoutMs)),
-        sorobanRequestTimeoutMs
-      );
-    });
-    return Promise.race([request(), timeout]);
+  /** Bounds a Soroban RPC call by its configured request timeout (504 on expiry). */
+  private withSorobanTimeout<T>(operationName: string, request: () => Promise<T>): Promise<T> {
+    return withDeadline(operationName, readTimeoutConfig().sorobanRequestTimeoutMs, request);
   }
 
   async loadAccount(publicKey: string): Promise<Horizon.AccountResponse> {
@@ -568,7 +569,10 @@ class StellarServiceClass {
   async submitTransaction(
     transaction: Parameters<Horizon.Server['submitTransaction']>[0]
   ): Promise<Horizon.HorizonApi.SubmitTransactionResponse> {
-    return this.withTimeout('submitTransaction', () => this.server.submitTransaction(transaction));
+    // Never retried: a replayed submission is not idempotent from the caller's view.
+    return withDeadline('submitTransaction', readTimeoutConfig().horizonRequestTimeoutMs, () =>
+      this.server.submitTransaction(transaction)
+    );
   }
 
   async getAccountBalance(publicKey: string): Promise<Horizon.HorizonApi.BalanceLine[]> {
@@ -663,8 +667,6 @@ class StellarServiceClass {
 
     return cancel;
   }
-
-
 }
 
 export const StellarService = new StellarServiceClass();
@@ -723,34 +725,19 @@ export async function executeProposalOnChain(
     .build();
 
   const server = StellarService.getSorobanServer();
-  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- inferred simulation type
-  const simulation = await (async () => {
-    const { sorobanRequestTimeoutMs } = readTimeoutConfig();
-    const timeout = new Promise<never>((_resolve, reject) => {
-      setTimeout(
-        () => reject(new StellarTimeoutError('simulateTransaction', sorobanRequestTimeoutMs)),
-        sorobanRequestTimeoutMs
-      );
-    });
-    return Promise.race([server.simulateTransaction(transaction), timeout]);
-  })();
+  const sorobanTimeoutMs = readTimeoutConfig().sorobanRequestTimeoutMs;
+  const simulation = await withDeadline('simulateTransaction', sorobanTimeoutMs, () =>
+    server.simulateTransaction(transaction)
+  );
   if (SorobanRpc.Api.isSimulationError(simulation)) {
     throw new StellarNetworkError(`Proposal execution simulation failed: ${simulation.error}`);
   }
 
   const prepared = SorobanRpc.assembleTransaction(transaction, simulation).build();
   prepared.sign(signer);
-  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- inferred response type
-  const response = await (async () => {
-    const { sorobanRequestTimeoutMs } = readTimeoutConfig();
-    const timeout = new Promise<never>((_resolve, reject) => {
-      setTimeout(
-        () => reject(new StellarTimeoutError('sendTransaction', sorobanRequestTimeoutMs)),
-        sorobanRequestTimeoutMs
-      );
-    });
-    return Promise.race([server.sendTransaction(prepared), timeout]);
-  })();
+  const response = await withDeadline('sendTransaction', sorobanTimeoutMs, () =>
+    server.sendTransaction(prepared)
+  );
 
   if (response.status === 'ERROR') {
     throw new StellarNetworkError(
