@@ -9,6 +9,7 @@ import { LocaleProvider } from '@/hooks/useLocale';
 import { ToastDisplay } from '@/components/layout/ToastDisplay';
 import { Footer } from '@/components/layout/Footer';
 import { PageTransition } from '@/components/layout/PageTransition';
+import { ServiceWorkerRegistration } from '@/components/layout/ServiceWorkerRegistration';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
 import { LOCALE_INIT_SCRIPT, getDefaultLocale, getDirection } from '@/lib/i18n';
 import { validateFrontendEnv } from '@/lib/env';
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </ErrorBoundary>
                   <Footer />
                   <ToastDisplay />
+                  <ServiceWorkerRegistration />
                 </AuthProvider>
               </ToastProvider>
             </LocaleProvider>
