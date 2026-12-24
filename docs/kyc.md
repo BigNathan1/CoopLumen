@@ -160,10 +160,13 @@ current authentication flow issues a CoopLumen HMAC session after a wallet
 challenge; it has not been verified as a complete SEP-10 or SEP-45
 implementation.
 
-The repository does not yet provide SEP-10/SEP-45 token exchange, dynamic field
-submission, file handling, signed callbacks, provider polling, or customer
-deletion. Those capabilities must be completed and tested against the selected
-provider before the application claims full SEP-12 support.
+The repository now implements SEP-12 customer deletion (`DELETE /customer/:account`)
+during account erasure (`DELETE /api/v1/account/:publicKey`) with a persistent
+retry queue (`kyc_deletion_jobs`) when the provider call fails. The repository
+does not yet provide SEP-10/SEP-45 token exchange, dynamic field submission, file
+handling, signed callbacks, or provider polling. Those capabilities must be
+completed and tested against the selected provider before the application claims
+full SEP-12 support.
 
 ## References
 
