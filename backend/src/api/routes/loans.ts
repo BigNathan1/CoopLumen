@@ -25,6 +25,7 @@ import { validateParams, validateQuery } from '../middleware/validate';
 import { Asset, Keypair } from '@stellar/stellar-sdk';
 import { createLoanEscrow } from '../../contracts/claimableBalance';
 import { mapHorizonError } from '../utils/horizonError';
+import { recordAudit } from '../utils/audit';
 
 export const loanRouter: Router = Router();
 
@@ -1096,6 +1097,18 @@ loanRouter.post(
           [loan.community_id, loan.lender_address, JSON.stringify({ loan_id: loan.id })]
         );
         await bumpReputation(client, loan.community_id, loan.borrower_address, 'defaults');
+        await recordAudit(
+          req,
+          {
+            action: 'loan.defaulted',
+            resourceType: 'loan',
+            resourceId: loan.id,
+            communityId: loan.community_id,
+            before: { status: loan.status },
+            after: { status: 'defaulted', borrower: loan.borrower_address },
+          },
+          client
+        );
         return row;
       });
 

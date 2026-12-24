@@ -52,7 +52,7 @@
   font-size: 0.75rem;
   font-weight: 700;
   background: color-mix(in srgb, var(--color-primary) 20%, transparent);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   padding: 2px 10px;
   border-radius: 999px;
   letter-spacing: 0.05em;
@@ -121,7 +121,7 @@
 .buttonJoin {
   background: var(--color-primary);
   border: 1px solid var(--color-primary);
-  color: var(--color-surface); /* Assuming light text on primary background */
+  color: var(--color-text-on-primary);
   cursor: pointer;
 }
 

@@ -241,7 +241,7 @@
 
 .row[data-highlight] .railName,
 .row[data-highlight] .cost {
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
 }
 
 .settlement {
@@ -291,7 +291,7 @@ td.numeric {
 }
 
 .resultValue {
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
   font-size: clamp(1.5rem, 4vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.03em;

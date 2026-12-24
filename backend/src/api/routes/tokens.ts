@@ -26,6 +26,7 @@ import {
   adminTokensQuerySchema,
 } from '../schemas/token';
 import { isValidStellarPublicKey } from '../utils/stellar';
+import { recordAudit } from '../utils/audit';
 import { mapHorizonError } from '../utils/horizonError';
 import { parsePagination, pageMeta, parseSort } from '../utils/http';
 import {
@@ -36,6 +37,7 @@ import {
   UNVERIFIED_DAILY_LIMIT,
 } from '../../services/compliance';
 import type { TransferReservation } from '../../services/compliance';
+import { logPaymentSent } from '../../services/transactionLog';
 import { logger } from '../../utils/logger';
 import {
   getNativeBalance,
@@ -188,6 +190,22 @@ tokenRouter.post(
         memo,
       });
 
+      // The issuer account is the community's treasury or token issuer; the
+      // role check above already resolved the same community the same way.
+      const [issuerCommunity] =
+        (await db.query<{ id: string }>(
+          `SELECT id FROM communities
+            WHERE (issuer_public_key = $1 OR asset_issuer = $1) AND deleted_at IS NULL`,
+          [issuerPublicKey]
+        )) ?? [];
+      await recordAudit(req, {
+        action: 'token.issue_built',
+        resourceType: 'token',
+        resourceId: `${assetCode}:${issuerPublicKey}`,
+        communityId: issuerCommunity?.id ?? null,
+        after: { assetCode, amount, distributorPublicKey },
+      });
+
       res.status(200).json({ data: { xdr } });
     } catch (err) {
       if ((err as { status?: number }).status === 400) {
@@ -302,6 +320,21 @@ tokenRouter.post(
         amount,
       });
 
+      const [burnCommunity] =
+        (await db.query<{ id: string }>(
+          `SELECT id FROM communities
+            WHERE asset_code = $1 AND asset_issuer = $2 AND deleted_at IS NULL`,
+          [assetCode, assetIssuer]
+        )) ?? [];
+      await recordAudit(req, {
+        action: 'token.burn_built',
+        resourceType: 'token',
+        resourceId: `${assetCode}:${assetIssuer}`,
+        communityId: burnCommunity?.id ?? null,
+        actor: req.auth?.address ?? holderPublicKey,
+        after: { assetCode, amount, holderPublicKey },
+      });
+
       res.status(200).json({ data: { xdr } });
     } catch (err) {
       if ((err as { response?: unknown }).response) {
@@ -374,6 +407,15 @@ tokenRouter.post(
           amount,
         })),
         memo,
+      });
+
+      await recordAudit(req, {
+        action: 'token.airdrop_built',
+        resourceType: 'token',
+        resourceId: `${community.asset_code}:${community.asset_issuer}`,
+        communityId,
+        actor: req.auth?.address ?? issuerPublicKey,
+        after: { assetCode: community.asset_code, amount, recipientCount: members.length },
       });
 
       res.status(200).json({ data: { xdr, recipientCount: members.length, amount } });
@@ -525,6 +567,23 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
           error: error instanceof Error ? error.message : String(error),
         });
       }
+    }
+    // The payment is already on the ledger, so a failed audit write must not
+    // turn the response into an error the client would retry.
+    try {
+      await logPaymentSent({
+        txHash: result.hash,
+        senderAddress: sourcePublicKey,
+        destinationAddress: payment.destination,
+        assetCode: payment.asset.isNative() ? 'XLM' : payment.asset.code,
+        assetIssuer: payment.asset.isNative() ? null : payment.asset.issuer,
+        amount: payment.amount,
+      });
+    } catch (error) {
+      logger.error('Failed to log payment_sent event', {
+        txHash: result.hash,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
     await invalidateBalanceCache([sourcePublicKey, getTransactionDestination(transaction)]);
     res.status(200).json({ data: { txHash: result.hash } });
