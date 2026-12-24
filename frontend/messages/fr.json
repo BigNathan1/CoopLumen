@@ -66,5 +66,41 @@
     "approvedFeedback": "Demande acceptée et membre ajouté.",
     "declinedFeedback": "Demande refusée.",
     "actionError": "Impossible de mettre à jour la demande."
+  },
+  "communitySettings": {
+    "title": "Paramètres de la communauté",
+    "subtitle": "Plafonds de prêt, politique d'invitation et seuils d'approbation de cette communauté.",
+    "backToCommunity": "Retour à la communauté",
+    "loading": "Chargement des paramètres de la communauté…",
+    "loadError": "Impossible de charger les paramètres de la communauté.",
+    "adminOnlyTitle": "Réservé aux administrateurs",
+    "adminOnly": "Seuls les administrateurs de la communauté peuvent voir ou modifier ces paramètres.",
+    "connectWallet": "Connectez votre portefeuille pour gérer les paramètres de la communauté.",
+    "optionalHint": "Laissez vide pour utiliser la valeur par défaut de la plateforme.",
+    "ltvLimit": "Ratio prêt/garantie maximal",
+    "ltvLimitHelp": "Prêt maximal en proportion de la garantie de l'emprunteur, de 0 à 1.",
+    "inviteMode": "Liens d'invitation",
+    "inviteModeHelp": "Indique si une personne utilisant un lien d'invitation rejoint immédiatement ou demande une approbation.",
+    "inviteModeDefault": "Valeur par défaut de la plateforme",
+    "inviteModeOpen": "Rejoindre immédiatement",
+    "inviteModeRequest": "Exiger l'approbation d'un administrateur",
+    "threshold": "Seuil d'approbation multisignature",
+    "thresholdHelp": "Approbations nécessaires avant d'exécuter une demande multisignature (de 1 à 20).",
+    "loanLimit": "Plafond de prêt",
+    "loanLimitHelp": "Montant maximal qu'un membre peut emprunter en un seul prêt.",
+    "quorum": "Quorum de vote",
+    "quorumHelp": "Part des membres qui doit voter pour qu'une proposition compte, de 0 à 1.",
+    "votingPeriodDays": "Durée du vote (jours)",
+    "votingPeriodDaysHelp": "Durée pendant laquelle une proposition reste ouverte au vote (de 1 à 365).",
+    "save": "Enregistrer les paramètres",
+    "saving": "Enregistrement…",
+    "saved": "Paramètres enregistrés.",
+    "saveError": "Impossible d'enregistrer les paramètres. Veuillez réessayer.",
+    "errors": {
+      "number": "Saisissez un nombre.",
+      "whole": "Saisissez un nombre entier.",
+      "range": "Saisissez une valeur comprise entre {min} et {max}.",
+      "min": "Saisissez une valeur d'au moins {min}."
+    }
   }
 }

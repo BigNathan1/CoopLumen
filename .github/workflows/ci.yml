@@ -350,10 +350,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          toolchain: stable
-          components: rustfmt, clippy, llvm-tools-preview
+      # The toolchain, components and targets come from rust-toolchain.toml so CI
+      # and local builds use the same compiler. Do not pass a channel here.
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
 
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6

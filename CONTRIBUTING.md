@@ -253,6 +253,19 @@ npm run type-check    # TypeScript
 npm test              # Jest + Testing Library
 ```
 
+### Rust toolchain
+
+The Soroban contracts build with the exact compiler pinned in `rust-toolchain.toml` (version, `rustfmt`, `clippy`, `llvm-tools-preview` and the `wasm32v1-none` target). `rustup` installs it automatically the first time you run `cargo` in the repository, and CI installs the same file, so a new Rust release cannot change lints or WASM output on its own.
+
+```bash
+# Contracts (from the repository root)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+To bump the pin, change `channel` in `rust-toolchain.toml` in its own PR, run the three commands above, and fix any new lints. Dependabot opens a quarterly PR for this file (see `.github/dependabot.yml`); treat it like any other change and do not merge it until CI is green.
+
 ### End-to-end tests
 
 The Playwright suite drives a browser against the whole stack, so it needs

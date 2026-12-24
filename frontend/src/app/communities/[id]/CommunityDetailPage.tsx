@@ -49,6 +49,7 @@ export function CommunityDetailPage({ communityId }: Props) {
   const isMember = Boolean(
     auth?.address && members?.some((m) => m.stellar_address === auth.address)
   );
+  const viewerRole = members?.find((m) => m.stellar_address === auth?.address)?.role ?? null;
   const showJoinRequest = Boolean(auth?.isAuthenticated && !membersLoading && !isMember);
 
   /* Full-page loading state */
@@ -160,6 +161,9 @@ export function CommunityDetailPage({ communityId }: Props) {
           <div>
             <Card>
               <MemberList
+                editCommunityId={communityId}
+                viewerAddress={auth?.isAuthenticated ? auth.address : null}
+                viewerRole={viewerRole}
                 members={members}
                 isLoading={membersLoading}
                 error={membersError as Error | undefined}
