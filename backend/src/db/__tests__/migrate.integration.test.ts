@@ -288,6 +288,7 @@ describeIf('Migration integration', () => {
       'transactions_log',
       'trustlines',
       'votes',
+      'webhook_registrations',
       'worldid_verifications',
     ];
 

@@ -874,6 +874,65 @@ paths:
         '400':
           description: Missing or blank `q` query parameter
 
+  /api/v1/communities/deleted:
+    get:
+      tags: [Communities]
+      summary: List recently deleted communities
+      description: >
+        Soft-deleted communities the caller is an admin of that are still inside
+        the restore grace period (`COMMUNITY_RESTORE_GRACE_DAYS`, default 30),
+        most recently deleted first.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Restorable communities
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/DeletedCommunity' }
+                  meta:
+                    type: object
+                    properties:
+                      graceDays: { type: integer, example: 30 }
+        '401': { description: Authentication required }
+
+  /api/v1/communities/{id}/restore:
+    post:
+      tags: [Communities]
+      summary: Restore a soft-deleted community
+      description: >
+        Any active admin of the community may restore it within the grace period
+        (`COMMUNITY_RESTORE_GRACE_DAYS`, default 30 days).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Community restored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      restored: { type: boolean, example: true }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Authentication required }
+        '403': { description: Caller is not an admin of the community }
+        '404': { description: Community not found }
+        '409': { description: Community is not deleted, or a live community now uses its name }
+        '410': { description: The restore grace period has elapsed }
+
   /api/v1/communities/{communityId}/health:
     get:
       summary: Get a community's health score
@@ -1204,6 +1263,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/accounts/{publicKey}/operations:
+    parameters:
+      - name: publicKey
+        in: path
+        required: true
+        description: Stellar public key of the account to inspect.
+        schema:
+          $ref: '#/components/schemas/StellarKey'
+    get:
+      tags: [Accounts]
+      summary: List account operations
+      description: >
+        Proxies Horizon's operations for the account, newest first by default. Horizon 429/503 errors are retried with exponential backoff before a 502 is returned.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - name: order
+          in: query
+          required: false
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - name: cursor
+          in: query
+          required: false
+          description: The `meta.nextCursor` of the previous page.
+          schema: { type: string, pattern: '^[0-9]+$' }
+      responses:
+        '200':
+          description: A page of operations (empty array if none)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AccountOperation'
+                  meta:
+                    type: object
+                    required: [limit, order, nextCursor]
+                    properties:
+                      limit: { type: integer }
+                      order: { type: string, enum: [asc, desc] }
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor of the next page, or null on the last page.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502':
+          description: Horizon is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/balances/{publicKey}/history:
     parameters:
       - name: publicKey
@@ -1423,7 +1538,7 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar payment transaction
       description: >
-        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields.
+        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields. A payment the network accepts is recorded in `transactions_log` as `payment_sent`.
       requestBody:
         required: true
         content:
@@ -1463,12 +1578,47 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/webhooks:
+    post:
+      tags: [Webhooks]
+      summary: Register an endpoint for transaction confirmations
+      description: >
+        Registers an https endpoint of the authenticated account to be notified when a transaction succeeds or fails. Limited to 10 requests per minute per IP. Each URL can be registered once per account.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterWebhookRequest'
+      responses:
+        '201':
+          description: Endpoint registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookRegistration'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: The account has already registered this URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/webhooks/stellar:
     post:
       tags: [Webhooks]
       summary: Receive a Stellar account/transaction event notification
       description: >
-        Accepts event notifications from a trusted Stellar webhook source (e.g. a Horizon-event forwarder). The request must carry an `X-Stellar-Webhook-Signature` header containing the hex-encoded HMAC-SHA256 digest of the raw request body, keyed with the server's `STELLAR_WEBHOOK_SECRET`. The signature is verified before the body is validated, so a request with an invalid signature never reaches payload validation.
+        Accepts event notifications from a trusted Stellar webhook source (e.g. a Horizon-event forwarder). The request must carry an `X-Stellar-Webhook-Signature` header containing the hex-encoded HMAC-SHA256 digest of the raw request body, keyed with the server's `STELLAR_WEBHOOK_SECRET`. The signature is verified before the body is validated, so a request with an invalid signature never reaches payload validation. `transaction.succeeded` and `transaction.failed` events are written to `transactions_log` once per transaction, so redelivering an event is safe. Any other event is acknowledged without being stored.
       parameters:
         - name: X-Stellar-Webhook-Signature
           in: header
@@ -3405,6 +3555,20 @@ components:
       type: string
       description: A 56-character Stellar StrKey public key.
       pattern: '^G[A-Z2-7]{55}$'
+    AccountOperation:
+      type: object
+      description: >
+        A Horizon operation. Fields beyond these depend on `type` and are passed through unchanged.
+      required: [id, paging_token, type, source_account, transaction_hash, created_at]
+      properties:
+        id: { type: string }
+        paging_token: { type: string }
+        type: { type: string, example: payment }
+        source_account: { $ref: '#/components/schemas/StellarKey' }
+        transaction_hash: { type: string }
+        transaction_successful: { type: boolean }
+        created_at: { type: string, format: date-time }
+      additionalProperties: true
     Trustline:
       type: object
       required: [asset_type, asset_code, asset_issuer, balance, limit]
@@ -3555,6 +3719,18 @@ components:
           type: string
           enum: [admin, treasurer, member, observer]
         joined_at: { type: string, format: date-time }
+    DeletedCommunity:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        asset_code: { type: string }
+        avatar_url: { type: string, nullable: true }
+        deleted_at: { type: string, format: date-time }
+        deleted_by:
+          { type: string, nullable: true, description: Stellar address of the admin who deleted it }
+        restorable_until: { type: string, format: date-time }
     MembershipRequest:
       type: object
       properties:
@@ -3656,6 +3832,35 @@ components:
       type: object
       properties:
         error: { type: string }
+    RegisterWebhookRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: https URL without embedded credentials.
+          example: https://example.com/hooks/stellar
+        eventTypes:
+          type: array
+          minItems: 1
+          description: Events to be notified about. Defaults to both.
+          items:
+            type: string
+            enum: [transaction.succeeded, transaction.failed]
+    WebhookRegistration:
+      type: object
+      required: [id, url, eventTypes, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        eventTypes:
+          type: array
+          items:
+            type: string
+            enum: [transaction.succeeded, transaction.failed]
+        createdAt: { type: string, format: date-time }
     StellarWebhookPayload:
       type: object
       required: [eventId, eventType, occurredAt, data]
@@ -3678,6 +3883,11 @@ components:
         data:
           type: object
           additionalProperties: true
+          description: >
+            Event-specific fields. `transactionHash` and `sourceAccount` are required for `transaction.succeeded` and `transaction.failed`.
+          properties:
+            transactionHash: { type: string, pattern: '^[a-fA-F0-9]{64}$' }
+            sourceAccount: { $ref: '#/components/schemas/StellarKey' }
     KycWebhookPayload:
       type: object
       required:

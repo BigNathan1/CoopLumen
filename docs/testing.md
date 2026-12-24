@@ -29,12 +29,15 @@ frontend/
     │   ├── api.ts              # Backend helpers used to arrange a test
     │   ├── auth.ts             # Signs the browser's API requests
     │   ├── fixtures.ts         # The shared `test` and `expect`
+    │   ├── freighter.ts        # Stands in for the Freighter wallet
     │   ├── gateway.ts          # Serves the app and the API from one origin
-    │   └── session.ts          # Mints session tokens
+    │   ├── session.ts          # Mints session tokens
+    │   └── transaction.ts      # Builds, signs and checks transactions
     ├── accessibility.spec.ts   # The main pages, scanned in both themes
     ├── smoke.spec.ts           # The public pages
     ├── communities.spec.ts     # Registering a community
-    └── governance.spec.ts      # Proposals and votes
+    ├── governance.spec.ts      # Proposals and votes
+    └── multisig-lifecycle.spec.ts # Treasury payments with two signers
 ```
 
 ### Running them
@@ -88,6 +91,14 @@ control endpoints:
 The backend signs loan escrows with `ESCROW_SOURCE_SECRET`. `escrow-key.mjs`
 generates a fresh keypair for each run and the Compose file registers its
 address with the fake Horizon, so no secret seed is committed.
+
+### Signing with more than one wallet
+
+`installFreighter(page)` gives a page the suite's wallet. A flow with several
+signers opens one browser context per person and passes each its own wallet,
+for example `installFreighter(page, E2E_COSIGNER_WALLET)`. The wallet signs
+sign-in challenges and transactions with a real key, so the backend verifies
+real signatures. See `multisig-lifecycle.spec.ts`.
 
 ### Why the suite has its own origin
 

@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { createHmac } from 'crypto';
+import { Keypair } from '@stellar/stellar-sdk';
 
 jest.mock('../../../db', () => ({
   db: {
@@ -50,6 +51,83 @@ describe('POST /api/v1/webhooks/stellar', () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ data: { received: true, eventId: 'evt_12345' } });
+  });
+
+  describe('transaction events', () => {
+    const query = db.query as jest.Mock;
+    const sourceAccount = Keypair.random().publicKey();
+    const event = {
+      eventId: 'evt_tx',
+      eventType: 'transaction.succeeded',
+      occurredAt: '2026-01-01T00:00:00.000Z',
+      data: { transactionHash: 'AB'.repeat(32), sourceAccount },
+    };
+
+    const deliver = (payload: object): request.Test =>
+      request(app)
+        .post('/api/v1/webhooks/stellar')
+        .set(STELLAR_WEBHOOK_SIGNATURE_HEADER, sign(payload))
+        .send(payload);
+    const logWrites = (): unknown[][] =>
+      query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO transactions_log'));
+
+    beforeEach(() => {
+      query.mockReset();
+      query.mockResolvedValue([]);
+    });
+
+    it.each([
+      ['transaction.succeeded', 'transaction_succeeded'],
+      ['transaction.failed', 'transaction_failed'],
+    ])('logs %s as %s', async (eventType, action) => {
+      query.mockResolvedValueOnce([{ id: 'log-1' }]);
+
+      const response = await deliver({ ...event, eventType });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ data: { received: true, eventId: 'evt_tx' } });
+      expect(logWrites()).toHaveLength(1);
+      expect(logWrites()[0][1]).toEqual([
+        sourceAccount,
+        action,
+        'ab'.repeat(32),
+        JSON.stringify({ event_id: 'evt_tx', occurred_at: event.occurredAt }),
+      ]);
+    });
+
+    it('acknowledges a redelivered event that is already logged', async () => {
+      const response = await deliver(event);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ data: { received: true, eventId: 'evt_tx' } });
+    });
+
+    it('answers 500 when the log write fails, so the event is redelivered', async () => {
+      query.mockRejectedValueOnce(new Error('connection lost'));
+
+      const response = await deliver(event);
+
+      expect(response.status).toBe(500);
+      expect(response.body.data).toBeNull();
+    });
+
+    it('rejects an event that does not identify its transaction', async () => {
+      const response = await deliver({ ...event, data: {} });
+
+      expect(response.status).toBe(400);
+      expect(response.body.meta.errors.map((error: { path: string }) => error.path)).toEqual([
+        'data.transactionHash',
+        'data.sourceAccount',
+      ]);
+      expect(logWrites()).toEqual([]);
+    });
+
+    it('does not log other events', async () => {
+      const response = await deliver(validPayload);
+
+      expect(response.status).toBe(200);
+      expect(logWrites()).toEqual([]);
+    });
   });
 
   it('rejects a request with no signature header', async () => {
