@@ -14,8 +14,13 @@ privacy and retention obligations.
 
 - **Client:** CoopLumen, acting for an authenticated member.
 - **Server:** the anchor or KYC provider that implements SEP-12.
-- **Discovery:** read `KYC_SERVER` from the provider's `stellar.toml`. SEP-12
-  permits falling back to `TRANSFER_SERVER` when `KYC_SERVER` is absent.
+- **Discovery:** read `KYC_SERVER` from the provider's `stellar.toml` at
+  `https://<KYC_ANCHOR_DOMAIN>/.well-known/stellar.toml`. SEP-12 permits
+  falling back to `TRANSFER_SERVER` when `KYC_SERVER` is absent. Discovery also
+  reads `WEB_AUTH_ENDPOINT` (and optional `SIGNING_KEY`), enforces HTTPS on
+  both the discovery request and returned URLs, caps the response size (default
+  100 KB) and timeout (default 5 s), and caches results in memory with a
+  configurable TTL (default 5 minutes).
 - **Authentication:** every SEP-12 request must carry a bearer token issued by
   either SEP-10 or SEP-45. A CoopLumen application session is not, by itself, a
   SEP-10 or SEP-45 token.
@@ -146,14 +151,22 @@ callbacks must be harmless.
 
 Migration `017_create_kyc_records.sql` defines one record per community and
 Stellar address, provider references, local statuses, timestamps, and optional
-metadata. This is storage groundwork only. The current authentication flow
-issues a CoopLumen HMAC session after a wallet challenge; it has not been
-verified as a complete SEP-10 or SEP-45 implementation.
+metadata. SEP-1 provider discovery is implemented in
+`backend/src/services/kycDiscovery.ts` and exposed via `GET /api/v1/kyc/provider`
+(and validated during `POST /api/v1/kyc/initiate` when `KYC_ANCHOR_DOMAIN` is
+configured). Discovery failures are logged at startup and surfaced through the
+standard `{ data, error }` envelope on request without crashing the API. The
+current authentication flow issues a CoopLumen HMAC session after a wallet
+challenge; it has not been verified as a complete SEP-10 or SEP-45
+implementation.
 
-The repository does not yet provide provider discovery, SEP-10/SEP-45 token
-exchange, dynamic field submission, file handling, signed callbacks, provider
-polling, or customer deletion. Those capabilities must be completed and tested
-against the selected provider before the application claims SEP-12 support.
+The repository now implements SEP-12 customer deletion (`DELETE /customer/:account`)
+during account erasure (`DELETE /api/v1/account/:publicKey`) with a persistent
+retry queue (`kyc_deletion_jobs`) when the provider call fails. The repository
+does not yet provide SEP-10/SEP-45 token exchange, dynamic field submission, file
+handling, signed callbacks, or provider polling. Those capabilities must be
+completed and tested against the selected provider before the application claims
+full SEP-12 support.
 
 ## References
 

@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import type { Horizon } from '@stellar/stellar-sdk';
-import { StellarService } from '../../contracts/stellar';
+import { streamConcurrencyManager } from './streamConcurrency';
 import { validateQuery } from '../middleware/validate';
 import { streamPaymentsQuerySchema, type StreamPaymentsQueryInput } from '../schemas/stream';
 
@@ -49,6 +49,26 @@ function writeEvent(res: Response, event: string, payload: unknown): void {
 export function streamPaymentsHandler(req: Request, res: Response): void {
   const { publicKey, cursor } = req.query as unknown as StreamPaymentsQueryInput;
 
+  // Cap concurrent streams per client IP, per account, and globally so a
+  // single client cannot exhaust Horizon connections or the Horizon rate
+  // limit. A rejected reservation returns 429 with Retry-After before any
+  // headers are flushed.
+  const ip = req.ip ?? req.socket?.remoteAddress ?? 'unknown';
+  const reservation = streamConcurrencyManager.reserve(ip, publicKey, cursor);
+  if (!reservation.ok) {
+    const retryAfterSeconds = Math.ceil(reservation.retryAfterMs / 1000);
+    res.status(429);
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    res.json({
+      data: null,
+      error: 'Too many concurrent payment streams. Please try again later.',
+    });
+    return;
+  }
+
+  const release = reservation.release;
+
   res.status(200);
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -73,18 +93,22 @@ export function streamPaymentsHandler(req: Request, res: Response): void {
   // Never let the heartbeat alone keep the process alive.
   heartbeat.unref?.();
 
-  const cancel = StellarService.streamPayments(
+  // Share the Horizon stream with other subscribers of the same account +
+  // cursor where possible, so one account does not open one Horizon
+  // connection per SSE client.
+  const cancel = streamConcurrencyManager.obtainStream(
     publicKey,
+    cursor,
     (payment: Horizon.ServerApi.PaymentOperationRecord) =>
       send(SSE_EVENTS.PAYMENT, { data: payment }),
-    (error: Error) => send(SSE_EVENTS.ERROR, { data: null, error: error.message }),
-    cursor
+    (error: Error) => send(SSE_EVENTS.ERROR, { data: null, error: error.message })
   );
 
   req.on('close', () => {
     closed = true;
     clearInterval(heartbeat);
     cancel();
+    release();
   });
 }
 

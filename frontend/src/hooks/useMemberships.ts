@@ -9,6 +9,8 @@ export interface Membership {
   communityName: string;
   /** The community token's asset code, so a holding is recognisable. */
   assetCode: string;
+  /** The community token's Stellar issuer public key, used to match and add trustlines. */
+  assetIssuer: string;
   role: MemberRole;
   joinedAt: string;
 }
@@ -56,6 +58,7 @@ async function loadMemberships(publicKey: string): Promise<Membership[]> {
           communityId: community.id,
           communityName: community.name,
           assetCode: community.asset_code,
+          assetIssuer: community.asset_issuer,
           role: toMemberRole(member.role),
           joinedAt: member.joined_at,
         };
