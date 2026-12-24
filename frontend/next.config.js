@@ -29,6 +29,11 @@ const nextConfig = {
       },
     ];
   },
+  images: {
+    // Serve optimized images in modern formats, cached for at least four hours.
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 14400,
+  },
   async rewrites() {
     const apiUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
 

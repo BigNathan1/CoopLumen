@@ -36,6 +36,14 @@ The backend (`backend/src/api/routes/kyc.ts`) persists provider interactions in 
 - **Community-scoped**: KYC records are tracked per `(community_id, stellar_address)`. A verified status in one community does not automatically grant verified status in an unrelated community.
 - **Data Minimization**: Personally Identifiable Information (PII) such as passport photos, tax IDs, and physical addresses are handled directly by the SEP-12 anchor. CoopLumen stores only status metadata, timestamps, and provider references.
 
+### Customer Deletion on Account Erasure
+
+When an authenticated member invokes `DELETE /api/v1/account/:publicKey`, CoopLumen propagates deletion to the SEP-12 KYC provider in addition to removing local records:
+
+1. **Members without KYC**: If no `kyc_records` rows exist for the Stellar address, no provider request is made and local erasure proceeds normally (`kycDeletion.status = "not_applicable"`).
+2. **Provider Deletion (`DELETE /customer/:account`)**: If one or more `kyc_records` rows exist, the backend deduplicates targets by provider and sends `DELETE {SEP12_KYC_SERVER_URL}/customer/:account` (authenticated with `SEP12_AUTH_TOKEN` when configured) before committing local erasure. HTTP `200`, `204`, and `404` (already absent) are treated as successful deletion (`kycDeletion.status = "deleted"`), and all local `kyc_records` rows are removed in the account deletion transaction.
+3. **Resilient Failure Handling and Retries**: If the provider call fails (network error, timeout, non-2xx/404 status, or unconfigured `SEP12_KYC_SERVER_URL`), local account deletion still completes so the member is not blocked. A sanitized error is logged and a retryable job is atomically inserted into `kyc_deletion_jobs` (`kycDeletion.status = "queued_for_retry"`). A background sweep (`backend/src/jobs/kycDeletionRetry.ts`) retries pending jobs with exponential backoff (starting at 5 minutes, capped at 24 hours, up to 5 attempts) and transitions exhausted jobs to `failed` for operator follow-up.
+
 ---
 
 ## 3. Transaction Limits and Enforcement

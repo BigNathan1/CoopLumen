@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Inter } from 'next/font/google';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ToastProvider } from '@/hooks/useToast';
@@ -27,7 +28,10 @@ export const metadata: Metadata = {
   description: 'Open-source community finance network powered by the Stellar blockchain.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Set by src/proxy.ts. The CSP only allows inline scripts carrying it.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
   return (
     // The pre-paint scripts below set the theme class and the `lang`/`dir`
     // attributes on this element, so the server markup and the hydrated markup
@@ -35,8 +39,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang={defaultLocale} dir={defaultDirection} suppressHydrationWarning>
       <head>
         {/* Both run before first paint to avoid a flash of the wrong palette or direction. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }} />
       </head>
       <body className={inter.className}>
         <SWRProvider>

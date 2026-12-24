@@ -1,4 +1,5 @@
 import express, { NextFunction, Request, Response, Application } from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
 import { docsRouter } from './api/routes/docs';
@@ -64,6 +65,22 @@ app.use(
   })
 );
 app.use(cors({ origin: process.env.FRONTEND_URL ?? 'http://localhost:3000' }));
+
+// Compress eligible responses using the client's supported encoding (Brotli,
+// gzip or deflate). Small responses and event streams are left alone: SSE must
+// flush each event immediately.
+app.use(
+  compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      const contentType = res.getHeader('Content-Type');
+      if (typeof contentType === 'string' && contentType.includes('text/event-stream')) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  })
+);
 // Captures the exact bytes received so webhook signature verification can
 // HMAC over the same payload the client signed, before JSON parsing/
 // re-serialization has a chance to change its byte representation.
