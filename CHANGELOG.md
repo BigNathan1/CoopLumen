@@ -11,7 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Per-community member display names: migration `035_add_member_display_names` (length-limited, with a `.down.sql`), `PUT /api/v1/communities/:id/members/:address/display-name` (members set their own, admins can only clear), `display_name` on member responses, `borrower_name`/`lender_name` on loans and `proposer_name` on proposals. Names show in the member list and on loan cards with the address on hover, and are escaped on render (#1134).
+- Per-community member display names: migration `039_add_member_display_names` (length-limited, with a `.down.sql`), `PUT /api/v1/communities/:id/members/:address/display-name` (members set their own, admins can only clear), `display_name` on member responses, `borrower_name`/`lender_name` on loans and `proposer_name` on proposals. Names show in the member list and on loan cards with the address on hover, and are escaped on render (#1134).
 - Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
 - Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
 - Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
