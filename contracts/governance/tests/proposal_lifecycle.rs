@@ -353,7 +353,7 @@ fn executed_config_proposal_changes_rules_for_later_proposals_only() {
     StellarAssetClient::new(&env, &token).mint(&small_voter, &400);
     let in_flight = create_simple_proposal(&env, &client, &proposer);
     client.cast_vote(&in_flight, &VoteChoice::For, &small_voter);
-    assert_eq!(client.get_proposal(&in_flight).quorum_bps, 5_000);
+    assert_eq!(client.get_proposal_quorum(&in_flight), 5_000);
 
     // Config proposal: quorum 5_000 -> 1_000 bps, period 60 -> 120s.
     let config_proposal = client.create_config_proposal(
@@ -403,7 +403,7 @@ fn executed_config_proposal_changes_rules_for_later_proposals_only() {
     // Proposals created afterwards use the new rules.
     let later = create_simple_proposal(&env, &client, &proposer);
     let later_proposal = client.get_proposal(&later);
-    assert_eq!(later_proposal.quorum_bps, 1_000);
+    assert_eq!(client.get_proposal_quorum(&later), 1_000);
     assert_eq!(
         later_proposal.voting_ends_at,
         START_TIME + VOTING_PERIOD + 1 + 120

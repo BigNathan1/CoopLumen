@@ -111,11 +111,6 @@ pub struct Proposal {
     pub status: ProposalStatus,
     pub created_at: u64,
     pub voting_ends_at: u64,
-    /// Quorum in force when the proposal was created. Execution checks this
-    /// snapshot, so a later governance config change never rewrites the
-    /// rules of a proposal already in flight (the voting window is likewise
-    /// fixed by `voting_ends_at`).
-    pub quorum_bps: u32,
 }
 
 /// Individual vote record cast by an account.
@@ -294,6 +289,9 @@ pub enum DataKey {
     UpgradeApprovals(String),
     /// Config change carried by a proposal, addressed by proposal id.
     ConfigChange(u64),
+    /// Quorum (bps) in force when a proposal was created, addressed by
+    /// proposal id. Absent for proposals created before snapshots existed.
+    ProposalQuorum(u64),
 }
 
 // Event topic symbols
@@ -598,12 +596,17 @@ impl GovernanceContract {
             status: ProposalStatus::Active,
             created_at: now,
             voting_ends_at,
-            quorum_bps: config.quorum_bps,
         };
 
         env.storage()
             .instance()
             .set(&DataKey::Proposal(proposal_id), &proposal);
+        // Snapshot the quorum in its own entry rather than on `Proposal`, so
+        // proposals stored before this field existed still decode after an
+        // upgrade.
+        env.storage()
+            .instance()
+            .set(&DataKey::ProposalQuorum(proposal_id), &config.quorum_bps);
         env.storage()
             .instance()
             .set(&DataKey::ProposalCount, &proposal_id);
@@ -649,6 +652,17 @@ impl GovernanceContract {
             },
         );
         Ok(proposal_id)
+    }
+
+    /// Quorum (bps) that applies to a proposal: the snapshot taken when it was
+    /// created, or the current config for proposals created before snapshots.
+    pub fn get_proposal_quorum(env: Env, proposal_id: u64) -> Result<u32, GovernanceError> {
+        let config: Config = env
+            .storage()
+            .instance()
+            .get(&DataKey::Config)
+            .ok_or(GovernanceError::NotInitialized)?;
+        Ok(proposal_quorum_bps(&env, proposal_id, &config))
     }
 
     /// Read the config change carried by a proposal, if any.
@@ -1088,7 +1102,7 @@ impl GovernanceContract {
 
         // required_participation = total_supply * quorum_bps / 10_000
         // Cast quorum_bps to i128 for the multiplication.
-        let quorum_bps_i128 = i128::from(proposal.quorum_bps);
+        let quorum_bps_i128 = i128::from(proposal_quorum_bps(&env, proposal_id, &config));
         let required = total_supply
             .checked_mul(quorum_bps_i128)
             .ok_or(GovernanceError::Overflow)?
@@ -2027,6 +2041,14 @@ impl GovernanceContract {
 }
 
 /// Bounds check shared by config-proposal creation and execution.
+/// Quorum snapshot for a proposal, falling back to the current config.
+fn proposal_quorum_bps(env: &Env, proposal_id: u64, config: &Config) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::ProposalQuorum(proposal_id))
+        .unwrap_or(config.quorum_bps)
+}
+
 fn validate_config_change(
     new_quorum_bps: Option<u32>,
     new_voting_period: Option<u64>,
