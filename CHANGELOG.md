@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Audit log entries (actor, action, target, community, request id, before/after) for member added/removed/role changed, community updated/deleted, token issue/burn/airdrop transactions built, batch disbursement and loan default, with a `request_id` and `community_id` column on `audit_log` (migration 035) and an `x-request-id` header on every response (#1137).
 - Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
 - Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
 - Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
