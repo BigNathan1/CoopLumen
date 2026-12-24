@@ -89,7 +89,7 @@ export function AuthProvider({
       if (!activeAddress) {
         await wallet.connect();
       } else {
-        await (wallet as any).authenticate?.(activeAddress);
+        await wallet.authenticate(activeAddress);
       }
       setIsReauthOpen(false);
     } catch (err) {

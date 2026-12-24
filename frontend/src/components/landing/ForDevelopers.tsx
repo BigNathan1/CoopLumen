@@ -48,6 +48,7 @@ export function ForDevelopers() {
           region keyboard-reachable, which a `pre` that can scroll otherwise is
           not.
         */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard-reachable */}
         <div className={styles.code} tabIndex={0} role="group" aria-label="Example API request">
           <div aria-hidden="true" className={styles.codeBar}>
             <span className={styles.codeDot} />
