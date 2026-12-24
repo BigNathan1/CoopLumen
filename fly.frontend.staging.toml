@@ -1,0 +1,47 @@
+
+# CoopLumen frontend staging deployment.
+# Deploy from the frontend directory:
+#   cd frontend
+#   fly deploy --config ../fly.frontend.staging.toml
+
+app = "cooplumen-staging-frontend"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+  target = "production"
+
+[build.args]
+  NEXT_PUBLIC_API_URL = "https://cooplumen-staging-api.fly.dev"
+  NEXT_PUBLIC_STELLAR_NETWORK = "TESTNET"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+[http_service.concurrency]
+  type = "requests"
+  soft_limit = 100
+  hard_limit = 150
+
+[[http_service.checks]]
+  grace_period = "30s"
+  interval = "30s"
+  method = "GET"
+  timeout = "10s"
+  path = "/"
+
+# Next.js emits content-hashed static files here.
+# Fly serves these assets through its static asset infrastructure.
+[[statics]]
+  guest_path = "/app/.next/static"
+  url_prefix = "/_next/static"
