@@ -99,7 +99,6 @@ CoopLumen's compliance mechanisms are deliberately focused on core safety primit
 5. **Mainnet Regulatory Compliance**:
    - Prior to operating on public mainnet with fiat-pegged anchors, communities must configure legal entities and establish partnerships with licensed anchors in their target operating jurisdictions.
 
-
 ---
 
 ## 6. Data Retention
@@ -112,12 +111,12 @@ table for long, and the run holds a transaction-level advisory lock, so when
 several instances run the job only one sweeps and the rest skip. The job is
 idempotent.
 
-| Data                                    | Retention (default) | Config variable                    |
-| --------------------------------------- | ------------------- | ---------------------------------- |
-| `idempotency_keys` rows                 | 30 days from creation | `RETENTION_IDEMPOTENCY_KEY_DAYS` |
-| Read `notifications` (`read_at` set)    | 90 days from `read_at` | `RETENTION_READ_NOTIFICATION_DAYS` |
-| Unread `notifications`                  | Kept until read, then the row above applies | — |
-| Auth challenges                         | Not stored: in-memory only, 5-minute TTL, pruned on issue | — |
+| Data                                 | Retention (default)                                       | Config variable                    |
+| ------------------------------------ | --------------------------------------------------------- | ---------------------------------- |
+| `idempotency_keys` rows              | 30 days from creation                                     | `RETENTION_IDEMPOTENCY_KEY_DAYS`   |
+| Read `notifications` (`read_at` set) | 90 days from `read_at`                                    | `RETENTION_READ_NOTIFICATION_DAYS` |
+| Unread `notifications`               | Kept until read, then the row above applies               | —                                  |
+| Auth challenges                      | Not stored: in-memory only, 5-minute TTL, pruned on issue | —                                  |
 
 After an idempotency key is deleted, a request retried with that key is
 treated as new rather than replaying the original response; clients must not

@@ -27,12 +27,15 @@ describeIf('retention job (integration)', () => {
 
   afterAll(async () => {
     await truncateAll(client);
+    await client.query('TRUNCATE TABLE idempotency_keys');
     client.release();
     await pool.end();
   });
 
   beforeEach(async () => {
     await truncateAll(client);
+    // truncateAll leaves idempotency_keys alone; clear it so each test seeds fresh keys.
+    await client.query('TRUNCATE TABLE idempotency_keys');
   });
 
   async function seed(): Promise<void> {
