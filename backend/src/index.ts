@@ -4,6 +4,7 @@ import { logger } from './utils/logger';
 import { db } from './db';
 import { readRetryConfig, readTimeoutConfig } from './contracts/stellar';
 import { startLoanExpiryJob, stopLoanExpiryJob } from './services/loanExpiry.service';
+import { startKycDeletionRetryJob, stopKycDeletionRetryJob } from './jobs/kycDeletionRetry';
 import { warmKycDiscovery } from './services/kycDiscovery';
 
 const REQUIRED_ENV_VARS = [
@@ -149,6 +150,11 @@ async function main(): Promise<void> {
   const loanExpiryIntervalMs = Number(process.env.LOAN_EXPIRY_INTERVAL_MS ?? 60_000);
   startLoanExpiryJob(loanExpiryIntervalMs);
 
+  const kycDeletionRetryIntervalMs = Number(
+    process.env.KYC_DELETION_RETRY_INTERVAL_MS ?? 5 * 60_000
+  );
+  startKycDeletionRetryJob(kycDeletionRetryIntervalMs);
+
   // Blue/green deploys retire the old container with SIGTERM after traffic has
   // moved. Stop accepting connections but let in-flight requests finish, so the
   // switch drops nothing, then close the database pool. The timer is a backstop
@@ -160,6 +166,7 @@ async function main(): Promise<void> {
 
     logger.info(`${signal} received, starting graceful shutdown`);
     stopLoanExpiryJob();
+    stopKycDeletionRetryJob();
     const forceExit = setTimeout(() => {
       logger.warn('Drain timed out; exiting');
       process.exit(1);
