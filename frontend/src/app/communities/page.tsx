@@ -42,7 +42,12 @@ export default function CommunitiesDiscoveryPage(): React.JSX.Element {
             </h1>
             <p className="mt-2 text-lg text-gray-600 dark:text-gray-400">
               Browse active cooperatives, view their metrics, and join the network.{' '}
-              <Link href="/communities/deleted" className="text-base underline">
+              <Link
+                href="/communities/deleted"
+                className="text-base underline"
+                // Underlined so the link is not told apart by colour alone (axe link-in-text-block).
+                style={{ textDecoration: 'underline' }}
+              >
                 Recently deleted
               </Link>
             </p>
