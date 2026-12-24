@@ -3,6 +3,7 @@ import app from './app';
 import { logger } from './utils/logger';
 import { db } from './db';
 import { startLoanExpiryJob, stopLoanExpiryJob } from './services/loanExpiry.service';
+import { warmKycDiscovery } from './services/kycDiscovery';
 
 const REQUIRED_ENV_VARS = [
   'DATABASE_URL',
@@ -96,6 +97,10 @@ async function main(): Promise<void> {
   const server = app.listen(PORT, () => {
     logger.info(`CoopLumen API running on port ${PORT}`);
   });
+
+  // Warm SEP-1 KYC provider discovery in the background when KYC_ANCHOR_DOMAIN
+  // is configured. Failures are logged clearly without crashing the API.
+  void warmKycDiscovery();
 
   // Mark loans overdue once their due_at has passed. Runs on an unref'd timer
   // so it never keeps the process alive on its own.
