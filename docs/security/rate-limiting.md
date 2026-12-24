@@ -20,7 +20,8 @@ up to the cap.
 Limits stack: a request to `/api/v1/auth` counts against the API-wide limit and
 the auth limit. `/health` is outside `/api/v1` and is never limited, so
 orchestrator probes cannot be locked out. `/api/v1/webhooks` is also exempt: its
-deliveries are HMAC-signed and arrive in bursts from few IPs. The pre-existing per-IP limit on failed
+deliveries are HMAC-signed and arrive in bursts from few IPs. The exception is
+registering an endpoint with `POST /api/v1/webhooks`, which has the write-route limit. The pre-existing per-IP limit on failed
 `POST /auth/verify` attempts is unchanged.
 
 A throttled response is `429` with `{ "data": null, "error": "Too many requests, please try again later" }`

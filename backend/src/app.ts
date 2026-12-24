@@ -6,6 +6,7 @@ import { docsRouter } from './api/routes/docs';
 import { apiRouter } from './api/routes';
 import { errorHandler } from './api/middleware/errorHandler';
 import { notFound } from './api/middleware/notFound';
+import { requestId } from './api/middleware/requestId';
 import { requestLogger } from './api/middleware/requestLogger';
 import { communityWriteLimiter } from './api/middleware/rateLimit';
 import { csrfProtection } from './api/middleware/csrf';
@@ -102,6 +103,7 @@ app.use((req, res, next) => {
     req.method === 'POST' && transferPath.test(req.path) ? transferJsonParser : defaultJsonParser;
   parser(req, res, next);
 });
+app.use(requestId);
 app.use(requestLogger);
 app.use(auditStateChange);
 app.use(metricsMiddleware);

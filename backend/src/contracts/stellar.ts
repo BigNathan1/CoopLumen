@@ -590,6 +590,22 @@ class StellarServiceClass {
     return records.records;
   }
 
+  /** One page of the operations that involve an account, as Horizon returns them. */
+  async getAccountOperations(
+    publicKey: string,
+    options: { limit: number; order: 'asc' | 'desc'; cursor?: string }
+  ): Promise<Horizon.ServerApi.OperationRecord[]> {
+    const page = await this.call('operations.forAccount', () => {
+      const builder = this.server
+        .operations()
+        .forAccount(publicKey)
+        .limit(options.limit)
+        .order(options.order);
+      return (options.cursor ? builder.cursor(options.cursor) : builder).call();
+    });
+    return page.records;
+  }
+
   async getTransaction(hash: string): Promise<Horizon.ServerApi.TransactionRecord> {
     return this.call('transactions.detail', () =>
       this.server.transactions().transaction(hash).call()
