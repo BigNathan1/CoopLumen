@@ -1,4 +1,36 @@
 {
-  "extends": "next/core-web-vitals",
-  "ignorePatterns": [".next/", "out/", "coverage/", "playwright-report/", "test-results/"]
+  "extends": ["next/core-web-vitals", "plugin:jsx-a11y/recommended"],
+  "ignorePatterns": [
+    ".next/",
+    "out/",
+    "coverage/",
+    "playwright-report/",
+    "test-results/",
+    "src/lib/api-types.ts"
+  ],
+  "overrides": [
+    {
+      "files": ["**/*.ts", "**/*.tsx"],
+      "extends": ["plugin:@typescript-eslint/recommended"],
+      "parserOptions": {
+        // Type information, which no-floating-promises needs.
+        "project": "./tsconfig.json"
+      },
+      "rules": {
+        "@typescript-eslint/no-floating-promises": "error",
+        // Same options as backend/.eslintrc.js.
+        "@typescript-eslint/no-unused-vars": [
+          "error",
+          { "argsIgnorePattern": "^_", "ignoreRestSiblings": true }
+        ]
+      }
+    },
+    {
+      "files": ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx"],
+      "plugins": ["jest"],
+      "rules": {
+        "jest/no-focused-tests": "error"
+      }
+    }
+  ]
 }

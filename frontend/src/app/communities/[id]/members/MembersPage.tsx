@@ -8,6 +8,8 @@ import {
   useRemoveMember,
   type CommunityMember,
 } from '@/hooks/useCommunityMembers';
+import { useOptionalAuth } from '@/hooks/useAuth';
+import { MembershipRequestsQueue } from '@/components/community/MembershipRequestsQueue';
 import { Spinner } from '@/components/ui/Spinner';
 import { Alert } from '@/components/ui/Alert';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
@@ -75,6 +77,12 @@ export function MembersPage({ communityId }: Props) {
   } = useCommunityMembers(communityId);
   const { addMember, submitting: adding, error: addError } = useAddMember(communityId);
   const { removeMember, submitting: removing, error: removeError } = useRemoveMember(communityId);
+  const auth = useOptionalAuth();
+  const isAdmin = Boolean(
+    auth?.isAuthenticated &&
+    auth.address &&
+    members?.some((m) => m.stellar_address === auth.address && m.role === 'admin')
+  );
 
   const [address, setAddress] = useState('');
   const [role, setRole] = useState<MemberRole>('member');
@@ -309,6 +317,12 @@ export function MembersPage({ communityId }: Props) {
             </Button>
           </form>
         </section>
+
+        {isAdmin && (
+          <section className={styles.section}>
+            <MembershipRequestsQueue communityId={communityId} />
+          </section>
+        )}
       </div>
 
       <ConfirmDialog

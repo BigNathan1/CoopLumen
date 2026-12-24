@@ -24,7 +24,7 @@
 
 .amount {
   font-family: monospace;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
 }
 
 .note {

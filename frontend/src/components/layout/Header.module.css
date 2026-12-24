@@ -26,7 +26,7 @@
 }
 
 .logo {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-size: 1.25rem;
 }
 
@@ -54,7 +54,7 @@
 }
 
 .navLink[aria-current='page'] {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .actions {

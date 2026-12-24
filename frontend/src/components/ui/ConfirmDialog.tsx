@@ -64,7 +64,7 @@ export function ConfirmDialog({
       if (e.key === 'Enter' && document.activeElement === confirmButtonRef.current) {
         e.preventDefault();
         if (!loading) {
-          handleConfirm();
+          void handleConfirm();
         }
       }
     };

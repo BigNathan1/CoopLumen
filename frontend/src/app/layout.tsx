@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Inter } from 'next/font/google';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ToastProvider } from '@/hooks/useToast';
@@ -9,6 +10,7 @@ import { LocaleProvider } from '@/hooks/useLocale';
 import { ToastDisplay } from '@/components/layout/ToastDisplay';
 import { Footer } from '@/components/layout/Footer';
 import { PageTransition } from '@/components/layout/PageTransition';
+import { ServiceWorkerRegistration } from '@/components/layout/ServiceWorkerRegistration';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
 import { LOCALE_INIT_SCRIPT, getDefaultLocale, getDirection } from '@/lib/i18n';
 import { validateFrontendEnv } from '@/lib/env';
@@ -26,7 +28,10 @@ export const metadata: Metadata = {
   description: 'Open-source community finance network powered by the Stellar blockchain.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Set by src/proxy.ts. The CSP only allows inline scripts carrying it.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
   return (
     // The pre-paint scripts below set the theme class and the `lang`/`dir`
     // attributes on this element, so the server markup and the hydrated markup
@@ -34,8 +39,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang={defaultLocale} dir={defaultDirection} suppressHydrationWarning>
       <head>
         {/* Both run before first paint to avoid a flash of the wrong palette or direction. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }} />
       </head>
       <body className={inter.className}>
         <SWRProvider>
@@ -48,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </ErrorBoundary>
                   <Footer />
                   <ToastDisplay />
+                  <ServiceWorkerRegistration />
                 </AuthProvider>
               </ToastProvider>
             </LocaleProvider>

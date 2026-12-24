@@ -72,7 +72,7 @@
 .score {
   font-weight: 700;
   font-size: 0.9rem;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
 }
 
 .state {

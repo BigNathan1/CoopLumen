@@ -132,7 +132,7 @@ describeIf('PUT /api/v1/communities/:id (update, not found, unauthorized)', () =
     });
 
     it('updates community settings as admin', async () => {
-      const settings = { maxMembers: 100, requiresApproval: true };
+      const settings = { loanLimit: 100, inviteMode: 'request' };
       const res = await request(app)
         .put(`/api/v1/communities/${testCommunityId}`)
         .set('Authorization', authHeader(adminIssuer))
@@ -143,7 +143,7 @@ describeIf('PUT /api/v1/communities/:id (update, not found, unauthorized)', () =
     });
 
     it('updates settings along with name and description', async () => {
-      const settings = { votingPeriod: 7 };
+      const settings = { votingPeriodDays: 7 };
       const res = await request(app)
         .put(`/api/v1/communities/${testCommunityId}`)
         .set('Authorization', authHeader(adminIssuer))
@@ -167,6 +167,24 @@ describeIf('PUT /api/v1/communities/:id (update, not found, unauthorized)', () =
 
       expect(res.status).toBe(200);
       expect(res.body.data.description).toBe('Updated by treasurer');
+    });
+
+    it('rejects an unknown settings key', async () => {
+      const res = await request(app)
+        .put(`/api/v1/communities/${testCommunityId}`)
+        .set('Authorization', authHeader(adminIssuer))
+        .send({ settings: { maxMembers: 100 } });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('does not let a treasurer change settings', async () => {
+      const res = await request(app)
+        .put(`/api/v1/communities/${testCommunityId}`)
+        .set('Authorization', authHeader(treasurer))
+        .send({ settings: { ltvLimit: 0.3 } });
+
+      expect(res.status).toBe(403);
     });
 
     it('preserves fields not included in update request', async () => {

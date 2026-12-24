@@ -8,6 +8,9 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { KycStatusBadge } from '@/components/profile/KycStatusBadge';
+import { WorldIdVerification } from '@/components/profile/WorldIdVerification';
+import { TrustlinesSection } from '@/components/profile/TrustlinesSection';
+import { PushNotificationToggle } from '@/components/notifications/PushNotificationToggle';
 import { useBalances, type Balance } from '@/hooks/useBalances';
 import { useKycStatus } from '@/hooks/useKycStatus';
 import { useMemberships, type Membership } from '@/hooks/useMemberships';
@@ -82,6 +85,7 @@ export function ProfileOverview() {
     connected,
     connecting,
     network,
+    networkPassphrase,
     expectedNetwork,
     networkMismatch,
     connect,
@@ -102,7 +106,11 @@ export function ProfileOverview() {
   // Live XLM price for the USD equivalent on each native balance. A failed
   // lookup is non-blocking: the row simply renders without a USD line.
   const { data: priceData } = useXlmPrice();
-  const { data: kycData } = useKycStatus(connected ? publicKey : null);
+  const {
+    data: kycData,
+    isLoading: kycLoading,
+    mutate: mutateKyc,
+  } = useKycStatus(connected ? publicKey : null);
 
   if (!connected || !publicKey) {
     return (
@@ -225,6 +233,23 @@ export function ProfileOverview() {
         )}
       </Card>
 
+      <WorldIdVerification
+        address={publicKey}
+        worldId={kycData?.worldId}
+        isStatusLoading={kycLoading}
+        onVerified={() => void mutateKyc?.()}
+      />
+
+      <TrustlinesSection
+        publicKey={publicKey}
+        memberships={memberships}
+        networkPassphrase={networkPassphrase}
+        networkMismatch={networkMismatch}
+        onTrustlineAdded={() => {
+          void mutate();
+        }}
+      />
+
       <Card className={styles.card}>
         <h2 className={styles.sectionTitle}>Communities</h2>
 
@@ -268,6 +293,7 @@ export function ProfileOverview() {
           </ul>
         )}
       </Card>
+      <PushNotificationToggle />
     </div>
   );
 }
