@@ -18,7 +18,9 @@ import { MemoInput, buildMemo } from './memo';
 import { TimeBoundsInput, applyTimeBounds } from './timeBounds';
 import { invalidateBalanceCache } from '../cache/balances';
 import { withSequenceRetry } from './sequenceCache';
-import { toStellarError } from './errors';
+import { toStellarError, StellarTimeoutError } from './errors';
+
+export { StellarTimeoutError };
 
 type StellarNetwork = 'testnet' | 'mainnet';
 
@@ -106,6 +108,58 @@ export const HORIZON_RETRY_CONFIG = {
 } as const;
 
 const RETRYABLE_HORIZON_STATUS_CODES = new Set([429, 503]);
+
+export interface StellarTimeoutConfig {
+  /** Per-request timeout for Horizon calls, in milliseconds. */
+  horizonRequestTimeoutMs: number;
+  /** Per-request timeout for Soroban RPC calls, in milliseconds. */
+  sorobanRequestTimeoutMs: number;
+}
+
+export interface StellarRetryConfig {
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+}
+
+/** Reads timeout configuration from the environment, with sane defaults. */
+export function readTimeoutConfig(): StellarTimeoutConfig {
+  return {
+    horizonRequestTimeoutMs: Number(process.env.STELLAR_HORIZON_TIMEOUT_MS ?? 10_000),
+    sorobanRequestTimeoutMs: Number(process.env.STELLAR_SOROBAN_TIMEOUT_MS ?? 15_000),
+  };
+}
+
+/** Reads retry configuration from the environment, falling back to the defaults. */
+export function readRetryConfig(): StellarRetryConfig {
+  return {
+    maxAttempts: Number(process.env.HORIZON_MAX_ATTEMPTS ?? HORIZON_RETRY_CONFIG.maxAttempts),
+    baseDelayMs: Number(process.env.HORIZON_BASE_DELAY_MS ?? HORIZON_RETRY_CONFIG.baseDelayMs),
+    maxDelayMs: Number(process.env.HORIZON_MAX_DELAY_MS ?? HORIZON_RETRY_CONFIG.maxDelayMs),
+  };
+}
+
+/**
+ * Bounds one upstream call by `timeoutMs`, rejecting with a 504
+ * `StellarTimeoutError` when it is exceeded. Uses `AbortSignal.timeout`, whose
+ * timer is internal and unref'd: nothing is left pending once the call settles,
+ * and a slow call cannot keep the process alive.
+ */
+export function withDeadline<T>(
+  operationName: string,
+  timeoutMs: number,
+  request: () => Promise<T>
+): Promise<T> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new StellarTimeoutError(operationName, timeoutMs));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve()
+      .then(request)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
 
 interface HorizonErrorShape {
   response?: {
@@ -225,7 +279,9 @@ class StellarServiceClass {
 
     let simulation: SorobanRpc.Api.SimulateTransactionResponse;
     try {
-      simulation = await this.sorobanServer.simulateTransaction(tx);
+      simulation = await this.withSorobanTimeout('simulateTransaction', () =>
+        this.sorobanServer.simulateTransaction(tx)
+      );
     } catch (error) {
       logger.warn(`Soroban simulation for ${method} failed`, { method, error });
       throw new StellarNetworkError(
@@ -337,7 +393,9 @@ class StellarServiceClass {
     }
 
     try {
-      const response = await this.sorobanServer.sendTransaction(transaction);
+      const response = await this.withSorobanTimeout('sendTransaction', () =>
+        this.sorobanServer.sendTransaction(transaction)
+      );
 
       if (response.status === 'ERROR') {
         logger.warn('Soroban sendTransaction returned ERROR', {
@@ -383,7 +441,68 @@ class StellarServiceClass {
   }
 
   async call<T>(operationName: string, request: () => Promise<T>): Promise<T> {
-    return this.withRetry(operationName, request);
+    const { horizonRequestTimeoutMs } = readTimeoutConfig();
+    // The timeout bounds each attempt; a timed-out attempt has no HTTP status,
+    // so it is not retried.
+    return this.withRetry(operationName, () =>
+      withDeadline(operationName, horizonRequestTimeoutMs, request)
+    );
+  }
+
+  /**
+   * Wraps an idempotent read with a per-request timeout and jittered retry.
+   * Transaction submission goes through `submitTransaction`, which never
+   * retries, so a failed submission is never replayed.
+   */
+  private async withRetry<T>(operationName: string, request: () => Promise<T>): Promise<T> {
+    const { maxAttempts, baseDelayMs, maxDelayMs } = readRetryConfig();
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await request();
+      } catch (error) {
+        const horizonError = error as HorizonErrorShape;
+        const status = horizonError.response?.status;
+
+        if (!status || !RETRYABLE_HORIZON_STATUS_CODES.has(status)) {
+          throw error;
+        }
+
+        if (attempt === maxAttempts) {
+          logger.warn(
+            `Stellar Horizon operation ${operationName} failed with status ${status} after max attempts (${maxAttempts}); giving up.`,
+            { operationName, status, attempts: attempt }
+          );
+          throw error;
+        }
+
+        const retryAfterHeader = readRetryAfterHeader(horizonError.response?.headers);
+        const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
+
+        let delayMs: number;
+        if (retryAfterMs !== null) {
+          delayMs = retryAfterMs;
+        } else {
+          const exponentialBase = baseDelayMs * Math.pow(2, attempt - 1);
+          // Add full jitter: random value between 0 and exponentialBase
+          const jittered = Math.random() * exponentialBase;
+          delayMs = Math.min(maxDelayMs, jittered);
+        }
+
+        logger.info(
+          `Stellar Horizon operation ${operationName} returned status ${status}; retrying in ${Math.round(delayMs)}ms (attempt ${attempt}/${maxAttempts}).`,
+          { operationName, status, attempt, delayMs }
+        );
+
+        await sleep(delayMs);
+      }
+    }
+
+    throw new Error(`Stellar operation ${operationName} exhausted all retry attempts.`);
+  }
+
+  /** Bounds a Soroban RPC call by its configured request timeout (504 on expiry). */
+  private withSorobanTimeout<T>(operationName: string, request: () => Promise<T>): Promise<T> {
+    return withDeadline(operationName, readTimeoutConfig().sorobanRequestTimeoutMs, request);
   }
 
   async loadAccount(publicKey: string): Promise<Horizon.AccountResponse> {
@@ -450,7 +569,10 @@ class StellarServiceClass {
   async submitTransaction(
     transaction: Parameters<Horizon.Server['submitTransaction']>[0]
   ): Promise<Horizon.HorizonApi.SubmitTransactionResponse> {
-    return this.withRetry('submitTransaction', () => this.server.submitTransaction(transaction));
+    // Never retried: a replayed submission is not idempotent from the caller's view.
+    return withDeadline('submitTransaction', readTimeoutConfig().horizonRequestTimeoutMs, () =>
+      this.server.submitTransaction(transaction)
+    );
   }
 
   async getAccountBalance(publicKey: string): Promise<Horizon.HorizonApi.BalanceLine[]> {
@@ -561,51 +683,6 @@ class StellarServiceClass {
 
     return cancel;
   }
-
-  private async withRetry<T>(operationName: string, request: () => Promise<T>): Promise<T> {
-    for (let attempt = 1; attempt <= HORIZON_RETRY_CONFIG.maxAttempts; attempt += 1) {
-      try {
-        return await request();
-      } catch (error) {
-        const horizonError = error as HorizonErrorShape;
-        const status = horizonError.response?.status;
-
-        if (!status || !RETRYABLE_HORIZON_STATUS_CODES.has(status)) {
-          throw error;
-        }
-
-        if (attempt === HORIZON_RETRY_CONFIG.maxAttempts) {
-          logger.warn(
-            `Stellar Horizon operation ${operationName} failed with status ${status} after max attempts (${HORIZON_RETRY_CONFIG.maxAttempts}); giving up.`,
-            { operationName, status, attempts: attempt }
-          );
-          throw error;
-        }
-
-        const retryAfterHeader = readRetryAfterHeader(horizonError.response?.headers);
-        const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
-
-        let delayMs: number;
-        if (retryAfterMs !== null) {
-          delayMs = retryAfterMs;
-        } else {
-          const exponentialBase = HORIZON_RETRY_CONFIG.baseDelayMs * Math.pow(2, attempt - 1);
-          // Add full jitter: random value between 0 and exponentialBase
-          const jittered = Math.random() * exponentialBase;
-          delayMs = Math.min(HORIZON_RETRY_CONFIG.maxDelayMs, jittered);
-        }
-
-        logger.info(
-          `Stellar Horizon operation ${operationName} returned status ${status}; retrying in ${Math.round(delayMs)}ms (attempt ${attempt}/${HORIZON_RETRY_CONFIG.maxAttempts}).`,
-          { operationName, status, attempt, delayMs }
-        );
-
-        await sleep(delayMs);
-      }
-    }
-
-    throw new Error(`Stellar operation ${operationName} exhausted all retry attempts.`);
-  }
 }
 
 export const StellarService = new StellarServiceClass();
@@ -664,14 +741,19 @@ export async function executeProposalOnChain(
     .build();
 
   const server = StellarService.getSorobanServer();
-  const simulation = await server.simulateTransaction(transaction);
+  const sorobanTimeoutMs = readTimeoutConfig().sorobanRequestTimeoutMs;
+  const simulation = await withDeadline('simulateTransaction', sorobanTimeoutMs, () =>
+    server.simulateTransaction(transaction)
+  );
   if (SorobanRpc.Api.isSimulationError(simulation)) {
     throw new StellarNetworkError(`Proposal execution simulation failed: ${simulation.error}`);
   }
 
   const prepared = SorobanRpc.assembleTransaction(transaction, simulation).build();
   prepared.sign(signer);
-  const response = await server.sendTransaction(prepared);
+  const response = await withDeadline('sendTransaction', sorobanTimeoutMs, () =>
+    server.sendTransaction(prepared)
+  );
 
   if (response.status === 'ERROR') {
     throw new StellarNetworkError(
