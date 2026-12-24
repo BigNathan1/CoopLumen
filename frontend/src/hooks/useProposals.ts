@@ -1,11 +1,16 @@
 import useSWR from 'swr';
 import { api } from '../lib/api';
+import type { paths } from '@/lib/api-types';
 import type { Proposal, ProposalStatus } from './useProposal';
 
 export type { Proposal, ProposalStatus };
 
+type ProposalsListResponse = NonNullable<
+  paths['/api/v1/proposals']['get']['responses'][200]['content']['application/json']['data']
+>;
+
 export interface UseProposalsResult {
-  data: Proposal[] | undefined;
+  data: ProposalsListResponse | undefined;
   error: unknown;
   isLoading: boolean;
   refresh: () => void;

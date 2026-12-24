@@ -9,6 +9,7 @@ import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { KycStatusBadge } from '@/components/profile/KycStatusBadge';
 import { TrustlinesSection } from '@/components/profile/TrustlinesSection';
+import { PushNotificationToggle } from '@/components/notifications/PushNotificationToggle';
 import { useBalances, type Balance } from '@/hooks/useBalances';
 import { useKycStatus } from '@/hooks/useKycStatus';
 import { useMemberships, type Membership } from '@/hooks/useMemberships';
@@ -280,6 +281,7 @@ export function ProfileOverview() {
           </ul>
         )}
       </Card>
+      <PushNotificationToggle />
     </div>
   );
 }
