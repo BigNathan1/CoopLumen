@@ -52,34 +52,46 @@ export function retentionConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Re
   };
 }
 
+const RETENTION_LOCK =
+  "SELECT pg_try_advisory_xact_lock(hashtext('cooplumen:retention')) AS locked";
+
 /**
  * Deletes rows matching `where` in batches of `batchSize` until a batch comes
- * back short. Each batch is its own statement, so locks are held briefly.
+ * back short. Each batch is its own short transaction that first takes the
+ * retention advisory lock, so a batch's row locks are released as soon as it
+ * commits instead of being held for the whole sweep.
+ *
+ * Returns the rows deleted and whether every batch got the lock. A batch that
+ * cannot take the lock means another instance is sweeping, so this run stops.
  * Table/column names come only from the fixed call sites below.
  */
 async function deleteInBatches(
-  client: PoolClient,
   table: string,
   keyColumn: string,
   where: string,
   days: number,
   batchSize: number
-): Promise<number> {
+): Promise<{ deleted: number; locked: boolean }> {
   let deleted = 0;
   for (;;) {
-    const result = await client.query(
-      `DELETE FROM ${table}
-        WHERE ${keyColumn} IN (
-          SELECT ${keyColumn} FROM ${table}
-           WHERE ${where}
-           ORDER BY created_at
-           LIMIT $2
-        )`,
-      [days, batchSize]
-    );
-    const count = result.rowCount ?? 0;
+    const count = await db.transaction(async (client: PoolClient) => {
+      const { rows } = await client.query<{ locked: boolean }>(RETENTION_LOCK);
+      if (!rows[0]?.locked) return null;
+      const result = await client.query(
+        `DELETE FROM ${table}
+          WHERE ${keyColumn} IN (
+            SELECT ${keyColumn} FROM ${table}
+             WHERE ${where}
+             ORDER BY created_at
+             LIMIT $2
+          )`,
+        [days, batchSize]
+      );
+      return result.rowCount ?? 0;
+    });
+    if (count === null) return { deleted, locked: false };
     deleted += count;
-    if (count < batchSize) return deleted;
+    if (count < batchSize) return { deleted, locked: true };
   }
 }
 
@@ -95,39 +107,37 @@ async function deleteInBatches(
  * 5-minute TTL and are pruned on issue (see api/routes/auth.ts) — so there is
  * nothing to sweep for them here.
  *
- * Safe on several instances: the whole run holds a transaction-level advisory
- * lock taken with `pg_try_advisory_xact_lock`; an instance that cannot take
- * the lock skips the run instead of queueing behind it. The job is idempotent
- * — a second run immediately after deletes nothing.
+ * Safe on several instances: every batch takes a transaction-level advisory
+ * lock with `pg_try_advisory_xact_lock`, and an instance that cannot take it
+ * stops instead of queueing behind it. The job is idempotent — a second run
+ * immediately after deletes nothing.
  */
 export async function runRetentionJob(
   config: RetentionConfig = retentionConfigFromEnv()
 ): Promise<RetentionResult> {
-  return db.transaction(async (client) => {
-    const { rows } = await client.query<{ locked: boolean }>(
-      "SELECT pg_try_advisory_xact_lock(hashtext('cooplumen:retention')) AS locked"
-    );
-    if (!rows[0]?.locked) {
-      return { ran: false, idempotencyKeysDeleted: 0, notificationsDeleted: 0 };
-    }
+  const keys = await deleteInBatches(
+    'idempotency_keys',
+    'key',
+    "created_at < NOW() - ($1 || ' days')::interval",
+    config.idempotencyKeyDays,
+    config.batchSize
+  );
+  if (!keys.locked && keys.deleted === 0) {
+    return { ran: false, idempotencyKeysDeleted: 0, notificationsDeleted: 0 };
+  }
+  const notifications = keys.locked
+    ? await deleteInBatches(
+        'notifications',
+        'id',
+        "read_at IS NOT NULL AND read_at < NOW() - ($1 || ' days')::interval",
+        config.readNotificationDays,
+        config.batchSize
+      )
+    : { deleted: 0, locked: false };
 
-    const idempotencyKeysDeleted = await deleteInBatches(
-      client,
-      'idempotency_keys',
-      'key',
-      "created_at < NOW() - ($1 || ' days')::interval",
-      config.idempotencyKeyDays,
-      config.batchSize
-    );
-    const notificationsDeleted = await deleteInBatches(
-      client,
-      'notifications',
-      'id',
-      "read_at IS NOT NULL AND read_at < NOW() - ($1 || ' days')::interval",
-      config.readNotificationDays,
-      config.batchSize
-    );
-
-    return { ran: true, idempotencyKeysDeleted, notificationsDeleted };
-  });
+  return {
+    ran: true,
+    idempotencyKeysDeleted: keys.deleted,
+    notificationsDeleted: notifications.deleted,
+  };
 }

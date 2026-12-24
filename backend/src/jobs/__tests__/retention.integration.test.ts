@@ -99,4 +99,22 @@ describeIf('retention job (integration)', () => {
       notificationsDeleted: 0,
     });
   });
+
+  it('skips and deletes nothing while another instance holds the lock', async () => {
+    await seed();
+    const other = await pool.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query("SELECT pg_advisory_xact_lock(hashtext('cooplumen:retention'))");
+
+      const result = await runRetentionJob(CONFIG);
+
+      expect(result).toEqual({ ran: false, idempotencyKeysDeleted: 0, notificationsDeleted: 0 });
+      const keys = await client.query('SELECT key FROM idempotency_keys');
+      expect(keys.rowCount).toBe(4);
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+  });
 });

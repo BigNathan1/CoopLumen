@@ -57,6 +57,15 @@ describe('runRetentionJob', () => {
     expect(deletes[3].params).toEqual([90, 2]);
   });
 
+  it('commits each batch in its own transaction so row locks are short-lived', async () => {
+    mockClient(true, [2, 2, 1, 0]);
+
+    await runRetentionJob({ idempotencyKeyDays: 30, readNotificationDays: 90, batchSize: 2 });
+
+    // Three idempotency batches and one notifications batch, one transaction each.
+    expect(mockDb.transaction).toHaveBeenCalledTimes(4);
+  });
+
   it('is idempotent: a run with nothing old deletes nothing', async () => {
     mockClient(true, [0, 0]);
 
