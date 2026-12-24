@@ -103,6 +103,62 @@ describe('StellarService', () => {
   });
 });
 
+describe('timeouts and retries', () => {
+  const originalTimeout = process.env.STELLAR_HORIZON_TIMEOUT_MS;
+
+  afterEach(() => {
+    if (originalTimeout === undefined) {
+      delete process.env.STELLAR_HORIZON_TIMEOUT_MS;
+    } else {
+      process.env.STELLAR_HORIZON_TIMEOUT_MS = originalTimeout;
+    }
+    jest.restoreAllMocks();
+  });
+
+  it('rejects a slow idempotent read with a 504 StellarTimeoutError', async () => {
+    process.env.STELLAR_HORIZON_TIMEOUT_MS = '50';
+    const operationMock = jest.fn().mockReturnValue(new Promise<never>(() => {}));
+
+    await expect(StellarService.call('testOp', operationMock)).rejects.toMatchObject({
+      status: 504,
+      code: 'STELLAR_TIMEOUT',
+    });
+    expect(operationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries an idempotent read then succeeds', async () => {
+    process.env.STELLAR_HORIZON_TIMEOUT_MS = '1000';
+    const operationMock = jest
+      .fn()
+      .mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': '0' } } })
+      .mockResolvedValueOnce('success');
+
+    jest.spyOn(global, 'setTimeout').mockImplementation(((
+      callback: (...args: unknown[]) => void
+    ) => {
+      callback();
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout);
+
+    const result = await StellarService.call('testOp', operationMock);
+    expect(result).toBe('success');
+    expect(operationMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('never retries a transaction submission', async () => {
+    process.env.STELLAR_HORIZON_TIMEOUT_MS = '1000';
+    const server = StellarService.getServer();
+    const submitMock = jest
+      .spyOn(server, 'submitTransaction')
+      .mockRejectedValue({ response: { status: 429 }, message: 'rate limited' });
+
+    await expect(StellarService.submitTransaction({} as never)).rejects.toMatchObject({
+      response: { status: 429 },
+    });
+    expect(submitMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('StellarService.getNetworkPassphrase', () => {
   const originalEnv = process.env.STELLAR_NETWORK;
 
