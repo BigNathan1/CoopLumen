@@ -1,4 +1,5 @@
 import express, { NextFunction, Request, Response, Application } from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
 import { docsRouter } from './api/routes/docs';
@@ -11,6 +12,7 @@ import { csrfProtection } from './api/middleware/csrf';
 import { db } from './db';
 import { StellarService } from './contracts/stellar';
 import { auditStateChange } from './api/middleware/auditLog';
+import { redisCache } from './cache/redis';
 import { metricsHandler, metricsMiddleware } from './observability/metrics';
 import { buildStellarToml } from './api/utils/sep10';
 
@@ -63,6 +65,22 @@ app.use(
   })
 );
 app.use(cors({ origin: process.env.FRONTEND_URL ?? 'http://localhost:3000' }));
+
+// Compress eligible responses using the client's supported encoding (Brotli,
+// gzip or deflate). Small responses and event streams are left alone: SSE must
+// flush each event immediately.
+app.use(
+  compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      const contentType = res.getHeader('Content-Type');
+      if (typeof contentType === 'string' && contentType.includes('text/event-stream')) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  })
+);
 // Captures the exact bytes received so webhook signature verification can
 // HMAC over the same payload the client signed, before JSON parsing/
 // re-serialization has a chance to change its byte representation.
@@ -88,25 +106,59 @@ app.use(requestLogger);
 app.use(auditStateChange);
 app.use(metricsMiddleware);
 
-const healthHandler = (_req: Request, res: Response, next: NextFunction): void => {
-  Promise.allSettled([db.ping(), StellarService.ping()])
-    .then(([dbResult, stellarResult]) => {
-      const dbOk = dbResult.status === 'fulfilled' && dbResult.value;
-      const stellarOk = stellarResult.status === 'fulfilled' && stellarResult.value;
-      res.status(dbOk ? 200 : 503).json({
-        status: dbOk ? 'ok' : 'degraded',
-        db: dbOk ? 'ok' : 'error',
-        stellar: stellarOk ? 'ok' : 'error',
-        uptime: Math.floor(process.uptime()),
-        version: '0.1.0',
-      });
-    })
-    .catch(next);
+type HealthDependency = 'ok' | 'error' | 'not-configured';
+
+/** Liveness probe: the process is up, no dependencies are checked. */
+const liveHandler = (_req: Request, res: Response): void => {
+  res.status(200).json({
+    status: 'ok',
+    uptime: Math.floor(process.uptime()),
+    version: '0.1.0',
+  });
+};
+
+/**
+ * Readiness probe: the database is required; Redis and Horizon are reported
+ * but never fail readiness on their own (they are optional dependencies).
+ */
+const readyHandler = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const [dbResult, stellarResult] = await Promise.allSettled([db.ping(), StellarService.ping()]);
+    const dbOk = dbResult.status === 'fulfilled' && dbResult.value === true;
+    const stellarOk = stellarResult.status === 'fulfilled' && stellarResult.value === true;
+
+    // Redis is optional: reported, but never fails readiness on its own.
+    let redisStatus: HealthDependency = 'not-configured';
+    if (redisCache.isConfigured()) {
+      try {
+        await redisCache.sendCommand(['PING']);
+        redisStatus = 'ok';
+      } catch {
+        redisStatus = 'error';
+      }
+    }
+
+    const ready = dbOk;
+    res.status(ready ? 200 : 503).json({
+      status: ready ? 'ok' : 'degraded',
+      db: dbOk ? 'ok' : 'error',
+      stellar: stellarOk ? 'ok' : 'error',
+      redis: redisStatus,
+      uptime: Math.floor(process.uptime()),
+      version: '0.1.0',
+    });
+  } catch (err) {
+    next(err);
+  }
 };
 
 // Health checks stay unversioned so infra probes have a stable path.
-app.get('/health', healthHandler);
-app.get('/api/health', healthHandler);
+// /health is an alias of /health/ready, which is what deploy scripts and the
+// container HEALTHCHECK should wait on. /health/live is dependency-free.
+app.get('/health/live', liveHandler);
+app.get('/health/ready', readyHandler);
+app.get('/health', readyHandler);
+app.get('/api/health', readyHandler);
 
 // Prometheus scrape endpoint (unversioned, like the health probes).
 app.get('/metrics', metricsHandler);

@@ -1,6 +1,12 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import { PoolClient } from 'pg';
 import { db } from '../../db';
+import { logger } from '../../utils/logger';
+import {
+  getConfiguredKycProvider,
+  KycDiscoveryError,
+  KycProviderConfig,
+} from '../../services/kycDiscovery';
 import { requireAuth } from '../middleware/auth';
 import { validateBody, validateParams } from '../middleware/validate';
 import {
@@ -22,6 +28,46 @@ function toPublicStatus(status: StoredKycStatus | undefined): PublicKycStatus {
   if (status === 'pending' || status === 'submitted') return 'pending';
   return 'rejected';
 }
+
+function getDiscoveryErrorResponse(error: KycDiscoveryError): { status: number; message: string } {
+  if (error.code === 'NOT_CONFIGURED') {
+    return { status: 503, message: 'KYC provider is not configured' };
+  }
+  if (error.code === 'TIMEOUT') {
+    return { status: 504, message: 'KYC provider discovery timed out' };
+  }
+  return { status: error.status, message: 'Unable to discover KYC provider configuration' };
+}
+
+/** Returns the discovered SEP-12 KYC server and web auth endpoint from stellar.toml. */
+kycRouter.get(
+  '/provider',
+  async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const provider = await getConfiguredKycProvider();
+      res.json({
+        data: {
+          anchorDomain: provider.anchorDomain,
+          kycServer: provider.kycServer,
+          kycServerSource: provider.kycServerSource,
+          webAuthEndpoint: provider.webAuthEndpoint,
+          discoveredAt: provider.discoveredAt,
+        },
+      });
+    } catch (error) {
+      if (error instanceof KycDiscoveryError) {
+        logger.warn('KYC provider discovery failed', {
+          code: error.code,
+          error: error.message,
+        });
+        const { status, message } = getDiscoveryErrorResponse(error);
+        res.status(status).json({ data: null, error: message });
+        return;
+      }
+      next(error);
+    }
+  }
+);
 
 interface WorldIdStatus {
   verified: boolean;
@@ -173,6 +219,25 @@ kycRouter.post(
       return;
     }
 
+    let discoveredProvider: KycProviderConfig | null = null;
+    if (input.provider === 'sep12' && process.env.KYC_ANCHOR_DOMAIN?.trim()) {
+      try {
+        discoveredProvider = await getConfiguredKycProvider();
+      } catch (error) {
+        if (error instanceof KycDiscoveryError) {
+          logger.warn('KYC provider discovery failed during initiation', {
+            code: error.code,
+            error: error.message,
+          });
+          const { status, message } = getDiscoveryErrorResponse(error);
+          res.status(status).json({ data: null, error: message });
+          return;
+        }
+        next(error);
+        return;
+      }
+    }
+
     try {
       const result = await db.transaction((client) => initiateKyc(client, input));
       res.status(result.started ? 201 : 200).json({
@@ -183,6 +248,12 @@ kycRouter.post(
           status: 'pending',
           provider: result.record.provider,
           initiatedAt: result.record.updated_at,
+          ...(discoveredProvider
+            ? {
+                kycServer: discoveredProvider.kycServer,
+                webAuthEndpoint: discoveredProvider.webAuthEndpoint,
+              }
+            : {}),
         },
       });
     } catch (error) {

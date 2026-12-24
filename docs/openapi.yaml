@@ -45,8 +45,129 @@ tags:
     description: Wallet sign-in (challenge, signature, session cookie)
   - name: Analytics
     description: Aggregated loan metrics per community
+  - name: Health
+    description: Liveness and readiness probes
 
 paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: |
+        Reports that the service process is up. No dependencies are checked, so
+        this is safe to use as a Kubernetes liveness probe. A database blip must
+        not trigger a container restart.
+      operationId: getHealthLive
+      responses:
+        '200':
+          description: The service process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, uptime, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                    example: ok
+                  uptime:
+                    type: integer
+                    example: 123
+                  version:
+                    type: string
+                    example: 0.1.0
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: |
+        Reports whether the service is ready to serve traffic. The database is
+        required; Redis and Horizon are reported but never fail readiness on
+        their own. Use this (or the /health alias) for readiness probes and
+        deploy scripts.
+      operationId: getHealthReady
+      responses:
+        '200':
+          description: The service is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, db, stellar, redis, uptime, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                    example: ok
+                  db:
+                    type: string
+                    enum: [ok, error]
+                    example: ok
+                  stellar:
+                    type: string
+                    enum: [ok, error]
+                    example: ok
+                  redis:
+                    type: string
+                    enum: [ok, error, not-configured]
+                    example: ok
+                  uptime:
+                    type: integer
+                    example: 123
+                  version:
+                    type: string
+                    example: 0.1.0
+        '503':
+          description: The service is not ready (database unavailable).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, db, uptime, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [degraded]
+                    example: degraded
+                  db:
+                    type: string
+                    enum: [error]
+                    example: error
+                  stellar:
+                    type: string
+                    example: ok
+                  redis:
+                    type: string
+                    example: ok
+                  uptime:
+                    type: integer
+                    example: 123
+                  version:
+                    type: string
+                    example: 0.1.0
+  /health:
+    get:
+      tags: [Health]
+      summary: Readiness probe (alias)
+      description: Alias of /health/ready, kept for deploy scripts.
+      operationId: getHealth
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthReady'
+        '503':
+          $ref: '#/components/responses/HealthNotReady'
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Readiness probe (versioned alias)
+      description: Alias of /health/ready under the /api prefix.
+      operationId: getApiHealth
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthReady'
+        '503':
+          $ref: '#/components/responses/HealthNotReady'
   /api/v1/multisig/community/{communityId}/signers/build:
     post:
       tags: [MultiSig]
@@ -512,6 +633,56 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: Address is already verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502':
+          description: The anchor's stellar.toml could not be fetched or is invalid (sep12 with `KYC_ANCHOR_DOMAIN` set)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '504':
+          description: Fetching the anchor's stellar.toml timed out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/kyc/provider:
+    get:
+      tags: [KYC]
+      summary: Get the discovered KYC provider
+      description: Returns the SEP-12 KYC server and SEP-10 web auth endpoint discovered from `https://<KYC_ANCHOR_DOMAIN>/.well-known/stellar.toml` (SEP-1). `KYC_SERVER` is used when present, otherwise `TRANSFER_SERVER`. Results are cached for `KYC_DISCOVERY_TTL_MS`.
+      responses:
+        '200':
+          description: Discovered provider configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required:
+                      [anchorDomain, kycServer, kycServerSource, webAuthEndpoint, discoveredAt]
+                    properties:
+                      anchorDomain: { type: string }
+                      kycServer: { type: string, format: uri }
+                      kycServerSource: { type: string, enum: [KYC_SERVER, TRANSFER_SERVER] }
+                      webAuthEndpoint: { type: string, format: uri }
+                      discoveredAt: { type: string, format: date-time }
+        '502':
+          description: The anchor's stellar.toml could not be fetched or is invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: KYC_ANCHOR_DOMAIN is not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '504':
+          description: Fetching the anchor's stellar.toml timed out
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2899,6 +3070,64 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    HealthReady:
+      description: The service is ready.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, db, stellar, redis, uptime, version]
+            properties:
+              status:
+                type: string
+                enum: [ok]
+                example: ok
+              db:
+                type: string
+                enum: [ok, error]
+                example: ok
+              stellar:
+                type: string
+                enum: [ok, error]
+                example: ok
+              redis:
+                type: string
+                enum: [ok, error, not-configured]
+                example: ok
+              uptime:
+                type: integer
+                example: 123
+              version:
+                type: string
+                example: 0.1.0
+    HealthNotReady:
+      description: The service is not ready (database unavailable).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, db, uptime, version]
+            properties:
+              status:
+                type: string
+                enum: [degraded]
+                example: degraded
+              db:
+                type: string
+                enum: [error]
+                example: error
+              stellar:
+                type: string
+                example: ok
+              redis:
+                type: string
+                example: ok
+              uptime:
+                type: integer
+                example: 123
+              version:
+                type: string
+                example: 0.1.0
   schemas:
     MultiSigRequest:
       type: object
@@ -3130,6 +3359,14 @@ components:
             status: { type: string, enum: [pending] }
             provider: { type: string, nullable: true }
             initiatedAt: { type: string, format: date-time }
+            kycServer:
+              type: string
+              format: uri
+              description: SEP-12 KYC server discovered from the anchor's stellar.toml. Present only for `sep12` when `KYC_ANCHOR_DOMAIN` is set.
+            webAuthEndpoint:
+              type: string
+              format: uri
+              description: SEP-10 web auth endpoint discovered from the anchor's stellar.toml. Present only alongside `kycServer`.
     AuthLogoutResponse:
       type: object
       properties:
