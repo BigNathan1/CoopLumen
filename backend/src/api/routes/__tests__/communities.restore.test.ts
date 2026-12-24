@@ -65,6 +65,11 @@ describe('POST /api/v1/communities/:id/restore', () => {
     expect(sql).toContain('deleted_at = NULL');
     expect(sql).toContain('deleted_at IS NOT NULL');
     expect(params).toEqual([communityId, 30]);
+
+    const audit = mockDb.query.mock.calls.find(([text]) =>
+      String(text).includes('INSERT INTO audit_log')
+    );
+    expect(audit?.[1]).toEqual(expect.arrayContaining(['community.restored', communityId]));
   });
 
   it('uses the configured grace period', async () => {

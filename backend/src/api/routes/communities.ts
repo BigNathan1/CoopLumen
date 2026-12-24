@@ -26,6 +26,7 @@ import {
   getCommunitiesQuerySchema,
 } from '../schemas/community';
 import { getRestoreGraceDays } from '../utils/restoreGrace';
+import { recordAudit } from '../utils/audit';
 import { checkInviteUsability, generateInviteToken, hashInviteToken } from '../utils/inviteToken';
 
 export const communityRouter: Router = Router();
@@ -510,6 +511,23 @@ communityRouter.put(
         };
       });
 
+      await recordAudit(req, {
+        action: 'community.updated',
+        resourceType: 'community',
+        resourceId: community.id,
+        communityId: community.id,
+        before: {
+          ...(name !== undefined && { name: community.name }),
+          ...(description !== undefined && { description: community.description }),
+          ...(settings !== undefined && { settings: community.settings }),
+        },
+        after: {
+          ...(name !== undefined && { name: updated.name }),
+          ...(description !== undefined && { description: updated.description }),
+          ...(settings !== undefined && { settings: updated.settings }),
+        },
+      });
+
       res.json({ data: updated });
     } catch (err) {
       if (isDuplicateCommunityNameError(err)) {
@@ -561,6 +579,13 @@ communityRouter.delete(
         res.status(404).json({ data: null, error: 'Community not found' });
         return;
       }
+      await recordAudit(req, {
+        action: 'community.deleted',
+        resourceType: 'community',
+        resourceId: result[0].id,
+        communityId: result[0].id,
+        after: { deleted: true },
+      });
       res.json({ data: { id: result[0].id, deleted: true } });
     } catch (err) {
       next(err);
@@ -600,6 +625,13 @@ communityRouter.post(
         [req.params.id, graceDays]
       );
       if (restored.length > 0) {
+        await recordAudit(req, {
+          action: 'community.restored',
+          resourceType: 'community',
+          resourceId: restored[0].id,
+          communityId: restored[0].id,
+          after: { deleted: false },
+        });
         res.json({ data: { id: restored[0].id, restored: true } });
         return;
       }
@@ -727,6 +759,13 @@ communityRouter.post(
          RETURNING stellar_address, role, joined_at`,
         [req.params.id, stellarAddress, role ?? 'member']
       );
+      await recordAudit(req, {
+        action: 'member.added',
+        resourceType: 'member',
+        resourceId: stellarAddress,
+        communityId: req.params.id,
+        after: { role: result[0].role },
+      });
       res.status(201).json({ data: result[0] });
     } catch (err) {
       next(err);
@@ -793,17 +832,33 @@ communityRouter.put(
       }
 
       const { role } = req.body as { role: string };
-      const result = await db.query<{ stellar_address: string; role: string; joined_at: string }>(
-        `UPDATE members SET role = $1
-         WHERE community_id = $2 AND stellar_address = $3 AND deleted_at IS NULL
-         RETURNING stellar_address, role, joined_at`,
+      const result = await db.query<{
+        stellar_address: string;
+        role: string;
+        joined_at: string;
+        previous_role: string;
+      }>(
+        `UPDATE members AS m SET role = $1
+           FROM (SELECT role FROM members
+                  WHERE community_id = $2 AND stellar_address = $3 AND deleted_at IS NULL) AS prev
+         WHERE m.community_id = $2 AND m.stellar_address = $3 AND m.deleted_at IS NULL
+         RETURNING m.stellar_address, m.role, m.joined_at, prev.role AS previous_role`,
         [role, req.params.id, req.params.address]
       );
       if (result.length === 0) {
         res.status(404).json({ data: null, error: 'Member not found' });
         return;
       }
-      res.json({ data: result[0] });
+      const { previous_role: previousRole, ...member } = result[0];
+      await recordAudit(req, {
+        action: 'member.role_changed',
+        resourceType: 'member',
+        resourceId: member.stellar_address,
+        communityId: req.params.id,
+        before: { role: previousRole },
+        after: { role: member.role },
+      });
+      res.json({ data: member });
     } catch (err) {
       next(err);
     }
@@ -832,16 +887,24 @@ communityRouter.delete(
         return;
       }
 
-      const result = await db.query<{ stellar_address: string }>(
+      const result = await db.query<{ stellar_address: string; role?: string }>(
         `UPDATE members SET deleted_at = NOW()
          WHERE community_id = $1 AND stellar_address = $2 AND deleted_at IS NULL
-         RETURNING stellar_address`,
+         RETURNING stellar_address, role`,
         [req.params.id, req.params.address]
       );
       if (result.length === 0) {
         res.status(404).json({ data: null, error: 'Member not found' });
         return;
       }
+      await recordAudit(req, {
+        action: 'member.removed',
+        resourceType: 'member',
+        resourceId: result[0].stellar_address,
+        communityId: req.params.id,
+        before: { role: result[0].role ?? null },
+        after: { removed: true },
+      });
       res.json({ data: { stellar_address: result[0].stellar_address, removed: true } });
     } catch (err) {
       next(err);
