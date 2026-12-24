@@ -149,7 +149,9 @@ export function Tooltip({
     } as TriggerProps);
   } else {
     trigger = (
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- handlers only show and hide the description; there is no action to expose as a role
       <span
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- plain text needs a tab stop for keyboard users to reach its tooltip
         tabIndex={0}
         aria-describedby={open ? tooltipId : undefined}
         onFocus={show}
