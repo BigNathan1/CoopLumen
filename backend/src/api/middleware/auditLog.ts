@@ -16,8 +16,7 @@ export function auditStateChange(req: Request, res: Response, next: NextFunction
     if (res.statusCode < 200 || res.statusCode >= 400) return;
     const resource = resourceFromPath(req.originalUrl);
     const routePath = (req.route as { path?: string } | undefined)?.path;
-    const headerRequestId = res.getHeader('x-request-id');
-    const requestId = typeof headerRequestId === 'string' ? headerRequestId : null;
+    const requestId = req.id ?? null;
     // Suites that mock the pool without a query method still exercise the
     // route; skipping the write keeps the audit trail non-fatal there.
     if (typeof db.query !== 'function') return;
