@@ -43,7 +43,7 @@ export function usePushNotifications(): PushNotificationsState {
     setPermission(currentPermission());
     if (!isSupported) return undefined;
 
-    (async () => {
+    void (async () => {
       try {
         const registration = await navigator.serviceWorker.getRegistration('/sw.js');
         if (cancelled || !registration) return;

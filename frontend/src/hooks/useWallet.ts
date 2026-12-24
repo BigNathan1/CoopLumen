@@ -166,7 +166,7 @@ export function useWallet() {
   // this site, at which point `getAddress()` can be read back without a
   // fresh prompt.
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const { isAllowed, getAddress } = await import('@stellar/freighter-api');
         const { isAllowed: allowed } = await isAllowed();
@@ -219,7 +219,10 @@ export function useWallet() {
           return { ...s, network, networkPassphrase };
         });
       });
-    })();
+    })().catch(() => {
+      // Watching is best-effort: without it the wallet stays connected, but
+      // changes made inside Freighter are not picked up until a reconnect.
+    });
 
     return () => {
       cancelled = true;
