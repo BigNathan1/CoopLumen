@@ -23,21 +23,21 @@ jest.mock('@worldcoin/idkit', () => ({
     lastWidgetProps = props;
     const open = () => {
       if (widgetBehavior === 'error') {
-        props.onError?.({
+        void props.onError?.({
           code: 'verification_rejected' as IErrorState['code'],
           message: 'Verification was cancelled in World App.',
         });
         return;
       }
       if (widgetBehavior === 'error-no-message') {
-        props.onError?.({
+        void props.onError?.({
           code: 'generic_error' as IErrorState['code'],
         });
         return;
       }
       void Promise.resolve(props.handleVerify?.(MOCK_PROOF))
         .then(() => {
-          props.onSuccess(MOCK_PROOF);
+          void props.onSuccess(MOCK_PROOF);
         })
         .catch(() => {
           // Real IDKitWidget catches errors thrown by handleVerify and displays
