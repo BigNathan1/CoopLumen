@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-// @ts-expect-error js-yaml lacks local type definitions
 import yaml from 'js-yaml';
 
 type ImageServices = { services?: Record<string, { image?: string }> };
