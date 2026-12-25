@@ -206,9 +206,7 @@ describe('CommunityTransactions', () => {
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument();
   });
 
-  it('links explorer URLs to the configured network', () => {
-    const original = process.env.NEXT_PUBLIC_STELLAR_NETWORK;
-    process.env.NEXT_PUBLIC_STELLAR_NETWORK = 'MAINNET';
+  it('links each row to the in-app transaction detail page', () => {
     mockCommunity(undefined);
     mockTransactions({
       data: { items: [item], meta: { total: 1, page: 1, limit: 20, pages: 1 } },
@@ -218,9 +216,7 @@ describe('CommunityTransactions', () => {
 
     expect(screen.getByRole('link', { name: /View transaction/ })).toHaveAttribute(
       'href',
-      expect.stringContaining('/explorer/mainnet/tx/')
+      expect.stringMatching(/^\/transactions\/[^/]+$/)
     );
-
-    process.env.NEXT_PUBLIC_STELLAR_NETWORK = original;
   });
 });

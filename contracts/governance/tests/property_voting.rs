@@ -55,6 +55,8 @@ struct Model {
     /// delegator -> delegatee
     delegation: Vec<Option<usize>>,
     used: Vec<bool>,
+    /// voter -> (votes_for, weight) of the ballot they cast themselves
+    ballots: Vec<Option<(bool, i128)>>,
     votes_for: i128,
     votes_against: i128,
 }
@@ -66,6 +68,7 @@ impl Model {
             balances,
             delegation: std::vec![None; n],
             used: std::vec![false; n],
+            ballots: std::vec![None; n],
             votes_for: 0,
             votes_against: 0,
         }
@@ -92,9 +95,26 @@ impl Model {
     }
 
     /// Mirrors `cast_vote`. Returns whether the contract should accept.
+    /// A voter may change their own ballot to the other choice during the
+    /// voting period; the original weight moves across, and repeating the
+    /// same choice is rejected.
     fn cast_vote(&mut self, voter: usize, votes_for: bool) -> bool {
         if self.delegation[voter].is_some() {
             return false;
+        }
+        if let Some((previous, weight)) = self.ballots[voter] {
+            if previous == votes_for {
+                return false;
+            }
+            if previous {
+                self.votes_for -= weight;
+                self.votes_against += weight;
+            } else {
+                self.votes_against -= weight;
+                self.votes_for += weight;
+            }
+            self.ballots[voter] = Some((votes_for, weight));
+            return true;
         }
         let mut represented = std::vec![voter];
         represented.extend(self.delegators_of(voter));
@@ -108,6 +128,7 @@ impl Model {
         for &i in &represented {
             self.used[i] = true;
         }
+        self.ballots[voter] = Some((votes_for, weight));
         if votes_for {
             self.votes_for += weight;
         } else {
