@@ -2,12 +2,18 @@ import { Request, Response, Router, NextFunction } from 'express';
 import { Keypair } from '@stellar/stellar-sdk';
 import {
   buildSponsoredTrustline,
+  buildUnsignedSetTrustlineFlags,
   buildUnsignedTrustline,
   hasTrustline,
 } from '../../contracts/trustlines';
-import { buildSponsoredTrustlineSchema, buildTrustlineSchema } from '../schemas/trustline';
-import { requireAuth } from '../middleware/auth';
+import {
+  buildSponsoredTrustlineSchema,
+  buildTrustlineFlagsSchema,
+  buildTrustlineSchema,
+} from '../schemas/trustline';
+import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimiter } from '../middleware/rateLimit';
+import { validateBody } from '../middleware/validate';
 import { mapHorizonError } from '../utils/horizonError';
 import { db } from '../../db';
 import { logger } from '../../utils/logger';
@@ -243,6 +249,54 @@ trustlineRouter.post(
         return;
       }
       next(error);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/trustlines/build-flags
+ * Builds an unsigned `setTrustLineFlags` transaction so a community admin or
+ * treasurer can approve or revoke a member's trustline on an AUTH_REQUIRED asset.
+ */
+trustlineRouter.post(
+  '/build-flags',
+  requireAuth,
+  validateBody(buildTrustlineFlagsSchema),
+  requireRole(['admin', 'treasurer']),
+  async (req: Request, res: Response): Promise<void> => {
+    const {
+      issuerPublicKey,
+      trustorPublicKey,
+      assetCode,
+      authorized,
+      authorizedToMaintainLiabilities,
+      clawbackEnabled,
+    } = req.body as {
+      issuerPublicKey: string;
+      trustorPublicKey: string;
+      assetCode: string;
+      authorized?: boolean;
+      authorizedToMaintainLiabilities?: boolean;
+      clawbackEnabled?: boolean;
+    };
+
+    try {
+      const xdr = await buildUnsignedSetTrustlineFlags({
+        issuerPublicKey,
+        trustorPublicKey,
+        assetCode,
+        flags: {
+          ...(authorized !== undefined && { authorized }),
+          ...(authorizedToMaintainLiabilities !== undefined && {
+            authorizedToMaintainLiabilities,
+          }),
+          ...(clawbackEnabled !== undefined && { clawbackEnabled }),
+        },
+      });
+      res.status(200).json({ data: { xdr } });
+    } catch (error) {
+      const mapped = mapHorizonError(error);
+      res.status(mapped.status).json({ data: null, error: mapped.message });
     }
   }
 );

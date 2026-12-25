@@ -188,6 +188,8 @@ tokenRouter.post(
         assetCode,
         distributorPublicKey,
         amount,
+        authRequired,
+        authRevocable,
         homeDomain,
         memo,
         clawbackEnabled,
@@ -196,6 +198,8 @@ tokenRouter.post(
         assetCode: string;
         distributorPublicKey: string;
         amount: string;
+        authRequired?: boolean;
+        authRevocable?: boolean;
         homeDomain?: string;
         memo?: string;
         clawbackEnabled?: boolean;
@@ -206,6 +210,8 @@ tokenRouter.post(
         assetCode,
         distributorPublicKey,
         amount,
+        ...(authRequired !== undefined && { authRequired }),
+        ...(authRevocable !== undefined && { authRevocable }),
         ...(homeDomain !== undefined && { homeDomain }),
         memo,
         ...(clawbackEnabled !== undefined ? { clawbackEnabled } : {}),

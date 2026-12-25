@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { MemberName } from '@/components/ui/MemberName';
 import { MemberDisplayNameEditor } from './MemberDisplayNameEditor';
 import { PaginationInner } from '@/components/ui/Pagination';
+import { useTranslation } from '@/hooks/useLocale';
 import styles from './MemberList.module.css';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -25,11 +26,11 @@ const ROLE_VARIANT: Record<string, BadgeVariant> = {
   observer: 'neutral',
 };
 
-const ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin',
-  treasurer: 'Treasurer',
-  member: 'Member',
-  observer: 'Observer',
+const ROLE_LABEL_KEY: Record<string, string> = {
+  admin: 'community.roleAdmin',
+  treasurer: 'community.roleTreasurer',
+  member: 'community.roleMember',
+  observer: 'community.roleObserver',
 };
 
 export interface MemberListProps {
@@ -167,11 +168,13 @@ export function MemberList({
   totalPages: providedTotalPages,
   role,
   onPageChange,
-  ariaLabel = 'Community members',
+  ariaLabel,
   editCommunityId,
   viewerAddress,
   viewerRole,
 }: MemberListProps) {
+  const { t } = useTranslation();
+  const resolvedAriaLabel = ariaLabel ?? t('community.communityMembers');
   const editorCommunityId = editCommunityId ?? communityId;
   // Resolve the source of truth for member data
   const suppliedMembers = members ?? data ?? initialMembers ?? initialData;
@@ -308,7 +311,7 @@ export function MemberList({
   // Loading skeleton
   if (effectiveLoading) {
     return (
-      <section className={styles.section} aria-label={ariaLabel}>
+      <section className={styles.section} aria-label={resolvedAriaLabel}>
         <h2 className={styles.heading}>Members</h2>
         <ul className={styles.list} aria-label="Members loading">
           {Array.from({ length: 3 }, (_, i) => (
@@ -317,7 +320,7 @@ export function MemberList({
                 variant="circle"
                 size={40}
                 decorative={i !== 0}
-                label={i === 0 ? 'Loading members' : undefined}
+                label={i === 0 ? t('community.loadingMembers') : undefined}
               />
               <div className={styles.skeletonText}>
                 <LoadingSkeleton variant="text" width="60%" decorative />
@@ -332,15 +335,15 @@ export function MemberList({
 
   if (effectiveError) {
     return (
-      <section className={styles.section} aria-label={ariaLabel}>
+      <section className={styles.section} aria-label={resolvedAriaLabel}>
         <h2 className={styles.heading}>Members</h2>
-        <Alert variant="error" title="Could not load members">
+        <Alert variant="error" title={t('community.couldNotLoadMembers')}>
           {effectiveError.message}
         </Alert>
         {/* Only a load this component made itself can be retried here. */}
         {!error && (
           <Button variant="secondary" size="sm" onClick={() => setRetry((count) => count + 1)}>
-            Try again
+            {t('community.tryAgain')}
           </Button>
         )}
       </section>
@@ -349,37 +352,40 @@ export function MemberList({
 
   if (visibleMembers.length === 0 && !hasLocalData && !communityId) {
     return (
-      <section className={styles.section} aria-label={ariaLabel}>
+      <section className={styles.section} aria-label={resolvedAriaLabel}>
         <h2 className={styles.heading}>Members</h2>
-        <EmptyState title="No members yet" message="This community has no members to display." />
+        <EmptyState title={t('community.noMembersYet')} message={t('community.noMembersMessage')} />
       </section>
     );
   }
 
   if (hasLocalData && localMembers.length === 0) {
     return (
-      <section className={styles.section} aria-label={ariaLabel}>
+      <section className={styles.section} aria-label={resolvedAriaLabel}>
         <h2 className={styles.heading}>Members</h2>
-        <EmptyState title="No members yet" message="This community has no members to display." />
+        <EmptyState title={t('community.noMembersYet')} message={t('community.noMembersMessage')} />
       </section>
     );
   }
 
   if (!hasLocalData && remoteMembers.length === 0) {
     return (
-      <section className={styles.section} aria-label={ariaLabel}>
+      <section className={styles.section} aria-label={resolvedAriaLabel}>
         <h2 className={styles.heading}>Members</h2>
-        <EmptyState title="No members yet" message="This community has no members to display." />
+        <EmptyState title={t('community.noMembersYet')} message={t('community.noMembersMessage')} />
       </section>
     );
   }
 
   // Populated list
   return (
-    <section className={styles.section} aria-label={ariaLabel}>
+    <section className={styles.section} aria-label={resolvedAriaLabel}>
       <h2 className={styles.heading}>
-        Members{' '}
-        <span className={styles.count} aria-label={`${visibleMembers.length} members`}>
+        {t('community.members')}{' '}
+        <span
+          className={styles.count}
+          aria-label={t('community.membersCount', { count: visibleMembers.length })}
+        >
           {visibleMembers.length}
         </span>
       </h2>
@@ -400,9 +406,11 @@ export function MemberList({
               <time
                 className={styles.joinedAt}
                 dateTime={member.joined_at}
-                aria-label={`Joined ${new Date(member.joined_at).toLocaleDateString()}`}
+                aria-label={t('community.joinedAria', {
+                  date: new Date(member.joined_at).toLocaleDateString(),
+                })}
               >
-                Joined {new Date(member.joined_at).toLocaleDateString()}
+                {t('community.joined')} {new Date(member.joined_at).toLocaleDateString()}
               </time>
             </div>
             {editorCommunityId && viewerAddress && (
@@ -417,10 +425,10 @@ export function MemberList({
             <Badge
               variant={ROLE_VARIANT[member.role] ?? 'neutral'}
               size="sm"
-              srLabel="Role: "
+              srLabel={t('community.roleLabel')}
               className={styles.role}
             >
-              {ROLE_LABEL[member.role] ?? member.role}
+              {ROLE_LABEL_KEY[member.role] ? t(ROLE_LABEL_KEY[member.role]) : member.role}
             </Badge>
           </li>
         ))}
@@ -430,7 +438,7 @@ export function MemberList({
         <div className={styles.pagination}>
           <PaginationInner totalPages={totalPages} pagination={pagination} />
           <p className={styles.pageStatus} aria-live="polite">
-            Page {activePage} of {totalPages}
+            {t('community.pageXofY', { currentPage: activePage, totalPages })}
           </p>
         </div>
       )}

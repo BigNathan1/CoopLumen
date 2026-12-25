@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, type Path } from 'react-hook-form';
 import { api, isApiError } from '@/lib/api';
-import { setSchemaFieldErrors } from '@/lib/formErrors';
+import { setSchemaFieldErrors, translateFieldErrors } from '@/lib/formErrors';
 import {
   updateCommunitySchema,
   parseWithFieldErrors,
@@ -12,9 +12,9 @@ import {
 import { Form, FormError, FormField, FormSubmit } from '@/components/ui/Form';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
+import { useTranslation } from '@/hooks/useLocale';
 import styles from './EditCommunityForm.module.css';
 
-/** The community fields needed to render the edit form. */
 export interface EditableCommunity {
   id?: string;
   name: string;
@@ -30,27 +30,17 @@ export interface EditCommunityFormValues {
   description: string;
 }
 
-/** Short alias for consumers that use the component's value type directly. */
 export type EditCommunityValues = EditCommunityFormValues;
 
 export interface EditCommunityFormProps {
-  /** Existing community used to pre-populate the form. */
   community?: EditableCommunity;
-  /** Alias for `community`, useful when data comes from a route loader. */
   initialCommunity?: EditableCommunity;
-  /** Explicit route id used by the default PUT callback. */
   communityId?: string;
-  /** Overrides individual initial values (primarily for controlled test/story use). */
   defaultValues?: Partial<EditCommunityFormValues>;
-  /** Persists a validated update. Defaults to the community PUT endpoint. */
   onSubmit?: (values: UpdateCommunityInput) => unknown | Promise<unknown>;
-  /** Alias for `onSubmit`. */
   onSave?: (values: UpdateCommunityInput) => unknown | Promise<unknown>;
-  /** Called after the update succeeds. */
   onSuccess?: (community: unknown) => void;
-  /** Alias for `onSuccess`. */
   onUpdated?: (community: unknown) => void;
-  /** Invoked by the optional cancel button. */
   onCancel?: () => void;
   submitLabel?: string;
   className?: string;
@@ -85,13 +75,6 @@ function valuesFromResult(
   return { name, description };
 }
 
-/**
- * Edit form for the mutable community profile.
- *
- * Asset identity is intentionally read-only: the backend's update contract
- * permits name, description, and settings changes, while changing an issuer or
- * asset code would invalidate the community's on-chain identity.
- */
 export function EditCommunityForm({
   community,
   initialCommunity,
@@ -102,9 +85,11 @@ export function EditCommunityForm({
   onSuccess,
   onUpdated,
   onCancel,
-  submitLabel = 'Save changes',
+  submitLabel,
   className,
 }: EditCommunityFormProps): React.JSX.Element {
+  const { t, locale } = useTranslation();
+  const label = submitLabel ?? t('community.saveChanges');
   const record = community ?? initialCommunity;
   const defaultName = defaultValues?.name;
   const defaultDescription = defaultValues?.description;
@@ -121,8 +106,6 @@ export function EditCommunityForm({
   });
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // SWR-style route data can arrive after the first render. Resetting the form
-  // here makes the component useful both as a route form and as a direct form.
   useEffect(() => {
     if (record) {
       form.reset(initialValues);
@@ -136,12 +119,14 @@ export function EditCommunityForm({
 
     const parsed = parseWithFieldErrors(updateCommunitySchema, {
       name: values.name,
-      // An empty value is an intentional clear. The backend represents a
-      // missing description as null rather than an empty string.
       description: values.description.trim() || null,
     });
     if (!parsed.success) {
-      const firstField = setSchemaFieldErrors(form.setError, parsed.errors, EDIT_FORM_FIELDS);
+      const firstField = setSchemaFieldErrors(
+        form.setError,
+        translateFieldErrors(parsed.errors, locale),
+        EDIT_FORM_FIELDS
+      );
       if (firstField) form.setFocus(firstField as Path<EditCommunityFormValues>);
       return;
     }
@@ -168,7 +153,7 @@ export function EditCommunityForm({
           description: typeof parsed.data.description === 'string' ? parsed.data.description : '',
         })
       );
-      setSuccessMessage('Community changes saved.');
+      setSuccessMessage(t('community.communityChangesSaved'));
     } catch (error) {
       if (isApiError(error) && error.details.length > 0) {
         const firstField = setSchemaFieldErrors(
@@ -179,14 +164,14 @@ export function EditCommunityForm({
         if (firstField) form.setFocus(firstField as Path<EditCommunityFormValues>);
         return;
       }
-      throw new Error(errorMessage(error, 'Unable to save community changes. Please try again.'));
+      throw new Error(errorMessage(error, t('community.unableToSaveCommunityChanges')));
     }
   };
 
   if (!record) {
     return (
-      <Alert variant="error" title="Community unavailable">
-        We could not load the community details. Refresh the page and try again.
+      <Alert variant="error" title={t('community.communityUnavailable')}>
+        {t('community.communityNotLoaded')}
       </Alert>
     );
   }
@@ -204,13 +189,13 @@ export function EditCommunityForm({
       <Form<EditCommunityFormValues>
         form={form}
         onSubmit={handleSubmit}
-        aria-label="Edit community"
+        aria-label={t('community.editCommunity')}
         className={styles.form}
       >
         <FormField<EditCommunityFormValues>
           name="name"
-          label="Community name"
-          description="Choose a name between 2 and 64 characters."
+          label={t('community.communityName')}
+          description={t('community.communityNameDescription')}
           required
         >
           {(field) => <input {...field} type="text" autoComplete="organization" maxLength={64} />}
@@ -218,19 +203,19 @@ export function EditCommunityForm({
 
         <FormField<EditCommunityFormValues>
           name="description"
-          label="Description"
-          description="Update the description shown to community members."
+          label={t('community.communityDescription')}
+          description={t('community.communityDescriptionDescription')}
         >
           {(field) => <textarea {...field} rows={5} maxLength={500} />}
         </FormField>
 
         <dl className={styles.identity} aria-label="Community asset identity">
           <div>
-            <dt>Asset code</dt>
+            <dt>{t('community.assetCode')}</dt>
             <dd>{assetCode ?? '—'}</dd>
           </div>
           <div>
-            <dt>Asset issuer</dt>
+            <dt>{t('community.assetIssuer')}</dt>
             <dd className={styles.address}>{assetIssuer ?? '—'}</dd>
           </div>
         </dl>
@@ -242,10 +227,10 @@ export function EditCommunityForm({
         )}
         <FormError />
         <div className={styles.actions}>
-          <FormSubmit pendingLabel="Saving…">{submitLabel}</FormSubmit>
+          <FormSubmit pendingLabel={t('community.saving')}>{label}</FormSubmit>
           {onCancel && (
             <Button type="button" variant="secondary" onClick={onCancel}>
-              Cancel
+              {t('common.cancel')}
             </Button>
           )}
         </div>
