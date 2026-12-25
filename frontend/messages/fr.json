@@ -102,5 +102,48 @@
       "range": "Saisissez une valeur comprise entre {min} et {max}.",
       "min": "Saisissez une valeur d'au moins {min}."
     }
+  },
+  "signing": {
+    "title": "Vérifier la transaction",
+    "subtitle": "Vérifiez chaque détail attentivement avant d'approuver dans votre portefeuille.",
+    "loading": "Décodage des détails de la transaction…",
+    "decodeError": "Impossible de décoder cette transaction.",
+    "networkMismatchTitle": "Réseau différent",
+    "networkMismatchBody": "Cette transaction cible {txNetwork}, mais CoopLumen est configuré pour {appNetwork}. Ne signez que si vous savez pourquoi.",
+    "sourceLabel": "Compte source",
+    "networkLabel": "Réseau",
+    "feeLabel": "Frais de réseau",
+    "feeValue": "{xlm} XLM ({stroops} stroops)",
+    "memoLabel": "Mémo",
+    "memoWithType": "{type} : {value}",
+    "noMemo": "Aucun",
+    "feeBumpNotice": "Frais augmentés par {feeSource} (frais externes : {feeXlm} XLM)",
+    "operationsTitle": "Opérations ({count})",
+    "noOperations": "Aucune opération trouvée dans cette transaction.",
+    "opTypeLabel": "Type",
+    "opAssetLabel": "Actif",
+    "opAmountLabel": "Montant",
+    "opDestinationLabel": "Destination",
+    "opSourceLabel": "Source de l'opération",
+    "opTypes": {
+      "payment": "Paiement",
+      "createAccount": "Créer un compte",
+      "changeTrust": "Modifier la ligne de confiance",
+      "pathPaymentStrictSend": "Paiement par chemin (envoi strict)",
+      "pathPaymentStrictReceive": "Paiement par chemin (réception stricte)",
+      "accountMerge": "Fusion de comptes",
+      "manageData": "Gérer les données",
+      "setOptions": "Définir les options",
+      "bumpSequence": "Augmenter la séquence",
+      "unknown": "Opération inconnue"
+    },
+    "networks": {
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "unknown": "Réseau inconnu"
+    },
+    "confirmButton": "Confirmer et signer",
+    "signingButton": "En attente du portefeuille…",
+    "cancelButton": "Annuler"
   }
 }
