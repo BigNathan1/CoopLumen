@@ -117,7 +117,14 @@ export async function calculateReputationScore(
   const defaults = Number(counts?.defaults ?? 0);
   const score = computeReputationScore({ totalLoans, onTimeRepayments, defaults });
 
-  await queryRows(client, UPSERT_SQL, [address, communityId, score, totalLoans, onTimeRepayments, defaults]);
+  await queryRows(client, UPSERT_SQL, [
+    address,
+    communityId,
+    score,
+    totalLoans,
+    onTimeRepayments,
+    defaults,
+  ]);
 
   return { score, totalLoans, onTimeRepayments, defaults };
 }

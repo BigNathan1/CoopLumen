@@ -85,7 +85,7 @@ optional `Idempotency-Key` header handled by
 `backend/src/api/middleware/idempotency.ts`:
 
 - the first request claims `(caller, key)` in `idempotency_keys`
-  (migration `033_idempotency_caller_scope.sql`) with `state = 'in_flight'`
+  (migration `042_idempotency_caller_scope.sql`) with `state = 'in_flight'`
   and runs normally;
 - a repeat with the **same body** replays the stored response — same status,
   same body, no repeated side effect;

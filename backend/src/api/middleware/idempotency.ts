@@ -18,9 +18,14 @@ import { logger } from '../../utils/logger';
  *  - a repeat while the original is **still running** → `409`;
  *  - a key is scoped to the authenticated address (`req.auth.address`), so one
  *    member can never replay another member's response — the primary key in
- *    migration 033 is `(caller, key)`;
+ *    migration 042 is `(caller, key)`;
  *  - only 2xx responses are stored. A 4xx/5xx releases the key so a corrected
- *    retry can run.
+ *    retry can run;
+ *  - a request that ends without a JSON response (an error past the error
+ *    handler, `res.send`/`res.end`, or a dropped connection) releases the key
+ *    when the response closes, and an `in_flight` row older than
+ *    `IN_FLIGHT_TTL_SECONDS` (a crashed process) can be claimed again, so a
+ *    key is never stuck answering 409.
  *
  * Requests without the header are untouched, so existing clients keep working.
  * Retention of old keys is deliberately out of scope (separate issue).
@@ -28,6 +33,9 @@ import { logger } from '../../utils/logger';
 
 /** Maximum accepted `Idempotency-Key` length (matches the column semantics). */
 const KEY_MAX_LENGTH = 255;
+
+/** Age after which an `in_flight` claim is treated as abandoned and reclaimable. */
+export const IN_FLIGHT_TTL_SECONDS = 300;
 
 /** Resolves the address a key is scoped to. Returning null answers 401. */
 export type IdempotencyCaller = (req: Request) => string | null | undefined;
@@ -89,9 +97,14 @@ async function claimKey(
   const inserted = await db.query<{ key: string }>(
     `INSERT INTO idempotency_keys (caller, key, endpoint, request_hash, state)
      VALUES ($1, $2, $3, $4, 'in_flight')
-     ON CONFLICT (caller, key) DO NOTHING
+     ON CONFLICT (caller, key) DO UPDATE SET
+       endpoint = EXCLUDED.endpoint,
+       request_hash = EXCLUDED.request_hash,
+       created_at = NOW()
+     WHERE idempotency_keys.state = 'in_flight'
+       AND idempotency_keys.created_at < NOW() - make_interval(secs => $5)
      RETURNING key`,
-    [caller, key, endpoint, requestHash]
+    [caller, key, endpoint, requestHash, IN_FLIGHT_TTL_SECONDS]
   );
   if (inserted.length > 0) return null;
 
@@ -102,6 +115,15 @@ async function claimKey(
     [caller, key]
   );
   return existing ?? null;
+}
+
+/** Deletes this request's in-flight claim so the key can be used again. */
+function releaseKey(caller: string, key: string): Promise<unknown> {
+  return db.query(
+    `DELETE FROM idempotency_keys
+     WHERE caller = $1 AND key = $2 AND state = 'in_flight'`,
+    [caller, key]
+  );
 }
 
 /** Stores a successful response, or releases the key after a failure. */
@@ -127,11 +149,7 @@ function persistOutcome(
   }
   // Non-success: let a corrected retry use the key instead of replaying the
   // failure forever.
-  return db.query(
-    `DELETE FROM idempotency_keys
-     WHERE caller = $1 AND key = $2 AND state = 'in_flight'`,
-    [caller, key]
-  );
+  return releaseKey(caller, key);
 }
 
 /**
@@ -143,7 +161,9 @@ function persistOutcome(
  *   idempotency(), handler);
  * ```
  */
-export function idempotency(options: IdempotencyOptions = {}) {
+export function idempotency(
+  options: IdempotencyOptions = {}
+): (req: Request, res: Response, next: NextFunction) => Promise<void> {
   const resolveCaller = options.caller ?? ((req: Request) => req.auth?.address);
 
   return async function idempotencyMiddleware(
@@ -213,11 +233,20 @@ export function idempotency(options: IdempotencyOptions = {}) {
     // This request owns the key: capture its outcome before the response is
     // written, so a retry that arrives after the client sees success always
     // finds the stored response to replay.
+    let outcomeRecorded = false;
+    res.on('close', () => {
+      if (outcomeRecorded) return;
+      void Promise.resolve(releaseKey(caller, key)).catch((error: unknown) => {
+        logger.error('Failed to release idempotency key', { error, caller, endpoint });
+      });
+    });
+
     const originalJson = res.json.bind(res);
     res.json = ((body: unknown) => {
+      outcomeRecorded = true;
       const outcome = persistOutcome(caller, key, endpoint, requestHash, res.statusCode, body);
       void Promise.resolve(outcome)
-        .catch((error) => {
+        .catch((error: unknown) => {
           logger.error('Failed to store idempotent response', { error, caller, endpoint });
         })
         .finally(() => originalJson(body));

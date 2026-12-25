@@ -37,7 +37,9 @@ function isSameTransfer(a: TransferTokenInput, b: TransferTokenInput): boolean {
 export function useTransferToken() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const retryRef = useRef<{ input: TransferTokenInput; signedXdr: string; key: string } | null>(null);
+  const retryRef = useRef<{ input: TransferTokenInput; signedXdr: string; key: string } | null>(
+    null
+  );
 
   const submit = useCallback(
     async (input: TransferTokenInput, onProgress?: TransferProgressHandler): Promise<string> => {
@@ -96,7 +98,12 @@ export function useTransferToken() {
       } catch (caught) {
         // A 4xx other than the in-flight 409 means the envelope itself is the
         // problem — sign a fresh one on the next attempt.
-        if (isApiError(caught) && caught.status >= 400 && caught.status < 500 && caught.status !== 409) {
+        if (
+          isApiError(caught) &&
+          caught.status >= 400 &&
+          caught.status < 500 &&
+          caught.status !== 409
+        ) {
           retryRef.current = null;
         }
         const message =

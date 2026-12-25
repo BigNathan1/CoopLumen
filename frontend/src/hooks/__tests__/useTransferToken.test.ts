@@ -62,9 +62,12 @@ describe('useTransferToken', () => {
     expect(mockSignTransaction).toHaveBeenCalledWith('unsigned-xdr', {
       networkPassphrase: 'Test SDF Network ; September 2015',
     });
-    expect(post).toHaveBeenNthCalledWith(2, '/api/v1/tokens/transfer', {
-      signedXdr: 'signed-xdr',
-    });
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/tokens/transfer',
+      { signedXdr: 'signed-xdr' },
+      { idempotencyKey: expect.any(String) }
+    );
     expect(mutate).toHaveBeenCalledTimes(1);
     const [filter, , options] = mutate.mock.calls[0] as [
       (key: unknown) => boolean,

@@ -1,5 +1,4 @@
 import { db } from '../db';
-import { PoolClient } from 'pg';
 import { calculateReputationScore } from '../services/reputation';
 import { recordAudit } from '../api/utils/audit';
 

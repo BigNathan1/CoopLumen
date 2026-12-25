@@ -1,11 +1,12 @@
--- Reverses 033_idempotency_caller_scope.sql, restoring the shape 023 created.
+-- Reverses 042_idempotency_caller_scope.sql, restoring the shape 023 created.
 -- The caller/request_hash/state columns hold no data worth preserving: the
 -- table only stores replayed responses for keys that are useless once the
 -- schema reverts.
 
--- In-flight rows have no response to replay and would block the NOT NULL
--- restore below, so they are dropped with the rest of the table's data.
-DELETE FROM idempotency_keys WHERE state = 'in_flight';
+-- In-flight rows would block the NOT NULL restore and two callers' rows with
+-- the same key would block the single-column primary key, so the table's data
+-- is cleared.
+DELETE FROM idempotency_keys;
 
 DROP INDEX IF EXISTS idx_idempotency_keys_created_at;
 

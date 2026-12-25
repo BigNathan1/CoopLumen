@@ -110,7 +110,12 @@ describe('calculateReputationScore', () => {
 
     const result = await calculateReputationScore(client, communityId, address);
 
-    expect(result).toEqual({ score: NEUTRAL_SCORE, totalLoans: 0, onTimeRepayments: 0, defaults: 0 });
+    expect(result).toEqual({
+      score: NEUTRAL_SCORE,
+      totalLoans: 0,
+      onTimeRepayments: 0,
+      defaults: 0,
+    });
   });
 });
 
@@ -130,7 +135,9 @@ describe('recalculateAllReputationScores', () => {
     const count = await recalculateAllReputationScores(client);
 
     expect(count).toBe(2);
-    const upserts = client.calls.filter((call) => call.text.includes('INSERT INTO reputation_scores'));
+    const upserts = client.calls.filter((call) =>
+      call.text.includes('INSERT INTO reputation_scores')
+    );
     expect(upserts).toHaveLength(2);
     expect(upserts[0].params).toEqual(['GONE', 'c1', 100, 1, 1, 0]);
     expect(upserts[1].params).toEqual(['GTWO', 'c2', NEUTRAL_SCORE, 0, 0, 0]);

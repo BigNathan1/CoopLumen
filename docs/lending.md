@@ -61,18 +61,18 @@ CoopLumen Phase 2 enables community members to request, fund, and repay peer-to-
 
 ### `reputation_scores` table
 
-| Column               | Type         | Description                                          |
-| -------------------- | ------------ | ---------------------------------------------------- |
-| `id`                 | UUID         | Primary key                                          |
-| `stellar_address`    | TEXT         | Member's Stellar address                             |
-| `community_id`       | UUID         | Foreign key to `communities(id)` with CASCADE DELETE |
-| `score`              | NUMERIC(5,2) | Computed reputation score (0-100)                    |
+| Column               | Type         | Description                                           |
+| -------------------- | ------------ | ----------------------------------------------------- |
+| `id`                 | UUID         | Primary key                                           |
+| `stellar_address`    | TEXT         | Member's Stellar address                              |
+| `community_id`       | UUID         | Foreign key to `communities(id)` with CASCADE DELETE  |
+| `score`              | NUMERIC(5,2) | Computed reputation score (0-100)                     |
 | `total_loans`        | INTEGER      | Funded loans counted (pending and cancelled excluded) |
-| `on_time_repayments` | INTEGER      | Funded loans fully repaid by `due_at`                |
+| `on_time_repayments` | INTEGER      | Funded loans fully repaid by `due_at`                 |
 | `defaults`           | INTEGER      | Count of defaulted loans (or funded and past due)     |
-| `last_calculated_at` | TIMESTAMPTZ  | When score was last computed                         |
-| `created_at`         | TIMESTAMPTZ  | Creation timestamp                                   |
-| `updated_at`         | TIMESTAMPTZ  | Last update timestamp (auto-maintained)              |
+| `last_calculated_at` | TIMESTAMPTZ  | When score was last computed                          |
+| `created_at`         | TIMESTAMPTZ  | Creation timestamp                                    |
+| `updated_at`         | TIMESTAMPTZ  | Last update timestamp (auto-maintained)               |
 
 **Unique constraint:** `(stellar_address, community_id)`
 

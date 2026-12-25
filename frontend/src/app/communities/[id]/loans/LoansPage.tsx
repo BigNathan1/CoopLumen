@@ -78,6 +78,10 @@ export function LoansPage({ communityId }: { communityId: string }) {
 
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Idempotency-Keys for the repayment and disbursement being attempted (#1086),
+  // declared with the other hooks so they run before the early returns below.
+  const repayKeyRef = useRef<{ loanId: string; amount: string; key: string } | null>(null);
+  const actionKeyRef = useRef<{ id: string; key: string } | null>(null);
 
   const amountInputId = useId();
   const purposeInputId = useId();
@@ -289,7 +293,6 @@ export function LoansPage({ communityId }: { communityId: string }) {
    * Kept while the same loan and amount are retried, dropped on success; a
    * different amount is a different request and gets a fresh key.
    */
-  const repayKeyRef = useRef<{ loanId: string; amount: string; key: string } | null>(null);
   const repayKeyFor = (loanId: string, amount: string): string => {
     const current = repayKeyRef.current;
     if (current && current.loanId === loanId && current.amount === amount) return current.key;
@@ -299,7 +302,6 @@ export function LoansPage({ communityId }: { communityId: string }) {
   };
 
   /** Idempotency-Key for the disbursement currently being confirmed (#1086). */
-  const actionKeyRef = useRef<{ id: string; key: string } | null>(null);
   const actionKeyFor = (loanId: string): string => {
     const current = actionKeyRef.current;
     if (current && current.id === loanId) return current.key;
@@ -331,9 +333,13 @@ export function LoansPage({ communityId }: { communityId: string }) {
       // One Idempotency-Key per repayment attempt (#1086): a retry after a
       // network failure replays the first result instead of repaying twice,
       // while changing the amount is a new attempt with a new key.
-      await api.post<Loan>(`/api/v1/loans/${repayLoan.id}/repay`, { amount }, {
-        idempotencyKey: repayKeyFor(repayLoan.id, amount),
-      });
+      await api.post<Loan>(
+        `/api/v1/loans/${repayLoan.id}/repay`,
+        { amount },
+        {
+          idempotencyKey: repayKeyFor(repayLoan.id, amount),
+        }
+      );
 
       repayKeyRef.current = null;
       setRepayLoan(null);

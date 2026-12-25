@@ -158,9 +158,7 @@ describeIntegration('reputation scoring from loan history (integration)', () => 
     const jobScore = Number(stored.rows[0].score);
 
     // ...must match what the API recomputes for the same history.
-    const res = await request(app).get(
-      `/api/v1/reputation/${borrower}?communityId=${communityId}`
-    );
+    const res = await request(app).get(`/api/v1/reputation/${borrower}?communityId=${communityId}`);
     expect(res.status).toBe(200);
     expect(Number(res.body.data.score)).toBe(jobScore);
     expect(jobScore).toBe(0);

@@ -387,8 +387,16 @@ export async function requestRaw<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<ApiEnvelope<T>> {
-  const { query, body, timeoutMs, auth = true, headers: headerInit, signal, idempotencyKey, ...rest } =
-    options;
+  const {
+    query,
+    body,
+    timeoutMs,
+    auth = true,
+    headers: headerInit,
+    signal,
+    idempotencyKey,
+    ...rest
+  } = options;
 
   const jsonBody = isJsonSerialisable(body);
   const headers = await buildHeaders(headerInit, jsonBody, auth, method);

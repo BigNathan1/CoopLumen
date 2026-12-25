@@ -15,14 +15,14 @@
 -- response_body/status_code become nullable so the in-flight placeholder row
 -- can exist before there is a response to replay.
 
--- Rows written under the old shape have no caller and cannot satisfy the new
--- primary key, so they go; rows already in the new shape survive a re-run.
-DELETE FROM idempotency_keys WHERE caller IS NULL;
-
 ALTER TABLE idempotency_keys
   ADD COLUMN IF NOT EXISTS caller       TEXT,
   ADD COLUMN IF NOT EXISTS request_hash TEXT,
   ADD COLUMN IF NOT EXISTS state        TEXT NOT NULL DEFAULT 'completed';
+
+-- Rows written under the old shape have no caller and cannot satisfy the new
+-- primary key, so they go; rows already in the new shape survive a re-run.
+DELETE FROM idempotency_keys WHERE caller IS NULL OR request_hash IS NULL;
 
 -- The table has no rows (see above), so rebuilding the primary key is safe.
 ALTER TABLE idempotency_keys DROP CONSTRAINT IF EXISTS idempotency_keys_pkey;
