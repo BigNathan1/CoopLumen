@@ -87,13 +87,13 @@
 .phase[data-status='shipping'] .status {
   border-color: color-mix(in srgb, var(--color-secondary) 45%, transparent);
   background: var(--color-secondary-subtle);
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
 }
 
 .phase[data-status='next'] .status {
   border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
   background: var(--color-primary-subtle);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .phaseTitle {

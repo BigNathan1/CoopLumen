@@ -1,4 +1,4 @@
-import { stellarWebhookSchema, kycWebhookSchema } from '../webhook';
+import { kycWebhookSchema, registerWebhookSchema, stellarWebhookSchema } from '../webhook';
 
 const KEY = 'GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR';
 const UUID = '3f1a2b4c-5d6e-4f70-8192-a3b4c5d6e7f8';
@@ -26,15 +26,34 @@ describe('stellarWebhookSchema', () => {
     expect(stellarWebhookSchema.safeParse(VALID_STELLAR).success).toBe(true);
   });
 
-  it.each([
-    'transaction.succeeded',
-    'transaction.failed',
-    'account.created',
-    'trustline.created',
-    'trustline.removed',
-    'payment.received',
-  ])('accepts eventType "%s"', (eventType) => {
-    expect(stellarWebhookSchema.safeParse({ ...VALID_STELLAR, eventType }).success).toBe(true);
+  it.each(['account.created', 'trustline.created', 'trustline.removed', 'payment.received'])(
+    'accepts eventType "%s"',
+    (eventType) => {
+      expect(stellarWebhookSchema.safeParse({ ...VALID_STELLAR, eventType }).success).toBe(true);
+    }
+  );
+
+  describe.each(['transaction.succeeded', 'transaction.failed'])('%s', (eventType) => {
+    const data = { transactionHash: 'a'.repeat(64), sourceAccount: KEY };
+
+    it('accepts an event that identifies its transaction', () => {
+      expect(stellarWebhookSchema.safeParse({ ...VALID_STELLAR, eventType, data }).success).toBe(
+        true
+      );
+    });
+
+    it.each([
+      ['transactionHash', { ...data, transactionHash: 'abc' }],
+      ['sourceAccount', { ...data, sourceAccount: 'GABC' }],
+    ])('rejects an invalid %s', (field, invalidData) => {
+      const result = stellarWebhookSchema.safeParse({
+        ...VALID_STELLAR,
+        eventType,
+        data: invalidData,
+      });
+
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([['data', field]]);
+    });
   });
 
   it('rejects an unknown eventType', () => {
@@ -60,6 +79,17 @@ describe('stellarWebhookSchema', () => {
 
   it('accepts an empty data object', () => {
     expect(stellarWebhookSchema.safeParse({ ...VALID_STELLAR, data: {} }).success).toBe(true);
+  });
+});
+
+describe('registerWebhookSchema', () => {
+  it('drops repeated event types', () => {
+    const parsed = registerWebhookSchema.parse({
+      url: 'https://example.com/hook',
+      eventTypes: ['transaction.failed', 'transaction.failed'],
+    });
+
+    expect(parsed.eventTypes).toEqual(['transaction.failed']);
   });
 });
 

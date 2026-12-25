@@ -66,5 +66,41 @@
     "approvedFeedback": "Ombi limeidhinishwa na mwanachama ameongezwa.",
     "declinedFeedback": "Ombi limekataliwa.",
     "actionError": "Imeshindwa kusasisha ombi la kujiunga."
+  },
+  "communitySettings": {
+    "title": "Mipangilio ya jumuiya",
+    "subtitle": "Viwango vya mikopo, sera ya mialiko na idadi ya idhini zinazohitajika kwa jumuiya hii.",
+    "backToCommunity": "Rudi kwenye jumuiya",
+    "loading": "Inapakia mipangilio ya jumuiya…",
+    "loadError": "Imeshindwa kupakia mipangilio ya jumuiya.",
+    "adminOnlyTitle": "Wasimamizi pekee",
+    "adminOnly": "Ni wasimamizi wa jumuiya pekee wanaoweza kuona au kubadilisha mipangilio hii.",
+    "connectWallet": "Unganisha pochi yako ili kusimamia mipangilio ya jumuiya.",
+    "optionalHint": "Acha wazi ili kutumia chaguo-msingi la jukwaa.",
+    "ltvLimit": "Kikomo cha mkopo dhidi ya dhamana",
+    "ltvLimitHelp": "Mkopo mkubwa zaidi kama sehemu ya dhamana ya mkopaji, kuanzia 0 hadi 1.",
+    "inviteMode": "Viungo vya mwaliko",
+    "inviteModeHelp": "Iwapo anayetumia kiungo cha mwaliko anajiunga mara moja au anaomba idhini.",
+    "inviteModeDefault": "Chaguo-msingi la jukwaa",
+    "inviteModeOpen": "Jiunge mara moja",
+    "inviteModeRequest": "Hitaji idhini ya msimamizi",
+    "threshold": "Idadi ya idhini za saini nyingi",
+    "thresholdHelp": "Idhini zinazohitajika kabla ombi la saini nyingi kutekelezwa (1 hadi 20).",
+    "loanLimit": "Kikomo cha mkopo",
+    "loanLimitHelp": "Kiasi kikubwa zaidi ambacho mwanachama anaweza kukopa kwa mkopo mmoja.",
+    "quorum": "Idadi ya chini ya kura",
+    "quorumHelp": "Sehemu ya wanachama wanaopaswa kupiga kura ili pendekezo lihesabiwe, kuanzia 0 hadi 1.",
+    "votingPeriodDays": "Muda wa kupiga kura (siku)",
+    "votingPeriodDaysHelp": "Muda ambao pendekezo hubaki wazi kwa kura (1 hadi 365).",
+    "save": "Hifadhi mipangilio",
+    "saving": "Inahifadhi…",
+    "saved": "Mipangilio imehifadhiwa.",
+    "saveError": "Imeshindwa kuhifadhi mipangilio. Tafadhali jaribu tena.",
+    "errors": {
+      "number": "Weka namba.",
+      "whole": "Weka namba kamili.",
+      "range": "Weka thamani kati ya {min} na {max}.",
+      "min": "Weka thamani isiyopungua {min}."
+    }
   }
 }

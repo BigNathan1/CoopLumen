@@ -48,6 +48,8 @@ jest.mock('@stellar/stellar-sdk', () => ({
 }));
 
 import app from '../../../app';
+import { db } from '../../../db';
+import { logger } from '../../../utils/logger';
 import { redisCache } from '../../../cache/redis';
 import { StellarService } from '../../../contracts/stellar';
 import {
@@ -156,6 +158,78 @@ describe('POST /api/v1/tokens/transfer', () => {
     expect(response.body).toEqual({ data: { txHash: 'tx-hash-1' } });
     expect(mockRedisClient.del).toHaveBeenCalledWith(`balances:${sourcePublicKey}`);
     expect(mockRedisClient.del).toHaveBeenCalledWith(`balances:${destinationPublicKey}`);
+  });
+
+  describe('payment_sent event', () => {
+    const issuer = `G${'C'.repeat(55)}`;
+    const logWrites = (): unknown[][] =>
+      (db.query as jest.Mock).mock.calls.filter(([sql]) =>
+        String(sql).includes('INSERT INTO transactions_log')
+      );
+    const transfer = (asset: object, submitTransaction: jest.Mock): request.Test => {
+      mockFromXDR.mockReturnValueOnce({
+        fee: 100,
+        source: sourcePublicKey,
+        operations: [
+          { type: 'payment', destination: destinationPublicKey, asset, amount: '2.5000000' },
+        ],
+      });
+      setMockServer({
+        submitTransaction,
+        loadAccount: jest.fn().mockResolvedValue({ balances: [] }),
+      });
+      return request(app).post('/api/v1/tokens/transfer').send({ signedXdr: 'AAAA' });
+    };
+
+    it.each([
+      ['XLM', null, { isNative: (): boolean => true }],
+      ['COOP', issuer, { isNative: (): boolean => false, code: 'COOP', issuer }],
+    ])('is logged for a successful %s transfer', async (assetCode, assetIssuer, asset) => {
+      const response = await transfer(asset, jest.fn().mockResolvedValueOnce({ hash: 'tx-log' }));
+
+      expect(response.status).toBe(200);
+      expect(logWrites()).toHaveLength(1);
+      expect(logWrites()[0][1]).toEqual([
+        assetCode,
+        assetIssuer,
+        sourcePublicKey,
+        'tx-log',
+        JSON.stringify({
+          destination: destinationPublicKey,
+          asset_code: assetCode,
+          asset_issuer: assetIssuer,
+          amount: '2.5000000',
+        }),
+      ]);
+    });
+
+    it('is not logged when the network rejects the payment', async () => {
+      const response = await transfer(
+        { isNative: (): boolean => true },
+        jest.fn().mockRejectedValueOnce({
+          response: { data: { extras: { result_codes: { operations: ['op_no_trust'] } } } },
+        })
+      );
+
+      expect(response.status).toBe(422);
+      expect(logWrites()).toEqual([]);
+    });
+
+    it('does not fail a payment that is already on the ledger when the write fails', async () => {
+      (db.query as jest.Mock).mockRejectedValueOnce(new Error('connection lost'));
+
+      const response = await transfer(
+        { isNative: (): boolean => true },
+        jest.fn().mockResolvedValueOnce({ hash: 'tx-unlogged' })
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ data: { txHash: 'tx-unlogged' } });
+      expect(logger.error).toHaveBeenCalledWith('Failed to log payment_sent event', {
+        txHash: 'tx-unlogged',
+        error: 'connection lost',
+      });
+    });
   });
 
   it('rejects a community-token transfer that exceeds the unverified daily limit', async () => {
@@ -273,7 +347,7 @@ describe('POST /api/v1/tokens/transfer', () => {
     });
   });
 
-  it('retries retryable Horizon failures and eventually succeeds', async () => {
+  it('does not retry a submission that fails with a retryable status (#1088)', async () => {
     const setTimeoutSpy = runTimeoutsImmediately();
     const transaction = {
       fee: 100,
@@ -293,19 +367,21 @@ describe('POST /api/v1/tokens/transfer', () => {
       .fn()
       .mockRejectedValueOnce({ response: { status: 503 } })
       .mockResolvedValueOnce({ hash: 'tx-hash-2' });
-    setMockServer({ submitTransaction });
+    const loadAccount = jest.fn().mockResolvedValueOnce({
+      balances: [{ asset_type: 'native', balance: '1.0000000' }],
+    });
+    setMockServer({ submitTransaction, loadAccount });
 
     const response = await request(app).post('/api/v1/tokens/transfer').send({ signedXdr: 'AAAA' });
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ data: { txHash: 'tx-hash-2' } });
-    expect(submitTransaction).toHaveBeenCalledTimes(2);
-    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), expect.any(Number));
-    expect(setTimeoutSpy.mock.calls[0][1]).toBeGreaterThanOrEqual(0);
-    expect(setTimeoutSpy.mock.calls[0][1]).toBeLessThan(100);
+    // A submission is never replayed: the 503 surfaces and the second
+    // (successful) response is never requested.
+    expect(response.status).toBe(502);
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
   });
 
-  it('returns a 502 when retryable Horizon failures are exhausted', async () => {
+  it('returns a 502 after a single rate-limited submission attempt', async () => {
     const setTimeoutSpy = runTimeoutsImmediately();
     const transaction = {
       fee: 100,
@@ -336,16 +412,8 @@ describe('POST /api/v1/tokens/transfer', () => {
       data: null,
       error: 'Stellar network error: Slow down',
     });
-    expect(submitTransaction).toHaveBeenCalledTimes(4);
-    expect(setTimeoutSpy).toHaveBeenNthCalledWith(1, expect.any(Function), expect.any(Number));
-    expect(setTimeoutSpy.mock.calls[0][1]).toBeGreaterThanOrEqual(0);
-    expect(setTimeoutSpy.mock.calls[0][1]).toBeLessThan(100);
-    expect(setTimeoutSpy).toHaveBeenNthCalledWith(2, expect.any(Function), expect.any(Number));
-    expect(setTimeoutSpy.mock.calls[1][1]).toBeGreaterThanOrEqual(0);
-    expect(setTimeoutSpy.mock.calls[1][1]).toBeLessThan(200);
-    expect(setTimeoutSpy).toHaveBeenNthCalledWith(3, expect.any(Function), expect.any(Number));
-    expect(setTimeoutSpy.mock.calls[2][1]).toBeGreaterThanOrEqual(0);
-    expect(setTimeoutSpy.mock.calls[2][1]).toBeLessThan(400);
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
   });
 
   it('maps unexpected Horizon failures to a user-facing error', async () => {

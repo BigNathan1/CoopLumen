@@ -2,15 +2,9 @@
   "exceptions": [
     {
       "method": "GET",
-      "path": "/health",
+      "path": "/api/docs",
       "kind": "undocumented",
-      "reason": "Unversioned infrastructure readiness probe kept outside the /api/v1 REST contract."
-    },
-    {
-      "method": "GET",
-      "path": "/api/health",
-      "kind": "undocumented",
-      "reason": "Unversioned legacy health probe alias kept for load-balancer compatibility."
+      "reason": "Unversioned HTML page linking to the OpenAPI spec; documentation about the API, not part of the REST contract."
     }
   ]
 }

@@ -5,6 +5,7 @@ export const KNOWN_TABLES = [
   'proposal_delegations',
   'multisig_approvals',
   'compliance_transfers',
+  'kyc_deletion_jobs',
   'kyc_records',
   'idempotency_keys',
   'multisig_requests',
