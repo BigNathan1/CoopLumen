@@ -1,6 +1,7 @@
 'use client';
 
 import { CopyToClipboard } from './CopyToClipboard';
+import { truncateAddress } from '@/lib/format';
 
 export interface MemberNameProps {
   /** Full Stellar address; always reachable on hover and through screen readers. */
@@ -13,12 +14,6 @@ export interface MemberNameProps {
   startLength?: number;
   endLength?: number;
   className?: string;
-}
-
-function shortAddress(address: string, start: number, end: number): string {
-  return address.length > start + end + 1
-    ? `${address.slice(0, start)}…${address.slice(-end)}`
-    : address;
 }
 
 /**
@@ -47,7 +42,7 @@ export function MemberName({
           <span className="sr-only"> (address {address})</span>
         </span>
       ) : (
-        <code title={address}>{shortAddress(address, startLength, endLength)}</code>
+        <code title={address}>{truncateAddress(address, startLength, endLength)}</code>
       )}
       {copyable && (
         <CopyToClipboard value={address} label="Copy address" copiedLabel="Address copied" />

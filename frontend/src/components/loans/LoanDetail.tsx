@@ -3,6 +3,7 @@
 import { useLoan, type LoanDetail } from '@/hooks/useLoans';
 import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { truncateAddress } from '@/lib/format';
 import { LoanActions } from './LoanActions';
 import styles from './LoanDetail.module.css';
 
@@ -21,10 +22,6 @@ const EVENT_COLOR: Record<LoanDetail['events'][0]['event_type'], string> = {
   closed: 'var(--color-secondary)',
   defaulted: 'var(--color-error)',
 };
-
-function shortAddress(address: string): string {
-  return address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
-}
 
 function formatAmount(value: string): string {
   return parseFloat(value).toLocaleString(undefined, {
@@ -94,7 +91,7 @@ export function LoanDetail({ loanId }: LoanDetailProps) {
     <section className={styles.container} aria-labelledby="loan-title">
       <header className={styles.header}>
         <h2 id="loan-title" className={styles.title}>
-          Loan {shortAddress(loan.id)}
+          Loan {truncateAddress(loan.id, 4, 4)}
         </h2>
         <span className={`${styles.status} ${styles[loan.status]}`}>{loan.status}</span>
       </header>
@@ -181,13 +178,13 @@ export function LoanDetail({ loanId }: LoanDetailProps) {
               <div className={styles.dlRow}>
                 <dt className={styles.dt}>Borrower</dt>
                 <dd className={styles.address} title={loan.borrower_address}>
-                  {shortAddress(loan.borrower_address)}
+                  {truncateAddress(loan.borrower_address, 4, 4)}
                 </dd>
               </div>
               <div className={styles.dlRow}>
                 <dt className={styles.dt}>Lender</dt>
                 <dd className={styles.address} title={loan.lender_address}>
-                  {shortAddress(loan.lender_address)}
+                  {truncateAddress(loan.lender_address, 4, 4)}
                 </dd>
               </div>
               <div className={styles.dlRow}>

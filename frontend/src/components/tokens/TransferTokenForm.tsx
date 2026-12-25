@@ -12,6 +12,7 @@ import { translateFieldErrors } from '@/lib/formErrors';
 import { paymentSchema, toFieldErrors } from '@/lib/schemas';
 import { useTransferToken } from '@/hooks/useTransferToken';
 import { useTranslation } from '@/hooks/useLocale';
+import { truncateAddress } from '@/lib/format';
 import styles from './TransferTokenForm.module.css';
 
 const ADDRESS_PREVIEW_LENGTH = 6;
@@ -40,11 +41,6 @@ function assetLabel(asset: TransferAsset): string {
 
 function findAsset(assets: TransferAsset[], key: string): TransferAsset | null {
   return assets.find((asset) => assetKey(asset) === key) ?? null;
-}
-
-function shortenAddress(address: string): string {
-  if (address.length <= ADDRESS_PREVIEW_LENGTH * 2 + 1) return address;
-  return `${address.slice(0, ADDRESS_PREVIEW_LENGTH)}…${address.slice(-ADDRESS_PREVIEW_LENGTH)}`;
 }
 
 export function TransferTokenForm({
@@ -213,7 +209,9 @@ export function TransferTokenForm({
         </div>
 
         <p className={styles.sender}>
-          {t('tokens.sendingFrom', { key: shortenAddress(publicKey) })}
+          {t('tokens.sendingFrom', {
+            key: truncateAddress(publicKey, ADDRESS_PREVIEW_LENGTH, ADDRESS_PREVIEW_LENGTH),
+          })}
         </p>
 
         <div className={styles.actions}>

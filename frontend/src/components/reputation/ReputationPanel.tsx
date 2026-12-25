@@ -1,15 +1,11 @@
 'use client';
 
 import { useReputationLeaderboard } from '@/hooks/useReputation';
+import { truncateAddress } from '@/lib/format';
 import styles from './ReputationPanel.module.css';
 
 interface Props {
   communityId?: string;
-}
-
-/** Shortens a Stellar address to `GABC…WXYZ` for compact display. */
-function shortAddress(address: string): string {
-  return address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
 
 export function ReputationPanel({ communityId }: Props) {
@@ -35,7 +31,7 @@ export function ReputationPanel({ communityId }: Props) {
           <li key={s.id} className={styles.item}>
             <span className={styles.rank}>{i + 1}</span>
             <span className={styles.address} title={s.stellar_address}>
-              {shortAddress(s.stellar_address)}
+              {truncateAddress(s.stellar_address, 4, 4)}
             </span>
             <span className={styles.detail}>
               {s.on_time_repayments} on time / {s.defaults} defaulted

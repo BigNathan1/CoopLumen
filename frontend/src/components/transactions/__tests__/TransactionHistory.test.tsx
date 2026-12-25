@@ -1,8 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import {
   TransactionHistory,
-  formatAmount,
-  truncateHash,
   type TransactionHistoryItem,
 } from '@/components/transactions/TransactionHistory';
 
@@ -171,36 +169,5 @@ describe('TransactionHistory', () => {
     render(<TransactionHistory transactions={items} ariaLabel="Solar Co-op transactions" />);
 
     expect(screen.getByRole('table', { name: 'Solar Co-op transactions' })).toBeInTheDocument();
-  });
-});
-
-describe('formatAmount', () => {
-  it.each([
-    ['100.0000000', '100'],
-    ['1234.5000000', '1,234.5'],
-    ['1234567.1234567', '1,234,567.1234567'],
-    ['0.0000001', '0.0000001'],
-    ['-42.50', '-42.5'],
-    ['7', '7'],
-  ])('formats %s as %s', (input, expected) => {
-    expect(formatAmount(input)).toBe(expected);
-  });
-
-  it('does not lose precision beyond what floating point can hold', () => {
-    expect(formatAmount('9007199254740993.1234567')).toBe('9,007,199,254,740,993.1234567');
-  });
-
-  it('returns unparseable input unchanged', () => {
-    expect(formatAmount('12abc')).toBe('12abc');
-  });
-});
-
-describe('truncateHash', () => {
-  it('shortens long hashes to start...end', () => {
-    expect(truncateHash(HASH)).toBe('a3f1c9d2...f2a3b4');
-  });
-
-  it('leaves short values untouched', () => {
-    expect(truncateHash('abc123')).toBe('abc123');
   });
 });

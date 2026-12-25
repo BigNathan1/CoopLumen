@@ -1,18 +1,11 @@
 import type { ImgHTMLAttributes } from 'react';
+import { truncateAddress } from '@/lib/format';
 
 export interface AvatarProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt'> {
   address: string;
   src?: string;
   alt?: string;
   size?: number;
-}
-
-function truncateAddress(address: string): string {
-  if (address.length <= 12) {
-    return address;
-  }
-
-  return `${address.slice(0, 5)}…${address.slice(-4)}`;
 }
 
 function hashAddress(address: string): number {
@@ -66,7 +59,7 @@ function createIdenticon(address: string): string {
 }
 
 export function Avatar({ address, src, alt, size = 40, className, ...props }: AvatarProps) {
-  const label = alt ?? `Stellar address ${truncateAddress(address)}`;
+  const label = alt ?? `Stellar address ${truncateAddress(address, 5, 4)}`;
   const fallback = createIdenticon(address);
 
   return (
