@@ -78,7 +78,7 @@ export function LoansPage({ communityId }: { communityId: string }) {
 
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  // Idempotency-Keys for the repayment and disbursement being attempted (#1086),
+  // Idempotency-Keys for the repayment and disbursement being attempted,
   // declared with the other hooks so they run before the early returns below.
   const repayKeyRef = useRef<{ loanId: string; amount: string; key: string } | null>(null);
   const actionKeyRef = useRef<{ id: string; key: string } | null>(null);
@@ -289,7 +289,7 @@ export function LoansPage({ communityId }: { communityId: string }) {
   };
 
   /**
-   * Idempotency-Key for the repayment currently being attempted (#1086).
+   * Idempotency-Key for the repayment currently being attempted.
    * Kept while the same loan and amount are retried, dropped on success; a
    * different amount is a different request and gets a fresh key.
    */
@@ -301,7 +301,7 @@ export function LoansPage({ communityId }: { communityId: string }) {
     return key;
   };
 
-  /** Idempotency-Key for the disbursement currently being confirmed (#1086). */
+  /** Idempotency-Key for the disbursement currently being confirmed. */
   const actionKeyFor = (loanId: string): string => {
     const current = actionKeyRef.current;
     if (current && current.id === loanId) return current.key;
@@ -330,7 +330,7 @@ export function LoansPage({ communityId }: { communityId: string }) {
     }
 
     try {
-      // One Idempotency-Key per repayment attempt (#1086): a retry after a
+      // One Idempotency-Key per repayment attempt: a retry after a
       // network failure replays the first result instead of repaying twice,
       // while changing the amount is a new attempt with a new key.
       await api.post<Loan>(
@@ -369,7 +369,7 @@ export function LoansPage({ communityId }: { communityId: string }) {
       await api.request<Loan>(
         type === 'cancel' ? 'DELETE' : 'POST',
         `/api/v1/loans/${endpoint}`,
-        // A retried disbursement must not move the funds twice (#1086).
+        // A retried disbursement must not move the funds twice.
         type === 'disburse' ? { idempotencyKey: actionKeyFor(loan.id) } : undefined
       );
 

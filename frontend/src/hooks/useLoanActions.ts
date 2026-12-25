@@ -35,7 +35,7 @@ function send(
  * `pending`/`error` pair covers whichever action is in flight for one card.
  *
  * Disburse, repay and default are money-moving writes, so each action keeps
- * one `Idempotency-Key` (#1086): generated on the first attempt, reused if the
+ * one `Idempotency-Key`: generated on the first attempt, reused if the
  * request is retried after a network failure, and dropped once it succeeds so
  * the next tap is a genuinely new action. A retry that reaches the backend
  * while the first attempt is still running gets a 409 and is surfaced as an

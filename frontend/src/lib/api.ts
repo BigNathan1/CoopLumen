@@ -223,7 +223,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'method'> {
   /** Set to `false` to send the request without an `Authorization` header. */
   auth?: boolean;
   /**
-   * Replay-protection key for money-moving writes (#1086). Generate one with
+   * Replay-protection key for money-moving writes. Generate one with
    * {@link createIdempotencyKey} when the user action starts and send the same
    * value on every retry of that action; the backend then replays the first
    * response instead of repeating the funding, repayment or transfer.
@@ -235,7 +235,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'method'> {
 export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
 
 /**
- * Generates a fresh `Idempotency-Key` for one user action (#1086).
+ * Generates a fresh `Idempotency-Key` for one user action.
  *
  * Call it when the action begins and keep the value for every retry of that
  * same action, so a network failure cannot fund, repay or transfer twice.

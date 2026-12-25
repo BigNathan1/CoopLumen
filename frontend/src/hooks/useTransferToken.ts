@@ -28,7 +28,7 @@ function isSameTransfer(a: TransferTokenInput, b: TransferTokenInput): boolean {
 /**
  * Builds, wallet-signs, and submits a Stellar payment transaction.
  *
- * Retries reuse the already-signed envelope and its `Idempotency-Key` (#1086),
+ * Retries reuse the already-signed envelope and its `Idempotency-Key`,
  * so a submission whose response was lost replays the first result instead of
  * paying twice. The cache is dropped once the transfer succeeds, and after a
  * client error (a rejected wallet, a bad amount) so the next attempt signs a
