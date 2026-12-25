@@ -374,4 +374,64 @@ describe('db helpers', () => {
       expect(logger.error).toHaveBeenCalledWith('Unexpected database pool error', error);
     });
   });
+
+  describe('pool timeouts', () => {
+    const saved = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...saved };
+    });
+
+    it('passes the default statement and idle-in-transaction timeouts to the pool', () => {
+      delete process.env.PGPOOL_STATEMENT_TIMEOUT;
+      delete process.env.PGPOOL_IDLE_IN_TRANSACTION_TIMEOUT;
+      require('../index');
+      const { Pool: MockPool } = require('pg') as { Pool: jest.Mock };
+
+      expect(MockPool).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          statement_timeout: 30000,
+          idle_in_transaction_session_timeout: 60000,
+        })
+      );
+    });
+
+    it('reads the timeouts from the environment', () => {
+      process.env.PGPOOL_STATEMENT_TIMEOUT = '1500';
+      process.env.PGPOOL_IDLE_IN_TRANSACTION_TIMEOUT = '2500';
+      require('../index');
+      const { Pool: MockPool } = require('pg') as { Pool: jest.Mock };
+
+      expect(MockPool).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          statement_timeout: 1500,
+          idle_in_transaction_session_timeout: 2500,
+        })
+      );
+    });
+
+    it('falls back to the defaults for invalid values', () => {
+      process.env.PGPOOL_STATEMENT_TIMEOUT = 'soon';
+      process.env.PGPOOL_IDLE_IN_TRANSACTION_TIMEOUT = '-1';
+      require('../index');
+      const { Pool: MockPool } = require('pg') as { Pool: jest.Mock };
+
+      expect(MockPool).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          statement_timeout: 30000,
+          idle_in_transaction_session_timeout: 60000,
+        })
+      );
+    });
+
+    it('runs transactions without extra SET round trips', async () => {
+      const { db } = require('../index') as typeof import('../index');
+      mockClient.query.mockResolvedValue({ rows: [] } as never);
+
+      await db.transaction(async () => undefined);
+
+      const statements = mockClient.query.mock.calls.map((call) => call[0]);
+      expect(statements).toEqual(['BEGIN', 'COMMIT']);
+    });
+  });
 });
