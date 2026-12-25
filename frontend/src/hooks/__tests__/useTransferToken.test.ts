@@ -8,11 +8,14 @@ const mockSignTransaction = jest.fn<
     signerAddress: string;
     error?: { code: number; message: string };
   }>,
-  [string]
+  [string, { networkPassphrase: string }?]
 >();
+const mockGetNetworkDetails = jest.fn();
 
 jest.mock('@stellar/freighter-api', () => ({
-  signTransaction: (...args: unknown[]) => mockSignTransaction(...(args as [string])),
+  signTransaction: (...args: unknown[]) =>
+    mockSignTransaction(...(args as [string, { networkPassphrase: string }?])),
+  getNetworkDetails: () => mockGetNetworkDetails(),
 }));
 jest.mock('swr', () => ({
   ...jest.requireActual<object>('swr'),
@@ -32,6 +35,10 @@ const input = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGetNetworkDetails.mockResolvedValue({
+    network: 'TESTNET',
+    networkPassphrase: 'Test SDF Network ; September 2015',
+  });
   mockSignTransaction.mockResolvedValue({ signedTxXdr: 'signed-xdr', signerAddress: 'G...' });
   post.mockImplementation(async (path: string) => {
     if (path === '/api/v1/transactions/unsigned') return { xdr: 'unsigned-xdr' };
@@ -52,7 +59,9 @@ describe('useTransferToken', () => {
 
     expect(txHash).toBe('transaction-hash');
     expect(post).toHaveBeenNthCalledWith(1, '/api/v1/transactions/unsigned', input);
-    expect(mockSignTransaction).toHaveBeenCalledWith('unsigned-xdr');
+    expect(mockSignTransaction).toHaveBeenCalledWith('unsigned-xdr', {
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
     expect(post).toHaveBeenNthCalledWith(2, '/api/v1/tokens/transfer', {
       signedXdr: 'signed-xdr',
     });
@@ -88,6 +97,22 @@ describe('useTransferToken', () => {
     expect(mutate).not.toHaveBeenCalled();
     expect(result.current.error).toBe('User declined to sign');
     expect(result.current.loading).toBe(false);
+  });
+
+  it('refuses to sign when Freighter is on a different network', async () => {
+    mockGetNetworkDetails.mockResolvedValue({
+      network: 'PUBLIC',
+      networkPassphrase: 'Public Global Stellar Network ; September 2015',
+    });
+    const { result } = renderHook(() => useTransferToken());
+
+    await act(async () => {
+      await expect(result.current.submit(input)).rejects.toThrow(/Wrong network/);
+    });
+
+    expect(mockSignTransaction).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalledWith('/api/v1/tokens/transfer', expect.anything());
+    expect(result.current.error).toMatch(/Freighter is connected to PUBLIC/);
   });
 
   it('does not open Freighter when building the unsigned transaction fails', async () => {

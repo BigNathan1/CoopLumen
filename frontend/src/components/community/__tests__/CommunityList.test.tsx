@@ -70,7 +70,7 @@ describe('CommunityList', () => {
     const onJoin = jest.fn();
     render(<CommunityList initialCommunities={communities} itemsPerPage={3} onJoin={onJoin} />);
 
-    await user.click(screen.getByRole('button', { name: 'Join Co-op 2' }));
+    await user.click(screen.getByRole('button', { name: 'Join Community Co-op 2' }));
 
     expect(onJoin).toHaveBeenCalledWith('comm-2');
   });
@@ -78,7 +78,7 @@ describe('CommunityList', () => {
   it('shows every community and no pagination when they fit on one page', () => {
     render(<CommunityList initialCommunities={communities.slice(0, 3)} itemsPerPage={6} />);
 
-    expect(screen.getAllByRole('button', { name: /^Join Co-op/ })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^Join Community Co-op/ })).toHaveLength(3);
     expect(screen.queryByText(/^Page \d+ of \d+$/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next page' })).not.toBeInTheDocument();
   });

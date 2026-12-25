@@ -384,4 +384,95 @@ describe('accounts routes', () => {
       expect(setTimeoutSpy.mock.calls[2][1]).toBeLessThan(400);
     });
   });
+
+  describe('GET /api/v1/accounts/:publicKey/operations', () => {
+    const operation = (pagingToken: string): Record<string, unknown> => ({
+      _links: { self: { href: 'https://horizon.test' } },
+      id: pagingToken,
+      paging_token: pagingToken,
+      type: 'payment',
+      source_account: publicKey,
+      amount: '1.0000000',
+    });
+
+    function mockOperations(call: jest.Mock): Record<string, jest.Mock> {
+      const builder: Record<string, jest.Mock> = { call };
+      for (const method of ['forAccount', 'limit', 'order', 'cursor']) {
+        builder[method] = jest.fn(() => builder);
+      }
+      setMockServer({ operations: () => builder });
+      return builder;
+    }
+
+    it('returns the newest operations without Horizon links', async () => {
+      const builder = mockOperations(jest.fn().mockResolvedValue({ records: [operation('9')] }));
+
+      const response = await request(app).get(`/api/v1/accounts/${publicKey}/operations`);
+
+      expect(response.status).toBe(200);
+      const { _links: _, ...expected } = operation('9');
+      expect(response.body).toEqual({
+        data: [expected],
+        meta: { limit: 20, order: 'desc', nextCursor: null },
+      });
+      expect(builder.forAccount).toHaveBeenCalledWith(publicKey);
+      expect(builder.limit).toHaveBeenCalledWith(20);
+      expect(builder.order).toHaveBeenCalledWith('desc');
+      expect(builder.cursor).not.toHaveBeenCalled();
+    });
+
+    it('forwards paging options and returns the next cursor of a full page', async () => {
+      const builder = mockOperations(
+        jest.fn().mockResolvedValue({ records: [operation('6'), operation('7')] })
+      );
+
+      const response = await request(app).get(
+        `/api/v1/accounts/${publicKey}/operations?limit=2&order=asc&cursor=5`
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body.meta).toEqual({ limit: 2, order: 'asc', nextCursor: '7' });
+      expect(builder.limit).toHaveBeenCalledWith(2);
+      expect(builder.order).toHaveBeenCalledWith('asc');
+      expect(builder.cursor).toHaveBeenCalledWith('5');
+    });
+
+    it.each([
+      ['publicKey', 'not-a-stellar-key', ''],
+      ['limit', publicKey, '?limit=101'],
+      ['order', publicKey, '?order=newest'],
+      ['cursor', publicKey, '?cursor=abc'],
+    ])('rejects an invalid %s', async (path, account, queryString) => {
+      const call = jest.fn();
+      mockOperations(call);
+
+      const response = await request(app).get(
+        `/api/v1/accounts/${account}/operations${queryString}`
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.body.meta.errors).toEqual([expect.objectContaining({ path })]);
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 when the account does not exist', async () => {
+      mockOperations(jest.fn().mockRejectedValue({ response: { status: 404 } }));
+
+      const response = await request(app).get(`/api/v1/accounts/${publicKey}/operations`);
+
+      expect(response.status).toBe(404);
+      expect(response.body.data).toBeNull();
+    });
+
+    it('retries an unavailable Horizon before returning 502', async () => {
+      runTimeoutsImmediately();
+      const call = jest.fn().mockRejectedValue({ response: { status: 503 } });
+      mockOperations(call);
+
+      const response = await request(app).get(`/api/v1/accounts/${publicKey}/operations`);
+
+      expect(response.status).toBe(502);
+      expect(call).toHaveBeenCalledTimes(4);
+    });
+  });
 });

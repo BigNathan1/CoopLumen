@@ -78,7 +78,9 @@ function accountRecord(id, account) {
     balances: account.balances,
     signers: [{ key: id, weight: 1, type: 'ed25519_public_key' }],
     data: {},
-    _links: {},
+    // The SDK exposes `data` as `data_attr` only when this link is present, and
+    // reads it from a payment's destination before submitting.
+    _links: { data: { href: `/accounts/${id}/data/{key}`, templated: true } },
   };
 }
 

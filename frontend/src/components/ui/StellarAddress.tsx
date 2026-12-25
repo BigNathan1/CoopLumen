@@ -41,7 +41,7 @@ export function StellarAddress({
         href={explorerUrl}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`View Stellar address ${truncatedAddress} on Stellar Expert`}
+        aria-label={`View on Stellar Expert: Stellar address ${truncatedAddress}`}
       >
         View on Stellar Expert
       </a>

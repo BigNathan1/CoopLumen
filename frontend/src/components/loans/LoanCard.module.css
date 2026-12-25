@@ -23,7 +23,7 @@
 .asset {
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
   letter-spacing: 0.05em;
 }
 
@@ -38,27 +38,27 @@
 
 .pending {
   background: color-mix(in srgb, var(--color-text-muted) 20%, transparent);
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 .active {
   background: color-mix(in srgb, var(--color-primary) 20%, transparent);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .repaid {
   background: color-mix(in srgb, var(--color-success) 20%, transparent);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .defaulted {
   background: color-mix(in srgb, var(--color-error) 20%, transparent);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 .cancelled {
   background: color-mix(in srgb, var(--color-text-muted) 15%, transparent);
-  color: var(--color-text-muted);
+  color: var(--color-text);
   text-decoration: line-through;
 }
 
@@ -78,7 +78,7 @@
 
 .outstanding {
   font-size: 0.75rem;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
   font-family: monospace;
 }
 
@@ -95,7 +95,7 @@
   padding: 0;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .historyToggle:hover {

@@ -16,6 +16,7 @@ const DEFAULT_SECTIONS: SidebarSection[] = [
   { segment: 'tokens', label: 'Tokens' },
   { segment: 'transactions', label: 'Transactions' },
   { segment: 'treasury', label: 'Treasury' },
+  { segment: 'analytics', label: 'Analytics' },
 ];
 
 export interface SidebarProps {
