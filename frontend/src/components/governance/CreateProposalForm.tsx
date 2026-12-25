@@ -5,15 +5,8 @@ import { api } from '@/lib/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
+import type { ProposalType } from '@/hooks/useProposal';
 import styles from './CreateProposalForm.module.css';
-
-export type ProposalType =
-  | 'general'
-  | 'loan_approval'
-  | 'member_removal'
-  | 'treasury_spend'
-  | 'settings_change'
-  | 'token_issuance';
 
 export interface CreateProposalPayload {
   communityId: string;
