@@ -122,7 +122,7 @@ The backend test job spins up two Docker services before running tests:
 
 | Service    | Image                | Port | Health check                             |
 | ---------- | -------------------- | ---- | ---------------------------------------- |
-| `postgres` | `postgres:16-alpine` | 5432 | `pg_isready -U cooplumen` (5 s interval) |
+| `postgres` | `postgres:19-alpine` | 5432 | `pg_isready -U cooplumen` (5 s interval) |
 | `redis`    | `redis:7-alpine`     | 6379 | `redis-cli ping` (5 s interval)          |
 
 Both services must be healthy before the job's steps begin. The job injects

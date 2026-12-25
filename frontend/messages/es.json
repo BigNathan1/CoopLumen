@@ -15,6 +15,17 @@
     "communities": "Comunidades",
     "profile": "Perfil"
   },
+  "notifications": {
+    "title": "Notificaciones",
+    "open": "Abrir notificaciones",
+    "openWithUnread": "Abrir notificaciones, {count} sin leer",
+    "markAllRead": "Marcar todo como leído",
+    "unread": "Sin leer",
+    "loading": "Cargando notificaciones",
+    "empty": "No tienes notificaciones",
+    "error": "No se pudieron cargar las notificaciones.",
+    "actionFailed": "No se pudieron actualizar las notificaciones. Inténtalo de nuevo."
+  },
   "dashboard": {
     "title": "Panel",
     "subtitle": "Tus comunidades, saldos, préstamos y reputación.",
