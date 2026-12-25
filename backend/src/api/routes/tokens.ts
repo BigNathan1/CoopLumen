@@ -182,16 +182,15 @@ tokenRouter.post(
         homeDomain,
         memo,
         clawbackEnabled,
-      } =
-        req.body as {
-          issuerPublicKey: string;
-          assetCode: string;
-          distributorPublicKey: string;
-          amount: string;
-          homeDomain?: string;
-          memo?: string;
-          clawbackEnabled?: boolean;
-        };
+      } = req.body as {
+        issuerPublicKey: string;
+        assetCode: string;
+        distributorPublicKey: string;
+        amount: string;
+        homeDomain?: string;
+        memo?: string;
+        clawbackEnabled?: boolean;
+      };
 
       const issueParams = {
         issuerPublicKey,
@@ -640,6 +639,22 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
   }
 });
 
+/** Converts a decimal amount string to stroops, or null if it is not one. */
+function amountToStroops(value: unknown): bigint | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(value.trim());
+  if (!match) return null;
+  return BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0'));
+}
+
+interface ClawbackRecoveryPayload {
+  issuerPublicKey?: unknown;
+  assetCode?: unknown;
+  fromPublicKey?: unknown;
+  toPublicKey?: unknown;
+  amount?: unknown;
+}
+
 /**
  * POST /api/v1/tokens/clawback/build-recovery
  * Builds an unsigned atomic clawback-and-reissue transaction to recover a
@@ -647,8 +662,14 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
  *
  * Authorization requires:
  * 1. Authenticated community admin or treasurer.
- * 2. Either a passed/executed governance proposal OR an approved/executed
- *    multisig request belonging to the same community.
+ * 2. An approved or executed multisig request in the same community with
+ *    action `clawback_recovery` whose payload names this exact recovery:
+ *    the same issuer, asset, from and to wallets, and amount.
+ * 3. That request not having authorized a recovery before: each approval is
+ *    spent once, recorded in `clawback_recoveries`.
+ *
+ * Governance proposals cannot authorize a recovery yet: they carry no
+ * parameters the recovery could be checked against.
  *
  * Every built recovery is recorded in `audit_log`.
  */
@@ -666,7 +687,6 @@ tokenRouter.post(
         fromPublicKey,
         toPublicKey,
         amount,
-        proposalId,
         multisigRequestId,
         memo,
       } = req.body as {
@@ -676,8 +696,7 @@ tokenRouter.post(
         fromPublicKey: string;
         toPublicKey: string;
         amount: string;
-        proposalId?: string;
-        multisigRequestId?: string;
+        multisigRequestId: string;
         memo?: string;
       };
 
@@ -699,52 +718,59 @@ tokenRouter.post(
         return;
       }
 
-      let approvedBy: { type: 'proposal' | 'multisig'; id: string; status: string } | null = null;
+      const [multisig] = await db.query<{
+        id: string;
+        status: string;
+        action: string;
+        payload: ClawbackRecoveryPayload | null;
+      }>(
+        `SELECT id, status, action, payload FROM multisig_requests WHERE id = $1 AND community_id = $2`,
+        [multisigRequestId, communityId]
+      );
 
-      if (proposalId) {
-        const [proposal] = await db.query<{ id: string; status: string }>(
-          `SELECT id, status FROM proposals WHERE id = $1 AND community_id = $2`,
-          [proposalId, communityId]
-        );
-        if (proposal && (proposal.status === 'passed' || proposal.status === 'executed')) {
-          approvedBy = { type: 'proposal', id: proposal.id, status: proposal.status };
-        } else if (!multisigRequestId) {
-          res.status(proposal ? 403 : 404).json({
-            data: null,
-            error: proposal
-              ? 'Governance proposal must be passed before clawback recovery can be built'
-              : 'Governance proposal not found for this community',
-          });
-          return;
-        }
+      if (!multisig) {
+        res
+          .status(404)
+          .json({ data: null, error: 'Multisig request not found for this community' });
+        return;
       }
 
-      if (!approvedBy && multisigRequestId) {
-        const [multisig] = await db.query<{ id: string; status: string }>(
-          `SELECT id, status FROM multisig_requests WHERE id = $1 AND community_id = $2`,
-          [multisigRequestId, communityId]
-        );
-        if (multisig && (multisig.status === 'approved' || multisig.status === 'executed')) {
-          approvedBy = { type: 'multisig', id: multisig.id, status: multisig.status };
-        } else {
-          res.status(multisig ? 403 : 404).json({
-            data: null,
-            error: multisig
-              ? 'Multisig request must be approved before clawback recovery can be built'
-              : 'Multisig request not found for this community',
-          });
-          return;
-        }
-      }
-
-      if (!approvedBy) {
+      if (multisig.action !== 'clawback_recovery') {
         res.status(403).json({
           data: null,
-          error:
-            'Clawback recovery requires a passed governance proposal or approved multisig request',
+          error: 'Multisig request must have action clawback_recovery to authorize a recovery',
         });
         return;
       }
+
+      if (multisig.status !== 'approved' && multisig.status !== 'executed') {
+        res.status(403).json({
+          data: null,
+          error: 'Multisig request must be approved before clawback recovery can be built',
+        });
+        return;
+      }
+
+      const payload = multisig.payload ?? {};
+      const requestedStroops = amountToStroops(amount);
+      const matchesApproval =
+        payload.issuerPublicKey === issuerPublicKey &&
+        payload.assetCode === assetCode &&
+        payload.fromPublicKey === fromPublicKey &&
+        payload.toPublicKey === toPublicKey &&
+        requestedStroops !== null &&
+        amountToStroops(payload.amount) === requestedStroops;
+
+      if (!matchesApproval) {
+        res.status(403).json({
+          data: null,
+          error:
+            'The approved multisig request does not match this recovery: issuer, asset, wallets and amount must be the ones approved',
+        });
+        return;
+      }
+
+      const approvedBy = { type: 'multisig' as const, id: multisig.id, status: multisig.status };
 
       const xdr = await buildUnsignedClawbackRecovery({
         issuerPublicKey,
@@ -755,14 +781,31 @@ tokenRouter.post(
         memo,
       });
 
-      await db.query(
-        `INSERT INTO audit_log (actor_address, ip_address, action, resource_type, resource_id, before_state, after_state)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      // Spending the approval and writing the audit entry is one statement, so
+      // a second request citing the same approval gets no row back.
+      const spent = await db.query<{ id: string }>(
+        `WITH spent AS (
+           INSERT INTO clawback_recoveries
+             (multisig_request_id, community_id, issuer_public_key, asset_code,
+              from_public_key, to_public_key, amount, built_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text)
+           ON CONFLICT (multisig_request_id) DO NOTHING
+           RETURNING multisig_request_id
+         )
+         INSERT INTO audit_log (actor_address, ip_address, action, resource_type, resource_id, before_state, after_state)
+         SELECT $8::text, $9::text, 'token_clawback_recovery', 'token', $10::text, $11::jsonb, $12::jsonb
+           FROM spent
+         RETURNING id`,
         [
+          multisig.id,
+          communityId,
+          issuerPublicKey,
+          assetCode,
+          fromPublicKey,
+          toPublicKey,
+          amount,
           req.auth?.address ?? null,
           req.ip ?? null,
-          'token_clawback_recovery',
-          'token',
           `${assetCode}:${issuerPublicKey}`,
           JSON.stringify({ communityId, fromPublicKey }),
           JSON.stringify({
@@ -776,6 +819,14 @@ tokenRouter.post(
           }),
         ]
       );
+
+      if (spent.length === 0) {
+        res.status(409).json({
+          data: null,
+          error: 'This multisig approval has already been used for a clawback recovery',
+        });
+        return;
+      }
 
       res.status(200).json({ data: { xdr, approvedBy } });
     } catch (err) {

@@ -27,22 +27,27 @@ Pass `clawbackEnabled: true` to `POST /api/v1/tokens/build-issue` (or `issueAsse
 
 1. **Role check:** Caller must be an authenticated `admin` or `treasurer` of `communityId`.
 2. **Community token match:** `assetCode` and `issuerPublicKey` must match the community record.
-3. **Approval gate:** Request must include either:
-   - `proposalId` pointing to a `passed` or `executed` governance proposal for `communityId`, **or**
-   - `multisigRequestId` pointing to an `approved` or `executed` multisig request for `communityId`.
-     Missing approval references are rejected with `400`; unapproved or wrong-status references are rejected with `403`; unknown IDs are rejected with `404`.
-4. **On-chain flag check:** Loads the issuer account from Horizon and rejects with `409` if `flags.auth_clawback_enabled` is not enabled.
-5. **Atomic operations:** Builds a single transaction with:
+3. **Approval gate:** Request must include `multisigRequestId`, an `approved` or `executed` multisig request in `communityId` that was made for this exact recovery:
+   - its `action` is `clawback_recovery`;
+   - its `payload` names the same `issuerPublicKey`, `assetCode`, `fromPublicKey`, `toPublicKey` and `amount` (amounts compare by value, so `50` matches `50.0000000`).
+
+   Create it through `POST /api/v1/multisig/propose` with that action and payload, and collect the signers' approvals first. A missing `multisigRequestId` is rejected with `400`, an unknown one with `404`, and a request for another action, still pending, or naming different wallets, asset or amount with `403`.
+
+   Governance proposals cannot authorize a recovery yet: they store no parameters the recovery can be checked against.
+
+4. **One use per approval:** each approval authorizes a single recovery. The first build records it in `clawback_recoveries`; any later request citing the same `multisigRequestId` is rejected with `409`.
+5. **On-chain flag check:** Loads the issuer account from Horizon and rejects with `409` if `flags.auth_clawback_enabled` is not enabled.
+6. **Atomic operations:** Builds a single transaction with:
    - `Operation.clawback({ asset, from: fromPublicKey, amount })`
    - `Operation.payment({ destination: toPublicKey, asset, amount })`
      Both operations succeed or fail together. The destination wallet must already have a trustline for the asset.
-6. **Audit trail:** Writes a `token_clawback_recovery` record to `audit_log` capturing `actor_address`, `ip_address`, `communityId`, `assetCode`, `issuerPublicKey`, `fromPublicKey`, `toPublicKey`, `amount`, and `approvedBy` (`type`, `id`, `status`).
+7. **Audit trail:** Writes a `token_clawback_recovery` record to `audit_log` capturing `actor_address`, `ip_address`, `communityId`, `assetCode`, `issuerPublicKey`, `fromPublicKey`, `toPublicKey`, `amount`, and `approvedBy` (`type`, `id`, `status`), in the same statement that spends the approval.
 
 ## Mitigating Issuer Risk
 
 If your community enables clawback:
 
 - Put the issuer account behind **multisig** (see [docs/multisig.md](../multisig.md)) so no single person can sign a clawback alone.
-- Require on-chain/off-chain **governance proposals** before building recovery transactions.
+- Set the multisig threshold for `clawback_recovery` requests high enough that no small group can approve a recovery alone.
 - Communicate clearly to members before they opt into a trustline that the asset is clawback-enabled.
 - Review `audit_log` entries for `action = 'token_clawback_recovery'` periodically.

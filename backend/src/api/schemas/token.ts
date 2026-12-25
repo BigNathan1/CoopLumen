@@ -44,14 +44,9 @@ export const buildClawbackRecoverySchema = z
     fromPublicKey: stellarPublicKey,
     toPublicKey: stellarPublicKey,
     amount,
-    proposalId: z.string().uuid('proposalId must be a valid UUID').optional(),
-    multisigRequestId: z.string().uuid('multisigRequestId must be a valid UUID').optional(),
+    multisigRequestId: z.string().uuid('multisigRequestId must be a valid UUID'),
     memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
   })
-  .refine(
-    (data) => Boolean(data.proposalId) || Boolean(data.multisigRequestId),
-    'Either proposalId or multisigRequestId is required to authorize clawback recovery'
-  )
   .refine(
     (data) => data.fromPublicKey !== data.toPublicKey,
     'toPublicKey must differ from fromPublicKey'

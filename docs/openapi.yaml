@@ -2283,7 +2283,7 @@ paths:
       tags: [Tokens]
       summary: Build an unsigned clawback recovery transaction for a lost wallet
       description: >-
-        Builds an atomic unsigned transaction containing `Operation.clawback` from the old wallet followed by `Operation.payment` to the replacement wallet. Requires `AUTH_CLAWBACK_ENABLED` on the issuer, `admin` or `treasurer` role, and either a passed/executed governance proposal or an approved/executed multisig request for the community. Records every recovery in `audit_log`.
+        Builds an atomic unsigned transaction containing `Operation.clawback` from the old wallet followed by `Operation.payment` to the replacement wallet. Requires `AUTH_CLAWBACK_ENABLED` on the issuer, `admin` or `treasurer` role, and an approved/executed multisig request in the community with action `clawback_recovery` whose payload names the same issuerPublicKey, assetCode, fromPublicKey, toPublicKey and amount. Each approval authorizes one recovery; reuse returns 409. Records every recovery in `audit_log`.
       security:
         - SessionToken: []
         - SessionCookie: []
@@ -2295,7 +2295,15 @@ paths:
             schema:
               type: object
               required:
-                [communityId, issuerPublicKey, assetCode, fromPublicKey, toPublicKey, amount]
+                [
+                  communityId,
+                  issuerPublicKey,
+                  assetCode,
+                  fromPublicKey,
+                  toPublicKey,
+                  amount,
+                  multisigRequestId,
+                ]
               properties:
                 communityId: { type: string, format: uuid }
                 issuerPublicKey: { $ref: '#/components/schemas/StellarKey' }
@@ -2304,7 +2312,6 @@ paths:
                 toPublicKey: { $ref: '#/components/schemas/StellarKey' }
                 amount:
                   { type: string, description: Decimal string amount with up to 7 decimal places }
-                proposalId: { type: string, format: uuid }
                 multisigRequestId: { type: string, format: uuid }
                 memo: { type: string, maxLength: 28 }
       responses:
@@ -2322,7 +2329,7 @@ paths:
                       approvedBy:
                         type: object
                         properties:
-                          type: { type: string, enum: [proposal, multisig] }
+                          type: { type: string, enum: [multisig] }
                           id: { type: string, format: uuid }
                           status: { type: string }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -3138,6 +3145,7 @@ paths:
                         settings_update,
                         member_role_change,
                         signer_update,
+                        clawback_recovery,
                       ],
                   }
                 title: { type: string }
@@ -3719,7 +3727,15 @@ components:
         action:
           type: string
           enum:
-            [payment, token_issue, trustline, settings_update, member_role_change, signer_update]
+            [
+              payment,
+              token_issue,
+              trustline,
+              settings_update,
+              member_role_change,
+              signer_update,
+              clawback_recovery,
+            ]
         title:
           type: string
         description:

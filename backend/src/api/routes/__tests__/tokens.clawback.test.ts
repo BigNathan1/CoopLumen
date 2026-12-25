@@ -76,12 +76,36 @@ describe('clawback token routes', () => {
       fromPublicKey: oldWalletKeypair.publicKey(),
       toPublicKey: newWalletKeypair.publicKey(),
       amount: '50',
+      multisigRequestId,
+    };
+    const communityRow = { asset_code: 'ECO', asset_issuer: issuerKeypair.publicKey() };
+    const approvedPayload = {
+      issuerPublicKey: issuerKeypair.publicKey(),
+      assetCode: 'ECO',
+      fromPublicKey: oldWalletKeypair.publicKey(),
+      toPublicKey: newWalletKeypair.publicKey(),
+      amount: '50',
     };
 
-    it('rejects unauthenticated requests with 401', async () => {
-      const res = await request(app)
+    function multisigRow(overrides: Record<string, unknown> = {}) {
+      return {
+        id: multisigRequestId,
+        status: 'approved',
+        action: 'clawback_recovery',
+        payload: approvedPayload,
+        ...overrides,
+      };
+    }
+
+    function post(body: Record<string, unknown> = baseBody) {
+      return request(app)
         .post('/api/v1/tokens/clawback/build-recovery')
-        .send({ ...baseBody, proposalId });
+        .set('Authorization', authHeader())
+        .send(body);
+    }
+
+    it('rejects unauthenticated requests with 401', async () => {
+      const res = await request(app).post('/api/v1/tokens/clawback/build-recovery').send(baseBody);
 
       expect(res.status).toBe(401);
       expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
@@ -90,87 +114,118 @@ describe('clawback token routes', () => {
     it('rejects members without admin or treasurer role with 403', async () => {
       mockDb.query.mockResolvedValueOnce([{ role: 'member' }]);
 
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, proposalId });
+      const res = await post();
 
       expect(res.status).toBe(403);
       expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
     });
 
-    it('rejects when neither proposalId nor multisigRequestId is supplied', async () => {
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send(baseBody);
+    it('requires a multisigRequestId', async () => {
+      const { multisigRequestId: _omit, ...withoutApproval } = baseBody;
+
+      const res = await post(withoutApproval);
+
+      expect(res.status).toBe(400);
+      expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
+    });
+
+    it('does not accept a governance proposal as authorization', async () => {
+      const { multisigRequestId: _omit, ...withoutApproval } = baseBody;
+
+      const res = await post({ ...withoutApproval, proposalId });
 
       expect(res.status).toBe(400);
       expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
     });
 
     it('rejects when fromPublicKey and toPublicKey are identical', async () => {
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, toPublicKey: baseBody.fromPublicKey, proposalId });
+      const res = await post({ ...baseBody, toPublicKey: baseBody.fromPublicKey });
 
       expect(res.status).toBe(400);
       expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
     });
 
-    it('rejects when governance proposal has not passed', async () => {
+    it('returns 404 when the multisig request is not in this community', async () => {
       mockDb.query
         .mockResolvedValueOnce([{ role: 'admin' }])
-        .mockResolvedValueOnce([{ asset_code: 'ECO', asset_issuer: issuerKeypair.publicKey() }])
-        .mockResolvedValueOnce([{ id: proposalId, status: 'active' }]);
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([]);
 
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, proposalId });
+      const res = await post();
 
-      expect(res.status).toBe(403);
-      expect(res.body.error).toContain('Governance proposal must be passed');
+      expect(res.status).toBe(404);
       expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
-      expect(mockDb.query).toHaveBeenCalledTimes(3);
     });
 
-    it('rejects when multisig request has not been approved', async () => {
+    it('rejects an approved multisig request made for an unrelated action', async () => {
+      mockDb.query
+        .mockResolvedValueOnce([{ role: 'admin' }])
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([multisigRow({ action: 'payment' })]);
+
+      const res = await post();
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain('clawback_recovery');
+      expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the multisig request has not been approved', async () => {
       mockDb.query
         .mockResolvedValueOnce([{ role: 'treasurer' }])
-        .mockResolvedValueOnce([{ asset_code: 'ECO', asset_issuer: issuerKeypair.publicKey() }])
-        .mockResolvedValueOnce([{ id: multisigRequestId, status: 'pending' }]);
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([multisigRow({ status: 'pending' })]);
 
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, multisigRequestId });
+      const res = await post();
 
       expect(res.status).toBe(403);
       expect(res.body.error).toContain('Multisig request must be approved');
       expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
-      expect(mockDb.query).toHaveBeenCalledTimes(3);
     });
 
-    it('builds recovery XDR and records audit_log for a passed governance proposal', async () => {
+    it('rejects an amount other than the approved one', async () => {
       mockDb.query
         .mockResolvedValueOnce([{ role: 'admin' }])
-        .mockResolvedValueOnce([{ asset_code: 'ECO', asset_issuer: issuerKeypair.publicKey() }])
-        .mockResolvedValueOnce([{ id: proposalId, status: 'passed' }])
-        .mockResolvedValueOnce([]);
-      mockBuildUnsignedClawbackRecovery.mockResolvedValueOnce('recovery-xdr-proposal');
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([multisigRow()]);
 
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, proposalId });
+      const res = await post({ ...baseBody, amount: '5000' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain('does not match');
+      expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
+    });
+
+    it('rejects a destination other than the approved one', async () => {
+      mockDb.query
+        .mockResolvedValueOnce([{ role: 'admin' }])
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([multisigRow()]);
+
+      const res = await post({ ...baseBody, toPublicKey: adminKeypair.publicKey() });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain('does not match');
+      expect(mockBuildUnsignedClawbackRecovery).not.toHaveBeenCalled();
+    });
+
+    it('builds recovery XDR, spends the approval and records audit_log', async () => {
+      mockDb.query
+        .mockResolvedValueOnce([{ role: 'treasurer' }])
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([
+          multisigRow({ payload: { ...approvedPayload, amount: '50.0000000' } }),
+        ])
+        .mockResolvedValueOnce([{ id: 'audit-1' }]);
+      mockBuildUnsignedClawbackRecovery.mockResolvedValueOnce('recovery-xdr-multisig');
+
+      const res = await post();
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         data: {
-          xdr: 'recovery-xdr-proposal',
-          approvedBy: { type: 'proposal', id: proposalId, status: 'passed' },
+          xdr: 'recovery-xdr-multisig',
+          approvedBy: { type: 'multisig', id: multisigRequestId, status: 'approved' },
         },
       });
       expect(mockBuildUnsignedClawbackRecovery).toHaveBeenCalledWith({
@@ -181,65 +236,46 @@ describe('clawback token routes', () => {
         amount: '50',
         memo: undefined,
       });
-      expect(mockDb.query).toHaveBeenNthCalledWith(
-        4,
-        expect.stringContaining('INSERT INTO audit_log'),
+      const [sql, params] = mockDb.query.mock.calls[3] as [string, unknown[]];
+      expect(sql).toContain('INSERT INTO clawback_recoveries');
+      expect(sql).toContain('ON CONFLICT (multisig_request_id) DO NOTHING');
+      expect(sql).toContain('INSERT INTO audit_log');
+      expect(params).toEqual(
         expect.arrayContaining([
+          multisigRequestId,
           adminKeypair.publicKey(),
-          'token_clawback_recovery',
-          'token',
           `ECO:${issuerKeypair.publicKey()}`,
         ])
       );
     });
 
-    it('builds recovery XDR and records audit_log for an approved multisig request', async () => {
-      mockDb.query
-        .mockResolvedValueOnce([{ role: 'treasurer' }])
-        .mockResolvedValueOnce([{ asset_code: 'ECO', asset_issuer: issuerKeypair.publicKey() }])
-        .mockResolvedValueOnce([{ id: multisigRequestId, status: 'approved' }])
-        .mockResolvedValueOnce([]);
-      mockBuildUnsignedClawbackRecovery.mockResolvedValueOnce('recovery-xdr-multisig');
-
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, multisigRequestId });
-
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual({
-        data: {
-          xdr: 'recovery-xdr-multisig',
-          approvedBy: { type: 'multisig', id: multisigRequestId, status: 'approved' },
-        },
-      });
-      expect(mockDb.query).toHaveBeenNthCalledWith(
-        4,
-        expect.stringContaining('INSERT INTO audit_log'),
-        expect.arrayContaining([
-          adminKeypair.publicKey(),
-          'token_clawback_recovery',
-          'token',
-          `ECO:${issuerKeypair.publicKey()}`,
-        ])
-      );
-    });
-
-    it('returns 409 and skips audit_log when issuer lacks AUTH_CLAWBACK_ENABLED', async () => {
+    it('returns 409 when the approval was already used for a recovery', async () => {
       mockDb.query
         .mockResolvedValueOnce([{ role: 'admin' }])
-        .mockResolvedValueOnce([{ asset_code: 'ECO', asset_issuer: issuerKeypair.publicKey() }])
-        .mockResolvedValueOnce([{ id: proposalId, status: 'passed' }]);
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([multisigRow({ status: 'executed' })])
+        .mockResolvedValueOnce([]);
+      mockBuildUnsignedClawbackRecovery.mockResolvedValueOnce('recovery-xdr-again');
+
+      const res = await post();
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain('already been used');
+      expect(res.body.data).toBeNull();
+    });
+
+    it('returns 409 and spends nothing when issuer lacks AUTH_CLAWBACK_ENABLED', async () => {
+      mockDb.query
+        .mockResolvedValueOnce([{ role: 'admin' }])
+        .mockResolvedValueOnce([communityRow])
+        .mockResolvedValueOnce([multisigRow()]);
       mockBuildUnsignedClawbackRecovery.mockRejectedValueOnce(
         new StellarError('issuer account does not have AUTH_CLAWBACK_ENABLED set.', {
           status: 409,
         })
       );
 
-      const res = await request(app)
-        .post('/api/v1/tokens/clawback/build-recovery')
-        .set('Authorization', authHeader())
-        .send({ ...baseBody, proposalId });
+      const res = await post();
 
       expect(res.status).toBe(409);
       expect(res.body.error).toContain('AUTH_CLAWBACK_ENABLED');
