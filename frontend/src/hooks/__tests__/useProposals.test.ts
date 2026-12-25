@@ -35,8 +35,16 @@ describe('useProposals', () => {
     renderHook(() => useProposals('community-1', 'active'));
     renderHook(() => useProposals('community-1', 'passed'));
 
-    expect(mockedUseSWR).toHaveBeenNthCalledWith(1, '/api/v1/proposals?communityId=community-1&status=active', expect.any(Function));
-    expect(mockedUseSWR).toHaveBeenNthCalledWith(2, '/api/v1/proposals?communityId=community-1&status=passed', expect.any(Function));
+    expect(mockedUseSWR).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/proposals?communityId=community-1&status=active',
+      expect.any(Function)
+    );
+    expect(mockedUseSWR).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/proposals?communityId=community-1&status=passed',
+      expect.any(Function)
+    );
   });
 
   it('uses a null key and does not load when the community id is missing', () => {
@@ -44,9 +52,9 @@ describe('useProposals', () => {
       const { result } = renderHook(() => useProposals(communityId));
 
       expect(mockedUseSWR).toHaveBeenCalledWith(null, expect.any(Function));
-      expect(result.data).toBeUndefined();
-      expect(result.isLoading).toBe(false);
-      expect(result.error).toBeUndefined();
+      expect(result.current.data).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.error).toBeUndefined();
     }
   });
 
@@ -56,8 +64,8 @@ describe('useProposals', () => {
 
     const { result } = renderHook(() => useProposals('community-1'));
 
-    expect(result.data).toBe(proposals);
-    expect(result.isLoading).toBe(true);
+    expect(result.current.data).toBe(proposals);
+    expect(result.current.isLoading).toBe(true);
   });
 
   it('exposes refresh which triggers SWR mutate', () => {
@@ -66,7 +74,7 @@ describe('useProposals', () => {
 
     const { result } = renderHook(() => useProposals('community-1'));
 
-    result.refresh();
+    result.current.refresh();
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 });

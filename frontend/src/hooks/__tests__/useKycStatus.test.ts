@@ -26,7 +26,7 @@ describe('useKycStatus', () => {
       const { result } = renderHook(() => useKycStatus(address));
 
       expect(mockedUseSWR).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Object));
-      expect(result.data).toBeUndefined();
+      expect(result.current.data).toBeUndefined();
     }
   });
 
@@ -45,7 +45,7 @@ describe('useKycStatus', () => {
 
     const { result } = renderHook(() => useKycStatus('G' + 'A'.repeat(55)));
 
-    expect(result.data?.status).toBe('approved');
-    expect(result.isLoading).toBe(true);
+    expect(result.current.data?.status).toBe('approved');
+    expect(result.current.isLoading).toBe(true);
   });
 });

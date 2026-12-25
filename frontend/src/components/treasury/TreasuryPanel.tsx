@@ -81,7 +81,8 @@ export function TreasuryPanel({ publicKey }: Props) {
         ) : (
           <ul className={styles.list}>
             {balances.map((b) => {
-              const asset = b.asset_type === 'native' ? 'XLM' : (b.asset_code ?? t('treasury.unknownAsset'));
+              const asset =
+                b.asset_type === 'native' ? 'XLM' : (b.asset_code ?? t('treasury.unknownAsset'));
               return (
                 <li key={`${asset}:${b.asset_issuer ?? 'native'}`} className={styles.item}>
                   <span className={styles.asset}>{asset}</span>

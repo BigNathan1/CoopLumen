@@ -189,7 +189,7 @@
     "description": "Maelezo (ya kuwa vuivi)",
     "descriptionPlaceholder": "Kwa nini tokeni hii muhimu kwenye jumuiya yako.",
     "descriptionHelper": "Inavyoonyeshwa wakati tokeni limeitwa nafasi.",
-    "issuingFrom": "Inatoa kutoka kwa {key}",
+    "issuingFrom": "Inatoa kutoka kwa",
     "issueTokenButton": "Toa tokeni",
     "issuingToken": "Inatoa tokeni",
     "totalSupply": "mtaaji wote",
@@ -223,7 +223,7 @@
   "treasury": {
     "treasury": "Hifadhi",
     "backToDashboard": "Rudi kwenye dashibodi",
-    "loadingTreasury": "Inapakia hifadhi",
+    "loadingTreasury": "Inapakia hifadhi…",
     "couldNotLoadTreasury": "Imeshindwa kuingiliza hifadhi",
     "treasuryLoadFailed": "Kitu kimeenda kombo. Tafadhali jaribu tena baada ya muda.",
     "treasuryAccount": "Akaunti ya hifadhi",

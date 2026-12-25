@@ -32,12 +32,7 @@ export function TokenManagement({ communityId }: Props) {
   }
 
   if (!tokens?.length) {
-    return (
-      <EmptyState
-        title={t('tokens.noTokensYet')}
-        message={t('tokens.noTokensMessage')}
-      />
-    );
+    return <EmptyState title={t('tokens.noTokensYet')} message={t('tokens.noTokensMessage')} />;
   }
 
   return (

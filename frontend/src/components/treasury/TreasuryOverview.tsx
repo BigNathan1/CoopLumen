@@ -9,7 +9,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { TreasuryApprovals } from '@/components/multisig/TreasuryApprovals';
 import { TreasurySignersManager } from './TreasurySignersManager';
-import { Table, type TableColumn } from '@/components/ui/Table';
+import { Table } from '@/components/ui/Table';
 import { useTranslation } from '@/hooks/useLocale';
 import styles from './TreasuryOverview.module.css';
 
@@ -86,7 +86,9 @@ export function TreasuryOverview({ communityId }: TreasuryOverviewProps) {
               </h2>
               {rows.length > 0 && (
                 <p className={styles.count}>
-                  {rows.length} {rows.length === 1 ? t('treasury.assetCountOne') : t('treasury.assetCountOther')}
+                  {t(rows.length === 1 ? 'treasury.assetCountOne' : 'treasury.assetCountOther', {
+                    count: rows.length,
+                  })}
                 </p>
               )}
             </div>

@@ -1,6 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { act } from 'react-dom';
 import { api } from '@/lib/api';
 import CreateProposalForm from '../CreateProposalForm';
 
@@ -66,7 +65,7 @@ describe('CreateProposalForm', () => {
   });
 
   it('disables the submit button while submitting', async () => {
-    let resolveSubmit: () => void;
+    let resolveSubmit: (value: unknown) => void;
     mockedPost.mockImplementation(() => new Promise((resolve) => (resolveSubmit = resolve)));
 
     renderForm();
@@ -78,7 +77,7 @@ describe('CreateProposalForm', () => {
     expect(submit).toBeDisabled();
 
     await act(async () => {
-      resolveSubmit!();
+      resolveSubmit!(undefined);
     });
 
     expect(submit).not.toBeDisabled();

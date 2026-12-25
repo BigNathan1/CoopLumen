@@ -1,6 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { act } from 'react-dom';
 import { useProposals } from '@/hooks/useProposals';
 import ProposalList from '../ProposalList';
 
@@ -46,7 +45,7 @@ describe('ProposalList', () => {
     mockProposals({ data: undefined, isLoading: true });
     renderList();
 
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.getByRole('status', { busy: true })).toBeInTheDocument();
   });
 
   it('shows an error state when the request fails', () => {
@@ -69,7 +68,7 @@ describe('ProposalList', () => {
     expect(
       screen.getByRole('heading', { name: /increase treasury allocation/i })
     ).toBeInTheDocument();
-    expect(screen.getByText('Open')).toBeInTheDocument();
+    expect(screen.getByText('Open', { selector: 'span' })).toBeInTheDocument();
   });
 
   it('switches tabs and shows only proposals for the active status', () => {

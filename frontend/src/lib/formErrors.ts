@@ -6,10 +6,7 @@ export function translateFieldErrors(
   locale: string
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(errors).map(([path, message]) => [
-      path,
-      translateSchemaMessage(message, locale),
-    ])
+    Object.entries(errors).map(([path, message]) => [path, translateSchemaMessage(message, locale)])
   );
 }
 

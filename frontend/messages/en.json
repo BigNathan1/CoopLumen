@@ -189,7 +189,7 @@
     "description": "Description (optional)",
     "descriptionPlaceholder": "What this token represents in your community.",
     "descriptionHelper": "Shown wherever the token is listed.",
-    "issuingFrom": "Issuing from {key}",
+    "issuingFrom": "Issuing from",
     "issueTokenButton": "Issue token",
     "issuingToken": "Issuing token",
     "totalSupply": "total supply",
@@ -223,7 +223,7 @@
   "treasury": {
     "treasury": "Treasury",
     "backToDashboard": "Back to dashboard",
-    "loadingTreasury": "Loading treasury",
+    "loadingTreasury": "Loading treasury…",
     "couldNotLoadTreasury": "Could not load the treasury",
     "treasuryLoadFailed": "Something went wrong. Try again in a moment.",
     "treasuryAccount": "Treasury account",

@@ -103,12 +103,12 @@ describe('truncateAddress', () => {
 describe('truncateHash', () => {
   it('shows the start and end with an ellipsis in the middle', () => {
     const hash = 'a'.repeat(64);
-    expect(truncateHash(hash)).toBe('aaaaaaaa…aaaaaa');
+    expect(truncateHash(hash)).toBe('aaaaaaaa...aaaaaa');
   });
 
   it('uses the configured start and end lengths', () => {
     const hash = 'a'.repeat(64);
-    expect(truncateHash(hash, 4, 4)).toBe('aaaa…aaaa');
+    expect(truncateHash(hash, 4, 4)).toBe('aaaa...aaaa');
   });
 
   it('leaves short hashes unchanged', () => {

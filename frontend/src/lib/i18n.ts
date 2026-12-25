@@ -17,9 +17,8 @@ import es from '../../messages/es.json';
 import fr from '../../messages/fr.json';
 import { inlineJson } from './inlineJson';
 
-/** English catalog and Swahili catalog, kept in lockstep by the i18n tests. */
+/** English catalog, used to match and translate schema validation messages. */
 const ENGLISH_CATALOG = en as MessageCatalog;
-const SWAHILI_CATALOG = sw as MessageCatalog;
 
 /** A leaf translation. */
 export type MessageValue = string;
@@ -142,12 +141,7 @@ export function translateSchemaMessage(
   const english = ENGLISH_CATALOG.validation;
   const target = getMessages(locale).validation;
 
-  if (
-    english &&
-    typeof english === 'object' &&
-    target &&
-    typeof target === 'object'
-  ) {
+  if (english && typeof english === 'object' && target && typeof target === 'object') {
     for (const [key, value] of Object.entries(english)) {
       if (value === message) {
         const translated = target[key];

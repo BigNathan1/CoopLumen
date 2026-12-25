@@ -95,7 +95,9 @@ export function TransferTokenForm({
       amount,
     });
 
-    const fieldErrors = parsed.success ? {} : translateFieldErrors(toFieldErrors(parsed.error), locale);
+    const fieldErrors = parsed.success
+      ? {}
+      : translateFieldErrors(toFieldErrors(parsed.error), locale);
 
     if (!asset) {
       fieldErrors.assetCode = t('tokens.selectAnAsset');
@@ -138,9 +140,7 @@ export function TransferTokenForm({
     <Card className={[styles.card, className].filter(Boolean).join(' ')}>
       <div className={styles.header}>
         <h2 className={styles.title}>{t('tokens.sendTokens')}</h2>
-        <p className={styles.subtitle}>
-          {t('tokens.sendTokensSubtitle')}
-        </p>
+        <p className={styles.subtitle}>{t('tokens.sendTokensSubtitle')}</p>
       </div>
 
       {submitError && <Alert variant="error">{submitError}</Alert>}

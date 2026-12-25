@@ -6,7 +6,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { setSchemaFieldErrors, translateFieldErrors } from '@/lib/formErrors';
+import { translateFieldErrors } from '@/lib/formErrors';
 import { addMemberSchema, toFieldErrors, type MemberRole } from '@/lib/schemas';
 import { useTranslation } from '@/hooks/useLocale';
 import styles from './AddMemberForm.module.css';

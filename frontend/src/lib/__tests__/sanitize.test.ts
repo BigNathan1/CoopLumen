@@ -31,10 +31,12 @@ describe('sanitizeUserText', () => {
   });
 
   it('removes javascript: URLs', () => {
-    expect(sanitizeUserText('<a href="javascript:alert(1)">click</a>')).not.toContain('javascript:');
-    expect(
-      sanitizeUserText('<a href="JAVA SCRIPT:alert(1)">click</a>')
-    ).not.toContain('javascript');
+    expect(sanitizeUserText('<a href="javascript:alert(1)">click</a>')).not.toContain(
+      'javascript:'
+    );
+    expect(sanitizeUserText('<a href="JAVA SCRIPT:alert(1)">click</a>')).not.toContain(
+      'javascript'
+    );
   });
 
   it('neutralizes nested payloads', () => {

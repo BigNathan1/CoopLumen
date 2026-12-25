@@ -92,9 +92,7 @@ export function TokenIssuanceForm({
     <Card className={[styles.card, className].filter(Boolean).join(' ')}>
       <div className={styles.header}>
         <h2 className={styles.title}>{t('tokens.issueToken')}</h2>
-        <p className={styles.subtitle}>
-          {t('tokens.issueTokenSubtitle')}
-        </p>
+        <p className={styles.subtitle}>{t('tokens.issueTokenSubtitle')}</p>
       </div>
 
       {submitError && <Alert variant="error">{submitError}</Alert>}
@@ -157,7 +155,7 @@ export function TokenIssuanceForm({
 
         {issuerPublicKey && (
           <p className={styles.issuer}>
-            {t('tokens.issuingFrom', { key: issuerPublicKey })}
+            {t('tokens.issuingFrom')} <span className={styles.mono}>{issuerPublicKey}</span>
           </p>
         )}
 

@@ -2,7 +2,7 @@ import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ToastProvider, useToast } from '../useToast';
 
-function ToastHarness({ variant = 'info' }: { variant?: 'success' | 'error' | 'info' | 'warning' }) {
+function ToastHarness() {
   const { success, error, info, warning, dismiss, dismissAll, toasts } = useToast();
 
   return (
@@ -34,7 +34,7 @@ describe('useToast', () => {
   it('shows a toast for each variant with its message and variant', () => {
     render(
       <ToastProvider>
-        <ToastHarness variant="success" />
+        <ToastHarness />
       </ToastProvider>
     );
 
@@ -50,7 +50,7 @@ describe('useToast', () => {
   it('auto-dismisses a toast after its duration with fake timers', () => {
     render(
       <ToastProvider>
-        <ToastHarness variant="info" />
+        <ToastHarness />
       </ToastProvider>
     );
 
@@ -74,11 +74,15 @@ describe('useToast', () => {
         const { success, toasts } = useToast();
         return { success, toasts };
       },
-      { wrapper: ({ children }: { children: ReactNode }) => <ToastProvider>{children}</ToastProvider> }
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <ToastProvider>{children}</ToastProvider>
+        ),
+      }
     );
 
     act(() => {
-      result.success('persistent toast', { duration: 0 });
+      result.current.success('persistent toast', { duration: 0 });
     });
 
     expect(result.current.toasts).toHaveLength(1);
@@ -96,18 +100,22 @@ describe('useToast', () => {
         const { success, dismiss, toasts } = useToast();
         return { success, dismiss, toasts };
       },
-      { wrapper: ({ children }: { children: ReactNode }) => <ToastProvider>{children}</ToastProvider> }
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <ToastProvider>{children}</ToastProvider>
+        ),
+      }
     );
 
     act(() => {
-      result.success('first');
-      result.success('second');
+      result.current.success('first');
+      result.current.success('second');
     });
 
     expect(result.current.toasts).toHaveLength(2);
 
     act(() => {
-      result.dismiss(result.current.toasts[0].id);
+      result.current.dismiss(result.current.toasts[0].id);
     });
 
     expect(result.current.toasts).toHaveLength(1);
@@ -120,24 +128,30 @@ describe('useToast', () => {
         const { success, dismissAll, toasts } = useToast();
         return { success, dismissAll, toasts };
       },
-      { wrapper: ({ children }: { children: ReactNode }) => <ToastProvider>{children}</ToastProvider> }
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <ToastProvider>{children}</ToastProvider>
+        ),
+      }
     );
 
     act(() => {
-      result.success('one');
-      result.success('two');
+      result.current.success('one');
+      result.current.success('two');
     });
 
     expect(result.current.toasts).toHaveLength(2);
 
     act(() => {
-      result.dismissAll();
+      result.current.dismissAll();
     });
 
     expect(result.current.toasts).toHaveLength(0);
   });
 
   it('throws when used outside a ToastProvider', () => {
-    expect(() => renderHook(() => useToast())).toThrow('useToast must be used within a ToastProvider');
+    expect(() => renderHook(() => useToast())).toThrow(
+      'useToast must be used within a ToastProvider'
+    );
   });
 });
