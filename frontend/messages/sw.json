@@ -3,12 +3,8 @@
     "retry": "Jaribu tena",
     "loading": "Inapakia…",
     "cancel": "Ghairi",
-    "save": "Hifadhi",
     "close": "Funga",
-    "language": "Lugha",
-    "connectWallet": "Unganisha pochi",
-    "disconnectWallet": "Tenganisha pochi",
-    "walletNotConnected": "Hakuna pochi iliyounganishwa"
+    "language": "Lugha"
   },
   "nav": {
     "dashboard": "Dashibodi",
@@ -27,8 +23,6 @@
     "actionFailed": "Imeshindwa kusasisha arifa. Tafadhali jaribu tena."
   },
   "dashboard": {
-    "title": "Dashibodi",
-    "subtitle": "Jumuiya zako, salio, mikopo na sifa.",
     "recentTransactions": "Miamala ya hivi karibuni",
     "noTransactions": "Hakuna miamala bado"
   },
@@ -41,17 +35,8 @@
     "received": "Imepokelewa",
     "sent": "Imetumwa"
   },
-  "profile": {
-    "title": "Wasifu wako",
-    "balances": "Salio",
-    "communities": "Jumuiya zako",
-    "loadingBalances": "Inapakia salio",
-    "loadingCommunities": "Inapakia jumuiya zako",
-    "emptyCommunities": "Hakuna jumuiya bado"
-  },
   "errors": {
     "generic": "Kuna kitu kimeenda kombo. Tafadhali jaribu tena.",
-    "network": "Imeshindwa kufikia API ya CoopLumen. Angalia muunganisho wako na ujaribu tena.",
     "actions": {
       "addTrustline": "Ongeza trustline",
       "topUpXlm": "Ongeza XLM",
@@ -97,13 +82,11 @@
     "approve": "Idhinisha",
     "approving": "Inaidhinisha…",
     "decline": "Kataa",
-    "declining": "Inakataa…",
     "declineReasonLabel": "Sababu ya kukataa",
     "declineReasonPlaceholder": "Toa sababu fupi…",
     "declineReasonRequired": "Tafadhali weka sababu kabla ya kukataa.",
     "approvedFeedback": "Ombi limeidhinishwa na mwanachama ameongezwa.",
-    "declinedFeedback": "Ombi limekataliwa.",
-    "actionError": "Imeshindwa kusasisha ombi la kujiunga."
+    "declinedFeedback": "Ombi limekataliwa."
   },
   "communitySettings": {
     "title": "Mipangilio ya jumuiya",
@@ -158,7 +141,6 @@
     "feeBumpNotice": "Ada imelipwa na {feeSource} (ada ya nje: {feeXlm} XLM)",
     "operationsTitle": "Vitendo ({count})",
     "noOperations": "Hakuna vitendo vilivyopatikana katika muamala huu.",
-    "opTypeLabel": "Aina",
     "opAssetLabel": "Mali",
     "opAmountLabel": "Kiasi",
     "opDestinationLabel": "Mpokeaji",
@@ -212,7 +194,6 @@
     "nextPage": "Ukurasa wa ifuatayo",
     "pageXofY": "Ukurasa {currentPage} ya {totalPages}",
     "createCommunity": "Unda jumuiya",
-    "createCommunitySubtitle": "Mipango yerekodiwa kwenye msingi wa chuma baada ya jumuiya kuwaapiga kura.",
     "communityCreated": "Jumuiya umefanikiwa kuundwa.",
     "communityName": "Jina la jumuiya",
     "communityNameDescription": "Chagua jina la herufi 2 hadi 64.",
@@ -254,8 +235,7 @@
     "loadingMembers": "Inapakia wanajumuiya",
     "communityMembers": "Wanajumuiya",
     "roleLabel": "Kazi: ",
-    "joined": "Umejunge",
-    "viewCommunityDetails": "Angalia taarifa za {name}"
+    "joined": "Umejunge"
   },
   "tokens": {
     "issueToken": "Toa tokeni za jumuiya",
@@ -292,8 +272,6 @@
     "selectAnAsset": "Chagua asti kuuma",
     "tokensIssuedForCommunity": "Tokeni iliyoitwa kwa jumuiya hii.",
     "couldNotLoadCommunity": "Imeshindwa kuingiliza jumuiya hii.",
-    "tokens": "Tokeni",
-    "backToCommunity": "Rudi kwenye jumuiya",
     "loadingTokens": "Inapakia tokeni…",
     "couldNotLoadTokens": "Imeshindwa kuingiliza tokeni za jumuiya hii.",
     "noTokensYet": "Hakuna tokeni bado",
@@ -326,33 +304,5 @@
     "signers": "Waangazi",
     "noSignersFound": "Hakuna waangazi waliopatikana",
     "weight": "uzito {weight}"
-  },
-  "validation": {
-    "stellarAddressRequired": "Anuani ya Stellar ni lazima",
-    "stellarAddressInvalid": "Ingiza anuani halia ya Stellar sahihi (huanza na G, herufi 56)",
-    "assetCodeRequired": "Code ya asti ni lazima",
-    "assetCodeTooLong": "Code ya asti lazikuwa herufi 12 au ndogo zaidi",
-    "assetCodeAlphanumeric": "Code ya asti lazikuwa herufi na nambari pekee",
-    "amountRequired": "Kiasi ni lazima",
-    "amountInvalid": "Ingiza kiasi sahihi, na desimal ya 7 au ndogo zaidi",
-    "amountNotPositive": "Kiasi lazikuwa juu ya sifuri",
-    "nameTooShort": "Jina lazikuwa herufi 2 au zaidi",
-    "nameTooLong": "Jina lazikuwa herufi 64 au ndogo zaidi",
-    "descriptionTooLong": "Maelezo lazikuwa herufi 500 au ndogo zaidi",
-    "memoTooLong": "Memo lazikuwa ni bytes 28 au ndogo zaidi",
-    "hashMemoInvalid": "Memo ya hash lazikuwa ni herufi za hex 64 pekee",
-    "urlInvalid": "Ingiza URL sahihi",
-    "urlTooLong": "URL lazikuwa herufi 2048 au ndogo zaidi",
-    "urlNotHttps": "URL ya picha ya profil lazitumia https",
-    "purposeTooLong": "Nazoo lazikuwa herufi 280 au ndogo zaidi",
-    "verificationLevelInvalid": "Kiwango uthibitishio lazikuwa orb au device",
-    "actionTypeRequired": "Chagua aina ya mshambuliaji",
-    "titleRequired": "Kiptimu ni lazima",
-    "titleTooLong": "Kiptimu lazikuwa herufi 200 au ndogo zaidi",
-    "actionsRequired": "Ongeza shambiliaji moja au zaidi",
-    "changeAtLeastOneField": "Badilisha kipimo cha kwanza au zaidi kabla ya kuhafadhi",
-    "issuerRequiredNonXLM": "Mwakilishi ni lazima kwa asti zingine ambazo si XLM",
-    "pageMustBePositive": "Ukurasa lazikuwa 1 au zaidi",
-    "limitRange": "Limit lazikuwa herufi 100 au ndogo zaidi"
   }
 }
