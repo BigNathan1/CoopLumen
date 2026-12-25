@@ -15,6 +15,17 @@
     "communities": "Jumuiya",
     "profile": "Wasifu"
   },
+  "notifications": {
+    "title": "Arifa",
+    "open": "Fungua arifa",
+    "openWithUnread": "Fungua arifa, {count} hazijasomwa",
+    "markAllRead": "Weka zote kuwa zimesomwa",
+    "unread": "Haijasomwa",
+    "loading": "Inapakia arifa",
+    "empty": "Huna arifa",
+    "error": "Imeshindwa kupakia arifa.",
+    "actionFailed": "Imeshindwa kusasisha arifa. Tafadhali jaribu tena."
+  },
   "dashboard": {
     "title": "Dashibodi",
     "subtitle": "Jumuiya zako, salio, mikopo na sifa.",
