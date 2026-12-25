@@ -67,7 +67,7 @@ Why Stellar specifically?
 ```
 cooplumen/
 ├── backend/                    # Node.js / Express API
-│   ├── scripts/                # Manual testnet verification scripts
+│   ├── scripts/                # Testnet verification and maintenance scripts
 │   ├── src/
 │   │   ├── api/
 │   │   │   ├── middleware/     # Auth, CSRF, validation, rate limiting, errors
@@ -76,25 +76,31 @@ cooplumen/
 │   │   │   └── utils/          # Session tokens, cookies, pagination, Horizon errors
 │   │   ├── cache/              # Redis and in-process caches
 │   │   ├── contracts/          # Stellar SDK layer: assets, trustlines, payments
-│   │   ├── services/           # Non-Stellar integrations (market price feed)
 │   │   ├── db/                 # PostgreSQL pool, migrations and seed data
+│   │   ├── jobs/               # Scheduled work: loan defaults, retention, KYC cleanup
+│   │   ├── observability/      # Prometheus metrics
+│   │   ├── services/           # Reputation, fee sponsorship, KYC, prices, reports
 │   │   ├── testing/            # Shared test setup, teardown and fixtures
 │   │   └── utils/              # Logger
 │   ├── Dockerfile
 │   └── package.json
 ├── frontend/                   # Next.js (App Router)
 │   ├── e2e/                    # Playwright end-to-end suite and its support code
+│   ├── messages/               # Translation catalogs (en, sw, es, fr)
 │   ├── src/
 │   │   ├── app/                # Routes, layout, global CSS
 │   │   ├── components/
 │   │   │   ├── ui/             # Design-system primitives
 │   │   │   ├── layout/         # Header, footer, sidebar, navigation, theme and locale
+│   │   │   ├── analytics/      # Community analytics charts
 │   │   │   ├── auth/           # Protected routes and re-authentication
 │   │   │   ├── community/      # Community and member forms and lists
 │   │   │   ├── dashboard/      # Dashboard view
+│   │   │   ├── governance/     # Proposals and voting
 │   │   │   ├── landing/        # Marketing landing page
 │   │   │   ├── loans/          # Lending flow
 │   │   │   ├── multisig/       # Multi-signature proposals
+│   │   │   ├── notifications/  # In-app and push notifications
 │   │   │   ├── profile/        # Account profile
 │   │   │   ├── reputation/     # Borrower reputation
 │   │   │   ├── tokens/         # Token issuance, transfer and listing
@@ -106,13 +112,17 @@ cooplumen/
 │   ├── Dockerfile
 │   └── package.json
 ├── contracts/governance/       # Soroban governance contract (Rust)
-├── deploy/                     # nginx config for blue/green production deploys
+├── deploy/
+│   ├── monitoring/             # Prometheus and Grafana config
+│   └── nginx/                  # nginx config for blue/green production deploys
 ├── docs/                       # Guides, design and the OpenAPI spec
 ├── scripts/
-│   ├── ci/                     # Branch protection setup
-│   ├── db/                     # Backup and constraint-validation scripts
+│   ├── ci/                     # Branch protection, OpenAPI and PR quality checks
+│   ├── contracts/              # Governance contract build, deploy and size checks
+│   ├── db/                     # Backup, constraint and query analysis scripts
 │   ├── deploy/                 # Deploy, rollback, smoke-test and notify scripts
-│   └── issues/                 # Backlog tooling
+│   ├── issues/                 # Backlog tooling
+│   └── security/               # Malware and ZAP report checks
 ├── .github/                    # CI, release, publish and deploy workflows
 └── docker-compose*.yml         # Local, test, E2E and production stacks
 ```
