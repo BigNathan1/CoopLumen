@@ -1,6 +1,5 @@
 import useSWR from 'swr';
 import { api } from '@/lib/api';
-import { fetcher } from '@/lib/swr';
 import type { TransactionLogRow } from '@/hooks/useCommunityTransactions';
 
 export interface VelocityDay {
@@ -83,23 +82,5 @@ export function useTransactionVelocity(communityId: string) {
         truncated,
       };
     }
-  );
-}
-
-export interface TokenHolder {
-  account: string;
-  balance: string;
-}
-
-/**
- * Accounts holding a community's token, from Horizon via the backend. Pass an
- * empty code or issuer to defer the request.
- */
-export function useTokenHolders(assetCode: string | undefined, assetIssuer: string | undefined) {
-  return useSWR<TokenHolder[]>(
-    assetCode && assetIssuer
-      ? `/api/v1/tokens/holders/${encodeURIComponent(assetCode)}/${encodeURIComponent(assetIssuer)}`
-      : null,
-    fetcher
   );
 }

@@ -2,11 +2,7 @@ import type { ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { api } from '@/lib/api';
-import {
-  bucketTransactionsByDay,
-  useTokenHolders,
-  useTransactionVelocity,
-} from '../useTokenVelocity';
+import { bucketTransactionsByDay, useTransactionVelocity } from '../useTokenVelocity';
 
 const hash = 'c'.repeat(64);
 
@@ -104,24 +100,5 @@ describe('useTransactionVelocity', () => {
     renderHook(() => useTransactionVelocity(''), { wrapper });
 
     expect(raw).not.toHaveBeenCalled();
-  });
-});
-
-describe('useTokenHolders', () => {
-  it('defers until the asset is known', () => {
-    const get = jest.spyOn(api, 'get');
-
-    renderHook(() => useTokenHolders(undefined, undefined), { wrapper });
-
-    expect(get).not.toHaveBeenCalled();
-  });
-
-  it('requests the holders of the asset', async () => {
-    const get = jest.spyOn(api, 'get').mockResolvedValue([{ account: 'GA', balance: '1' }]);
-
-    const { result } = renderHook(() => useTokenHolders('SOLR', 'GISSUER'), { wrapper });
-
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
-    expect(get).toHaveBeenCalledWith('/api/v1/tokens/holders/SOLR/GISSUER');
   });
 });
