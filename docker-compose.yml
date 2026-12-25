@@ -2,7 +2,7 @@ version: '3.9'
 
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: cooplumen
@@ -10,9 +10,10 @@ services:
       POSTGRES_DB: cooplumen
     ports:
       - '5432:5432'
-    # PostgreSQL 18 images keep their data under /var/lib/postgresql/18.
-    # The volume is new; data from the 16 volume (pg_data) has to be moved
-    # across with pg_dump and restore, see docs/database-operations.md.
+    # PostgreSQL 18+ images keep each major's data under
+    # /var/lib/postgresql/<major>/docker, so PostgreSQL 19 starts an empty
+    # 19/docker directory in this volume and leaves 18's data beside it.
+    # Move data across with pg_dump and restore, see docs/database-operations.md.
     volumes:
       - pg18_data:/var/lib/postgresql
     healthcheck:
