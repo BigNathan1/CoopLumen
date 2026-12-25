@@ -72,11 +72,12 @@ export const listProposalsQuerySchema = z.object({
   status: proposalStatus.optional(),
 });
 
-export const communityIdParamsSchema = z.object({
+/** Path params for `GET /api/v1/proposals/community/:communityId`. */
+export const communityProposalsParamsSchema = z.object({
   communityId: z.string().uuid({ message: 'Community ID must be a valid UUID' }),
 });
 
-export type CommunityIdParams = z.infer<typeof communityIdParamsSchema>;
+export type CommunityProposalsParams = z.infer<typeof communityProposalsParamsSchema>;
 
 const base64Pattern = /^[A-Za-z0-9+/]+={0,2}$/;
 

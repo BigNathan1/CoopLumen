@@ -6,7 +6,7 @@ import { requireAuth } from '../middleware/auth';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import {
   castVoteSchema,
-  communityIdParamsSchema,
+  communityProposalsParamsSchema,
   createProposalSchema,
   CreateProposalInput,
   proposalIdParamsSchema,
@@ -341,7 +341,7 @@ proposalRouter.post(
 
 proposalRouter.get(
   '/community/:communityId',
-  validateParams(communityIdParamsSchema),
+  validateParams(communityProposalsParamsSchema),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { communityId } = req.params;
