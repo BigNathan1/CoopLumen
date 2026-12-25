@@ -1,10 +1,10 @@
 'use client';
 
 import { useAccountDetails } from '@/hooks/useAccountDetails';
+import { useTranslation } from '@/hooks/useLocale';
 import styles from './TreasuryPanel.module.css';
 
 interface Props {
-  /** Stellar public key of the community's treasury (issuer) account. */
   publicKey: string;
 }
 
@@ -12,11 +12,8 @@ function shortenKey(key: string): string {
   return key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-6)}` : key;
 }
 
-/**
- * Shows a treasury Stellar account's on-chain balances and signers, so
- * members can verify how the treasury is funded and who controls it.
- */
 export function TreasuryPanel({ publicKey }: Props) {
+  const { t } = useTranslation();
   const { data: account, error, isLoading, isValidating, mutate } = useAccountDetails(publicKey);
 
   const handleRefresh = () => {
@@ -29,7 +26,7 @@ export function TreasuryPanel({ publicKey }: Props) {
       className={styles.refreshButton}
       onClick={handleRefresh}
       disabled={isValidating}
-      aria-label={isValidating ? 'Refreshing treasury…' : 'Refresh treasury'}
+      aria-label={isValidating ? t('treasury.refreshingTreasury') : t('treasury.refreshTreasury')}
     >
       <span
         className={`${styles.refreshIcon} ${isValidating ? styles.spinning : ''}`}
@@ -43,7 +40,7 @@ export function TreasuryPanel({ publicKey }: Props) {
   if (isLoading) {
     return (
       <div className={styles.state} role="status" aria-live="polite">
-        Loading treasury…
+        {t('treasury.loadingTreasury')}
       </div>
     );
   }
@@ -53,7 +50,7 @@ export function TreasuryPanel({ publicKey }: Props) {
       <div className={styles.panel}>
         <div className={styles.header}>
           <div className={`${styles.state} ${styles.error}`} role="alert">
-            Failed to load treasury
+            {t('treasury.failedToLoadTreasury')}
           </div>
           {refreshButton}
         </div>
@@ -67,7 +64,7 @@ export function TreasuryPanel({ publicKey }: Props) {
   return (
     <div className={styles.panel}>
       <div className={styles.header}>
-        <h3 className={styles.title}>Treasury</h3>
+        <h3 className={styles.title}>{t('treasury.treasury')}</h3>
         {refreshButton}
       </div>
 
@@ -77,14 +74,15 @@ export function TreasuryPanel({ publicKey }: Props) {
 
       <section aria-labelledby="treasury-balances-heading">
         <h4 id="treasury-balances-heading" className={styles.subtitle}>
-          Balances
+          {t('treasury.balances')}
         </h4>
         {balances.length === 0 ? (
-          <p className={styles.state}>No balances found</p>
+          <p className={styles.state}>{t('treasury.noBalancesFound')}</p>
         ) : (
           <ul className={styles.list}>
             {balances.map((b) => {
-              const asset = b.asset_type === 'native' ? 'XLM' : (b.asset_code ?? 'Unknown asset');
+              const asset =
+                b.asset_type === 'native' ? 'XLM' : (b.asset_code ?? t('treasury.unknownAsset'));
               return (
                 <li key={`${asset}:${b.asset_issuer ?? 'native'}`} className={styles.item}>
                   <span className={styles.asset}>{asset}</span>
@@ -103,10 +101,10 @@ export function TreasuryPanel({ publicKey }: Props) {
 
       <section aria-labelledby="treasury-signers-heading">
         <h4 id="treasury-signers-heading" className={styles.subtitle}>
-          Signers
+          {t('treasury.signers')}
         </h4>
         {signers.length === 0 ? (
-          <p className={styles.state}>No signers found</p>
+          <p className={styles.state}>{t('treasury.noSignersFound')}</p>
         ) : (
           <ul className={styles.list}>
             {signers.map((signer) => (
@@ -114,7 +112,9 @@ export function TreasuryPanel({ publicKey }: Props) {
                 <span className={styles.signerKey} title={signer.key}>
                   {shortenKey(signer.key)}
                 </span>
-                <span className={styles.weight}>weight {signer.weight}</span>
+                <span className={styles.weight}>
+                  {t('treasury.weight', { weight: signer.weight })}
+                </span>
               </li>
             ))}
           </ul>

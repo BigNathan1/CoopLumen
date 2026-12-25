@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { CommunityCard, type DiscoverableCommunity } from '@/components/community/CommunityCard';
+import { useTranslation } from '@/hooks/useLocale';
 
 interface CommunityListProps {
   initialCommunities: DiscoverableCommunity[];
@@ -31,10 +32,10 @@ export function CommunityList({
   itemsPerPage = 6,
   onJoin,
 }: CommunityListProps): React.JSX.Element {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Reset to page 1 when search changes
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     setSearchQuery(e.target.value);
     setCurrentPage(1);
@@ -60,7 +61,7 @@ export function CommunityList({
     <div className="flex w-full flex-col gap-6">
       <div className="relative max-w-md">
         <label htmlFor="community-search" className="sr-only">
-          Search communities
+          {t('community.searchCommunities')}
         </label>
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
           <SearchIcon />
@@ -70,7 +71,7 @@ export function CommunityList({
           type="search"
           value={searchQuery}
           onChange={handleSearchChange}
-          placeholder="Search by name or description..."
+          placeholder={t('community.searchPlaceholder')}
           className="block w-full rounded-lg border border-gray-300 bg-white p-2.5 pl-10 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
         />
       </div>
@@ -78,10 +79,10 @@ export function CommunityList({
       {filteredCommunities.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 py-16 text-center dark:border-gray-800">
           <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
-            No communities found
+            {t('community.noCommunitiesFound')}
           </p>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            We couldn&apos;t find any communities matching &quot;{searchQuery}&quot;.
+            {t('community.noCommunitiesMatching', { query: searchQuery })}
           </p>
         </div>
       ) : (
@@ -97,21 +98,21 @@ export function CommunityList({
               <button
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                aria-label="Previous page"
+                aria-label={t('community.previousPage')}
                 className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
               >
-                Previous
+                {t('community.previous')}
               </button>
               <span className="text-sm text-gray-600 dark:text-gray-400" aria-live="polite">
-                Page {currentPage} of {totalPages}
+                {t('community.pageXofY', { currentPage, totalPages })}
               </span>
               <button
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                aria-label="Next page"
+                aria-label={t('community.nextPage')}
                 className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
               >
-                Next
+                {t('community.next')}
               </button>
             </div>
           )}

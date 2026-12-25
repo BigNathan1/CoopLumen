@@ -4,6 +4,7 @@ import { useCommunityTokens } from '@/hooks/useTokens';
 import { TokenAirdropForm } from './TokenAirdropForm';
 import { TokenCard } from './TokenCard';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { useTranslation } from '@/hooks/useLocale';
 import styles from './TokenManagement.module.css';
 
 interface Props {
@@ -11,12 +12,13 @@ interface Props {
 }
 
 export function TokenManagement({ communityId }: Props) {
+  const { t } = useTranslation();
   const { data: tokens, error, isLoading } = useCommunityTokens(communityId);
 
   if (isLoading) {
     return (
       <div className={styles.state} role="status" aria-live="polite">
-        Loading tokens…
+        {t('tokens.loadingTokens')}
       </div>
     );
   }
@@ -24,13 +26,13 @@ export function TokenManagement({ communityId }: Props) {
   if (error) {
     return (
       <div className={`${styles.state} ${styles.error}`} role="alert">
-        Could not load tokens for this community.
+        {t('tokens.couldNotLoadTokens')}
       </div>
     );
   }
 
   if (!tokens?.length) {
-    return <EmptyState title="No tokens yet" message="This community has not issued any tokens." />;
+    return <EmptyState title={t('tokens.noTokensYet')} message={t('tokens.noTokensMessage')} />;
   }
 
   return (
