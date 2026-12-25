@@ -6,7 +6,7 @@
  * end-to-end against Horizon.
  *
  * Usage:
- *   npx ts-node backend/scripts/verify-loan-escrow-testnet.ts
+ *   npm run verify:loan-escrow --prefix backend
  *
  * Environment variables (all optional):
  *   STELLAR_TESTNET_LENDER_SECRET   Secret key of the lender account. If not
@@ -20,25 +20,16 @@
  *                                   STELLAR_TESTNET_BORROWER_PUBLIC is set and
  *                                   the borrower must claim the balance.
  *   STELLAR_HORIZON_URL             Horizon URL (defaults to testnet).
- *   STELLAR_NETWORK_PASSPHRASE      Network passphrase (defaults to testnet).
+ *   STELLAR_NETWORK                 Must be testnet (the default).
  *
  * Exit code is non-zero if any step fails.
  */
 
-import {
-  Keypair,
-  Horizon,
-  Networks,
-  Asset,
-  Operation,
-  TransactionBuilder,
-  BASE_FEE,
-} from '@stellar/stellar-sdk';
+import { Keypair, Horizon, Asset } from '@stellar/stellar-sdk';
 
-import * as claimableBalance from '../src/services/stellar/claimableBalance';
+import * as claimableBalance from '../src/contracts/claimableBalance';
 
 const HORIZON_URL = process.env.STELLAR_HORIZON_URL ?? 'https://horizon-testnet.stellar.org';
-const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE ?? Networks.TESTNET;
 const FRIENDBOT_URL = 'https://friendbot.stellar.org';
 
 const server = new Horizon.Server(HORIZON_URL);
@@ -134,14 +125,12 @@ async function main(): Promise<void> {
 
   try {
     const result = await claimableBalance.createLoanEscrow({
-      lenderSecret: lender.secret(),
+      sourceKeypair: lender,
       borrowerPublicKey: borrower.publicKey(),
       amount,
       asset: Asset.native(),
       dueDate,
       loanId,
-      networkPassphrase: NETWORK_PASSPHRASE,
-      horizonUrl: HORIZON_URL,
     });
 
     balanceId = result.balanceId;
@@ -195,10 +184,8 @@ async function main(): Promise<void> {
   // --- Borrower claims the escrow -------------------------------------------
   try {
     const claimResult = await claimableBalance.claim({
-      claimantSecret: borrower.secret(),
+      claimantKeypair: borrower,
       balanceId: balanceId as string,
-      networkPassphrase: NETWORK_PASSPHRASE,
-      horizonUrl: HORIZON_URL,
     });
 
     const ok = typeof claimResult?.txHash === 'string' && claimResult.txHash.length > 0;
@@ -227,12 +214,6 @@ function finish(): void {
   console.log('\nAll steps passed.');
   process.exit(0);
 }
-
-// Keep the imports referenced so linters don't flag unused symbols; these are
-// used indirectly by the SDK helpers above in some configurations.
-void Operation;
-void TransactionBuilder;
-void BASE_FEE;
 
 main().catch((err) => {
   // eslint-disable-next-line no-console

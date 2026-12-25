@@ -49,7 +49,7 @@ async function checkWasmSize(wasmPath) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const wasmPath = process.argv[2];
   if (!wasmPath) {
-    console.error('Usage: node scripts/check-governance-wasm-size.mjs <optimized-wasm-path>');
+    console.error('Usage: node scripts/contracts/check-governance-wasm-size.mjs <optimized-wasm-path>');
     process.exitCode = 2;
   } else {
     await checkWasmSize(wasmPath);

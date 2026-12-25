@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useState, useId } from 'react';
 import type { MemberRole } from '@/lib/schemas';
+import { truncateAddress } from '@/lib/format';
 import styles from './MembersPage.module.css';
 
 const STELLAR_KEY_RE = /^G[A-Z2-7]{55}$/;
@@ -39,11 +40,6 @@ const ROLE_LABEL: Record<MemberRole, string> = {
 };
 
 const ROLES: MemberRole[] = ['admin', 'treasurer', 'member', 'observer'];
-
-function truncateAddress(address: string): string {
-  if (address.length <= 13) return address;
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
-}
 
 interface Props {
   communityId: string;

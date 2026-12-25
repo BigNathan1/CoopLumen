@@ -1,5 +1,5 @@
 import useSWR from 'swr';
-import { api } from '../lib/api';
+import { api } from '@/lib/api';
 import type { paths } from '@/lib/api-types';
 import type { Proposal, ProposalStatus } from './useProposal';
 
@@ -51,5 +51,3 @@ export function useProposals(
     },
   };
 }
-
-export default useProposals;

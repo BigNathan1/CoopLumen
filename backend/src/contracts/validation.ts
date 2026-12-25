@@ -65,12 +65,3 @@ export function assertNonNegativeAmount(operation: string, field: string, value:
     );
   }
 }
-
-export function assertMemoLength(operation: string, memo: string | undefined): void {
-  if (memo !== undefined && Buffer.byteLength(memo, 'utf8') > MEMO_MAX_BYTES) {
-    throw invalidInput(
-      operation,
-      `memo must be ${MEMO_MAX_BYTES} bytes or fewer when UTF-8 encoded.`
-    );
-  }
-}

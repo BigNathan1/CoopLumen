@@ -9,10 +9,12 @@ import { Spinner } from '@/components/ui/Spinner';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { api } from '@/lib/api';
 import { useLocale } from '@/hooks/useLocale';
+import {
+  PUBLIC_PASSPHRASE,
+  TESTNET_PASSPHRASE,
+  resolveNetworkPassphrase,
+} from '@/lib/walletNetwork';
 import styles from './TransactionConfirmDialog.module.css';
-
-const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
-const PUBLIC_PASSPHRASE = 'Public Global Stellar Network ; September 2015';
 
 const KNOWN_OP_TYPES = new Set([
   'payment',
@@ -81,13 +83,6 @@ export interface TransactionConfirmDialogProps {
   isSigning?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-}
-
-function resolveNetworkPassphrase(network: string): string {
-  const normalized = network.trim().toUpperCase();
-  if (normalized === 'TESTNET') return TESTNET_PASSPHRASE;
-  if (normalized === 'PUBLIC' || normalized === 'MAINNET') return PUBLIC_PASSPHRASE;
-  return network;
 }
 
 function formatNetworkLabel(passphrase: string, t: (key: string) => string): string {

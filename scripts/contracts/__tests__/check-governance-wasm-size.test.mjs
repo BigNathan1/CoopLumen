@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { evaluateWasmSize } from './check-governance-wasm-size.mjs';
+import { evaluateWasmSize } from '../check-governance-wasm-size.mjs';
 
 test('accepts an optimized contract at or below the committed budget', () => {
   assert.deepEqual(evaluateWasmSize(524_288, 524_288), {
@@ -31,8 +31,8 @@ test('rejects invalid measurements and budgets', () => {
 });
 
 test('the CLI fails for an oversized artifact', async () => {
-  const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const scriptPath = join(repositoryRoot, 'scripts', 'check-governance-wasm-size.mjs');
+  const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const scriptPath = join(repositoryRoot, 'scripts', 'contracts', 'check-governance-wasm-size.mjs');
   const directory = await mkdtemp(join(tmpdir(), 'cooplumen-wasm-budget-'));
   const artifactPath = join(directory, 'oversized.wasm');
 

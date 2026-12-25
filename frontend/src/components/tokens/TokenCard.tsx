@@ -1,19 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { useTokenSupply, type Token } from '@/hooks/useTokens';
-import { TokenHolders } from './TokenHolders';
-import styles from './TokenCard.module.css';
-import { sanitizeUserText } from '@/lib/sanitize';
 import { useTranslation } from '@/hooks/useLocale';
+import { useTokenSupply, type Token } from '@/hooks/useTokens';
+import { truncateAddress } from '@/lib/format';
+import { sanitizeUserText } from '@/lib/sanitize';
+import { TokenHolders } from './TokenHolders';
 import { TokenOrderBook } from './TokenOrderBook';
+import styles from './TokenCard.module.css';
 
 interface Props {
   token: Token;
-}
-
-function shortAddress(address: string): string {
-  return address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
 
 function formatSupply(value: string, decimals: number | null): string {
@@ -80,11 +77,13 @@ export function TokenCard({ token }: Props) {
       <dl className={styles.meta}>
         <div className={styles.metaRow}>
           <dt>{t('tokens.issuerLabel')}</dt>
-          <dd title={token.asset_issuer}>{shortAddress(token.asset_issuer)}</dd>
+          <dd title={token.asset_issuer}>{truncateAddress(token.asset_issuer, 4, 4)}</dd>
         </div>
         <div className={styles.metaRow}>
           <dt>{t('tokens.distributorLabel')}</dt>
-          <dd title={token.distributor_address}>{shortAddress(token.distributor_address)}</dd>
+          <dd title={token.distributor_address}>
+            {truncateAddress(token.distributor_address, 4, 4)}
+          </dd>
         </div>
       </dl>
 

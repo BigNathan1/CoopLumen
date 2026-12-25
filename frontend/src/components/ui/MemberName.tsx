@@ -1,5 +1,6 @@
 'use client';
 
+import { truncateAddress } from '@/lib/format';
 import { CopyToClipboard } from './CopyToClipboard';
 
 export interface MemberNameProps {
@@ -13,12 +14,6 @@ export interface MemberNameProps {
   startLength?: number;
   endLength?: number;
   className?: string;
-}
-
-function shortAddress(address: string, start: number, end: number): string {
-  return address.length > start + end + 1
-    ? `${address.slice(0, start)}…${address.slice(-end)}`
-    : address;
 }
 
 /**
@@ -47,7 +42,7 @@ export function MemberName({
           <span className="sr-only"> (address {address})</span>
         </span>
       ) : (
-        <code title={address}>{shortAddress(address, startLength, endLength)}</code>
+        <code title={address}>{truncateAddress(address, startLength, endLength)}</code>
       )}
       {copyable && (
         <CopyToClipboard value={address} label="Copy address" copiedLabel="Address copied" />

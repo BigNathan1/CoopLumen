@@ -83,7 +83,7 @@ registered HTTP method + path against `docs/openapi.yaml`.
   so route drift blocks merges.
 
 The optimized governance artifact is capped by `contracts/governance/wasm-size-budget.json`.
-`scripts/check-governance-wasm-size.mjs` prints the size and budget and adds both to the Actions job
+`scripts/contracts/check-governance-wasm-size.mjs` prints the size and budget and adds both to the Actions job
 summary. Its Node tests include an over-budget measurement to prove a size regression fails the
 check without needing to commit a deliberately bloated contract.
 

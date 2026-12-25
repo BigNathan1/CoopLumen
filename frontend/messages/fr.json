@@ -3,12 +3,8 @@
     "retry": "Réessayer",
     "loading": "Chargement…",
     "cancel": "Annuler",
-    "save": "Enregistrer",
     "close": "Fermer",
-    "language": "Langue",
-    "connectWallet": "Connecter le portefeuille",
-    "disconnectWallet": "Déconnecter le portefeuille",
-    "walletNotConnected": "Aucun portefeuille connecté"
+    "language": "Langue"
   },
   "nav": {
     "dashboard": "Tableau de bord",
@@ -27,8 +23,6 @@
     "actionFailed": "Impossible de mettre à jour les notifications. Veuillez réessayer."
   },
   "dashboard": {
-    "title": "Tableau de bord",
-    "subtitle": "Vos communautés, soldes, prêts et réputation.",
     "recentTransactions": "Transactions récentes",
     "noTransactions": "Aucune transaction pour le moment"
   },
@@ -41,17 +35,8 @@
     "received": "Reçu",
     "sent": "Envoyé"
   },
-  "profile": {
-    "title": "Votre profil",
-    "balances": "Soldes",
-    "communities": "Vos communautés",
-    "loadingBalances": "Chargement des soldes",
-    "loadingCommunities": "Chargement de vos communautés",
-    "emptyCommunities": "Aucune communauté pour le moment"
-  },
   "errors": {
     "generic": "Une erreur s'est produite. Veuillez réessayer.",
-    "network": "Impossible de joindre l'API CoopLumen. Vérifiez votre connexion et réessayez.",
     "actions": {
       "addTrustline": "Ajouter une ligne de confiance",
       "topUpXlm": "Recharger en XLM",
@@ -97,13 +82,11 @@
     "approve": "Accepter",
     "approving": "Acceptation…",
     "decline": "Refuser",
-    "declining": "Refus…",
     "declineReasonLabel": "Motif du refus",
     "declineReasonPlaceholder": "Indiquez un bref motif…",
     "declineReasonRequired": "Veuillez saisir un motif avant de refuser.",
     "approvedFeedback": "Demande acceptée et membre ajouté.",
-    "declinedFeedback": "Demande refusée.",
-    "actionError": "Impossible de mettre à jour la demande."
+    "declinedFeedback": "Demande refusée."
   },
   "communitySettings": {
     "title": "Paramètres de la communauté",
@@ -158,7 +141,6 @@
     "feeBumpNotice": "Frais augmentés par {feeSource} (frais externes : {feeXlm} XLM)",
     "operationsTitle": "Opérations ({count})",
     "noOperations": "Aucune opération trouvée dans cette transaction.",
-    "opTypeLabel": "Type",
     "opAssetLabel": "Actif",
     "opAmountLabel": "Montant",
     "opDestinationLabel": "Destination",
@@ -212,7 +194,6 @@
     "nextPage": "Page suivante",
     "pageXofY": "Page {currentPage} sur {totalPages}",
     "createCommunity": "Créer une communauté",
-    "createCommunitySubtitle": "Les propositions sont enregistrées sur la chaîne une fois adoptées par la communauté.",
     "communityCreated": "Communauté créée avec succès.",
     "communityName": "Nom de la communauté",
     "communityNameDescription": "Choisissez un nom de 2 à 64 caractères.",
@@ -254,8 +235,7 @@
     "loadingMembers": "Chargement des membres",
     "communityMembers": "Membres de la communauté",
     "roleLabel": "Rôle : ",
-    "joined": "Rejointe",
-    "viewCommunityDetails": "Voir les détails de {name}"
+    "joined": "Rejointe"
   },
   "tokens": {
     "issueToken": "Émettre un jeton communautaire",
@@ -292,8 +272,6 @@
     "selectAnAsset": "Sélectionnez un actif à envoyer",
     "tokensIssuedForCommunity": "Jetons émis pour cette communauté.",
     "couldNotLoadCommunity": "Impossible de charger cette communauté.",
-    "tokens": "Jetons",
-    "backToCommunity": "← Retour à la communauté",
     "loadingTokens": "Chargement des jetons…",
     "couldNotLoadTokens": "Impossible de charger les jetons de cette communauté.",
     "noTokensYet": "Aucun jeton pour l'instant",
@@ -326,33 +304,5 @@
     "signers": "Signataires",
     "noSignersFound": "Aucun signataire trouvé",
     "weight": "poids {weight}"
-  },
-  "validation": {
-    "stellarAddressRequired": "L'adresse Stellar est obligatoire",
-    "stellarAddressInvalid": "Saisissez une clé publique Stellar valide (commence par G, 56 caractères)",
-    "assetCodeRequired": "Le code de l'actif est obligatoire",
-    "assetCodeTooLong": "Le code de l'actif doit comporter 12 caractères au maximum",
-    "assetCodeAlphanumeric": "Le code de l'actif ne doit contenir que des lettres et des chiffres",
-    "amountRequired": "Le montant est obligatoire",
-    "amountInvalid": "Saisissez un montant positif avec jusqu'à 7 décimales",
-    "amountNotPositive": "Le montant doit être supérieur à zéro",
-    "nameTooShort": "Le nom doit comporter au moins 2 caractères",
-    "nameTooLong": "Le nom doit comporter 64 caractères au maximum",
-    "descriptionTooLong": "La description doit comporter 500 caractères au maximum",
-    "memoTooLong": "Le mémo doit faire 28 octets au maximum",
-    "hashMemoInvalid": "Le mémo de hachage doit comporter exactement 64 caractères hexadécimaux",
-    "urlInvalid": "Saisissez une URL valide",
-    "urlTooLong": "L'URL doit comporter 2048 caractères au maximum",
-    "urlNotHttps": "L'URL de l'avatar doit utiliser https",
-    "purposeTooLong": "L'objectif doit comporter 280 caractères au maximum",
-    "verificationLevelInvalid": "Le niveau de vérification doit être orb ou device",
-    "actionTypeRequired": "Choisissez un type d'action",
-    "titleRequired": "Le titre est obligatoire",
-    "titleTooLong": "Le titre doit comporter 200 caractères au maximum",
-    "actionsRequired": "Ajoutez au moins une action",
-    "changeAtLeastOneField": "Modifiez au moins un champ avant d'enregistrer",
-    "issuerRequiredNonXLM": "L'émetteur est obligatoire pour les actifs autres que XLM",
-    "pageMustBePositive": "La page doit être 1 ou plus",
-    "limitRange": "La limite doit être de 100 au maximum"
   }
 }

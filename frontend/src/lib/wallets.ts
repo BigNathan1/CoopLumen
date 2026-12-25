@@ -27,8 +27,11 @@ export const SUPPORTED_WALLETS: readonly WalletOption[] = [
 
 export const DEFAULT_WALLET_ID = 'freighter';
 
-/** Resolves a friendly network name (`TESTNET` / `PUBLIC` / `MAINNET`) to its passphrase. */
-export function resolveNetworkPassphrase(network: string): Networks {
+/**
+ * Maps a friendly network name (`TESTNET`, `PUBLIC`, `MAINNET`, `FUTURENET`) to
+ * the Stellar Wallets Kit network. Unknown names fall back to testnet.
+ */
+export function resolveKitNetwork(network: string): Networks {
   const upper = network.toUpperCase();
   if (upper === 'PUBLIC' || upper === 'MAINNET') return Networks.PUBLIC;
   if (upper === 'FUTURENET') return Networks.FUTURENET;
@@ -74,7 +77,7 @@ let initializedNetwork: string | null = null;
 async function ensureKitInitialized(network: string) {
   const { StellarWalletsKit } = await import('@creit.tech/stellar-wallets-kit/sdk');
   const { defaultModules } = await import('@creit.tech/stellar-wallets-kit/modules/utils');
-  const passphrase = resolveNetworkPassphrase(network);
+  const passphrase = resolveKitNetwork(network);
 
   if (initializedNetwork === null) {
     StellarWalletsKit.init({
@@ -117,7 +120,7 @@ export async function signMessageWithKit(
   const kit = await ensureKitInitialized(opts.network);
   const { signedMessage } = await kit.signMessage(message, {
     address: opts.address,
-    networkPassphrase: resolveNetworkPassphrase(opts.network),
+    networkPassphrase: resolveKitNetwork(opts.network),
   });
   return signedMessage;
 }
@@ -130,7 +133,7 @@ export async function signTransactionWithKit(
   const kit = await ensureKitInitialized(opts.network);
   const { signedTxXdr } = await kit.signTransaction(xdr, {
     address: opts.address,
-    networkPassphrase: resolveNetworkPassphrase(opts.network),
+    networkPassphrase: resolveKitNetwork(opts.network),
   });
   return signedTxXdr;
 }

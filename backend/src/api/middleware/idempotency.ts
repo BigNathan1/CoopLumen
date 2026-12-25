@@ -4,7 +4,7 @@ import { db } from '../../db';
 import { logger } from '../../utils/logger';
 
 /**
- * Idempotency-Key support for money-moving endpoints (#1086).
+ * Idempotency-Key support for money-moving endpoints.
  *
  * On flaky mobile connections a client retries "Fund", "Repay" or "Transfer"
  * after a timeout, and without this middleware the second request records a
@@ -164,7 +164,7 @@ function persistOutcome(
 export function idempotency(
   options: IdempotencyOptions = {}
 ): (req: Request, res: Response, next: NextFunction) => Promise<void> {
-  const resolveCaller = options.caller ?? ((req: Request) => req.auth?.address);
+  const resolveCaller = options.caller ?? ((req: Request): string | undefined => req.auth?.address);
 
   return async function idempotencyMiddleware(
     req: Request,

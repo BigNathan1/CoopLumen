@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import useSWR, { mutate } from 'swr';
 import { api, getBaseUrl, isApiError } from '@/lib/api';
 import { fetcher } from '@/lib/swr';
+import { resolveNetworkPassphrase } from '@/lib/walletNetwork';
 
 /** A single non-native trustline returned by `GET /api/v1/accounts/:publicKey/trustlines`. */
 export interface Trustline {
@@ -24,14 +25,6 @@ export interface AddTrustlineInput {
   limit?: string;
   networkPassphrase?: string | null;
 }
-
-const DEFAULT_NETWORK = (process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? 'TESTNET').toUpperCase();
-
-const NETWORK_PASSPHRASES: Record<string, string> = {
-  TESTNET: 'Test SDF Network ; September 2015',
-  PUBLIC: 'Public Global Stellar Network ; September 2015',
-  MAINNET: 'Public Global Stellar Network ; September 2015',
-};
 
 /**
  * Specific message shown whenever Stellar rejects a trustline because the
@@ -110,8 +103,7 @@ export function useAddTrustline() {
       });
 
       const { signTransaction } = await import('@stellar/freighter-api');
-      const passphrase =
-        networkPassphrase ?? NETWORK_PASSPHRASES[DEFAULT_NETWORK] ?? NETWORK_PASSPHRASES.TESTNET;
+      const passphrase = networkPassphrase ?? resolveNetworkPassphrase();
       const { signedTxXdr, error: signError } = await signTransaction(xdr, {
         networkPassphrase: passphrase,
       });

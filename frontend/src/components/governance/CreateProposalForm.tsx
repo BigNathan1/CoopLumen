@@ -2,18 +2,11 @@
 
 import { useCallback, useId, useState } from 'react';
 import { api } from '@/lib/api';
-import { Button } from '../ui/Button';
-import { Input } from '../ui/Input';
-import { Select } from '../ui/Select';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import type { ProposalType } from '@/hooks/useProposal';
 import styles from './CreateProposalForm.module.css';
-
-export type ProposalType =
-  | 'general'
-  | 'loan_approval'
-  | 'member_removal'
-  | 'treasury_spend'
-  | 'settings_change'
-  | 'token_issuance';
 
 export interface CreateProposalPayload {
   communityId: string;
@@ -176,5 +169,3 @@ export function CreateProposalForm({ communityId, onCreated, onCancel }: CreateP
     </form>
   );
 }
-
-export default CreateProposalForm;

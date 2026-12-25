@@ -604,7 +604,7 @@ loanRouter.post(
   writeLimiter,
   validateParams(loanParamsSchema),
   validateBody(fundLoanSchema),
-  // A retried fund must not fund the loan twice (#1086).
+  // A retried fund must not fund the loan twice.
   idempotency(),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -696,7 +696,7 @@ loanRouter.post(
           ]
         );
         // The loan is funded now, so it enters the borrower's reputation
-        // counts — recompute with the single shared formula (#1085).
+        // counts — recompute with the single shared formula.
         await calculateReputationScore(client, locked.community_id, locked.borrower_address);
         return row;
       });
@@ -730,7 +730,7 @@ loanRouter.post(
   writeLimiter,
   validateParams(loanParamsSchema),
   validateBody(disburseLoanSchema),
-  // A retried disbursement must not move the funds twice (#1086).
+  // A retried disbursement must not move the funds twice.
   idempotency(),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -814,7 +814,7 @@ loanRouter.post(
             JSON.stringify({ loan_id: loan.id, amount: loan.amount }),
           ]
         );
-        // Funding moves the loan into the borrower's reputation counts (#1085).
+        // Funding moves the loan into the borrower's reputation counts.
         await calculateReputationScore(client, loan.community_id, loan.borrower_address);
         return row;
       });
@@ -849,7 +849,7 @@ loanRouter.post(
   writeLimiter,
   validateParams(loanParamsSchema),
   validateBody(repayLoanSchema),
-  // A retried repayment must not be recorded twice (#1086).
+  // A retried repayment must not be recorded twice.
   idempotency(),
   async (req: Request, res: Response, next: NextFunction) => {
     try {

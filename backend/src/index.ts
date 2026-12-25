@@ -3,10 +3,10 @@ import app from './app';
 import { logger } from './utils/logger';
 import { db } from './db';
 import { readRetryConfig, readTimeoutConfig } from './contracts/stellar';
-import { startLoanExpiryJob, stopLoanExpiryJob } from './services/loanExpiry.service';
+import { startLoanExpiryJob, stopLoanExpiryJob } from './jobs/loanDefaultsScheduler';
 import { startKycDeletionRetryJob, stopKycDeletionRetryJob } from './jobs/kycDeletionRetry';
 import { warmKycDiscovery } from './services/kycDiscovery';
-import { startRetentionJob, stopRetentionJob } from './services/retention.service';
+import { startRetentionJob, stopRetentionJob } from './jobs/retentionScheduler';
 
 const REQUIRED_ENV_VARS = [
   'DATABASE_URL',

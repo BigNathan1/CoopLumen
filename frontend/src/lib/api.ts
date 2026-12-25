@@ -223,7 +223,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'method'> {
   /** Set to `false` to send the request without an `Authorization` header. */
   auth?: boolean;
   /**
-   * Replay-protection key for money-moving writes (#1086). Generate one with
+   * Replay-protection key for money-moving writes. Generate one with
    * {@link createIdempotencyKey} when the user action starts and send the same
    * value on every retry of that action; the backend then replays the first
    * response instead of repeating the funding, repayment or transfer.
@@ -235,7 +235,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'method'> {
 export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
 
 /**
- * Generates a fresh `Idempotency-Key` for one user action (#1086).
+ * Generates a fresh `Idempotency-Key` for one user action.
  *
  * Call it when the action begins and keep the value for every retry of that
  * same action, so a network failure cannot fund, repay or transfer twice.
@@ -541,68 +541,4 @@ export function verifyWorldId(payload: WorldIdProofPayload): Promise<WorldIdVeri
  */
 export function swrFetcher<T>(path: string): Promise<T> {
   return api.get<T>(path);
-}
-
-/** A single vote tally bucket (e.g. `for`, `against`, `abstain`). */
-export interface ProposalTally {
-  /** Machine-readable choice identifier, e.g. `for`. */
-  choice: string;
-  /** Human-readable label for the choice, e.g. `For`. */
-  label?: string;
-  /** Token weight accumulated for this choice, as a decimal string. */
-  weight: string;
-}
-
-/** A governance proposal as returned by `GET /api/v1/proposals/:id`. */
-export interface Proposal {
-  id: string;
-  title: string;
-  description?: string;
-  status: string;
-  /** Voting window opening time, ISO-8601. */
-  startsAt?: string;
-  /** Voting window closing time, ISO-8601. */
-  endsAt?: string;
-  /** Per-choice token-weight tallies used to render the vote bar chart. */
-  tally?: ProposalTally[];
-  /** Total token weight eligible to vote, as a decimal string. */
-  totalWeight?: string;
-  /** Whether the authenticated user has already cast a vote. */
-  hasVoted?: boolean;
-  /** The choice the authenticated user voted for, when known. */
-  userChoice?: string | null;
-  [key: string]: unknown;
-}
-
-/** Payload accepted by `POST /api/v1/proposals/:id/vote`. */
-export interface SubmitVoteInput {
-  /** Base64-encoded, wallet-signed Soroban transaction envelope. */
-  signedXdr: string;
-}
-
-/** Result of `POST /api/v1/proposals/:id/vote`. */
-export interface SubmitVoteResult {
-  /** Transaction hash of the submitted vote, when the backend returns one. */
-  txHash?: string;
-  /** Updated proposal state after the vote was recorded. */
-  proposal?: Proposal;
-  [key: string]: unknown;
-}
-
-/** Fetches a single governance proposal, including its vote tallies. */
-export function getProposal(id: string, options?: RequestOptions): Promise<Proposal> {
-  return api.get<Proposal>(`/api/v1/proposals/${encodeURIComponent(id)}`, options);
-}
-
-/** Submits a wallet-signed vote transaction for the given proposal. */
-export function submitVote(
-  id: string,
-  input: SubmitVoteInput,
-  options?: RequestOptions
-): Promise<SubmitVoteResult> {
-  return api.post<SubmitVoteResult>(
-    `/api/v1/proposals/${encodeURIComponent(id)}/vote`,
-    input,
-    options
-  );
 }

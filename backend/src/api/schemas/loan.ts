@@ -100,15 +100,3 @@ export const listLoansQuerySchema = z.object({
   sortBy: z.enum(['createdAt', 'dueAt', 'amount']).default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });
-
-/** Path params for `GET /api/v1/reputation/:address`. */
-export const reputationAddressParamsSchema = z.object({
-  address: stellarPublicKey,
-});
-
-/** Query params for `GET /api/v1/reputation/:address`. */
-export const reputationQuerySchema = z.object({
-  communityId: z.string().uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
-});

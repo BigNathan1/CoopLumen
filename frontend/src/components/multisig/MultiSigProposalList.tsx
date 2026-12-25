@@ -256,5 +256,3 @@ export function MultiSigProposalList({
     </div>
   );
 }
-
-export default MultiSigProposalList;

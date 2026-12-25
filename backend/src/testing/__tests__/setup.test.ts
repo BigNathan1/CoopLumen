@@ -1,15 +1,14 @@
 import { Pool, PoolClient } from 'pg';
-import { setupTestDatabase, runMigrations, runSeeds, setup } from '../setup';
+import { setupTestDatabase, runMigrations, runSeeds } from '../setup';
 
 const RUN_INTEGRATION = Boolean(process.env.DATABASE_URL);
 const describeIntegration = RUN_INTEGRATION ? describe : describe.skip;
 
 describe('testing/setup (unit)', () => {
-  it('exports required setup utilities and defaults', () => {
+  it('exports the setup utilities', () => {
     expect(typeof setupTestDatabase).toBe('function');
     expect(typeof runMigrations).toBe('function');
     expect(typeof runSeeds).toBe('function');
-    expect(setup).toBe(setupTestDatabase);
   });
 
   it('invokes seedBaselineData during runSeeds', async () => {

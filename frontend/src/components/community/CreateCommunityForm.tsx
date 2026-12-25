@@ -259,5 +259,3 @@ export function CreateCommunityForm({
     </div>
   );
 }
-
-export default CreateCommunityForm;

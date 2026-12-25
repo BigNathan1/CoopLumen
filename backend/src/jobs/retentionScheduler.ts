@@ -1,4 +1,4 @@
-import { runRetentionJob } from '../jobs/retention';
+import { runRetentionJob } from './retention';
 import { logger } from '../utils/logger';
 
 let timer: NodeJS.Timeout | null = null;

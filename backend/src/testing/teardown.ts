@@ -122,6 +122,3 @@ export async function teardownTestSuite(options: TeardownOptions = {}): Promise<
     }
   }
 }
-
-export const teardown = teardownTestSuite;
-export default teardownTestSuite;

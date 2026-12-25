@@ -2,14 +2,11 @@
 
 import { useAccountDetails } from '@/hooks/useAccountDetails';
 import { useTranslation } from '@/hooks/useLocale';
+import { truncateAddress } from '@/lib/format';
 import styles from './TreasuryPanel.module.css';
 
 interface Props {
   publicKey: string;
-}
-
-function shortenKey(key: string): string {
-  return key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-6)}` : key;
 }
 
 export function TreasuryPanel({ publicKey }: Props) {
@@ -69,7 +66,7 @@ export function TreasuryPanel({ publicKey }: Props) {
       </div>
 
       <p className={styles.account} title={publicKey}>
-        {shortenKey(publicKey)}
+        {truncateAddress(publicKey, 6, 6)}
       </p>
 
       <section aria-labelledby="treasury-balances-heading">
@@ -110,7 +107,7 @@ export function TreasuryPanel({ publicKey }: Props) {
             {signers.map((signer) => (
               <li key={signer.key} className={styles.item}>
                 <span className={styles.signerKey} title={signer.key}>
-                  {shortenKey(signer.key)}
+                  {truncateAddress(signer.key, 6, 6)}
                 </span>
                 <span className={styles.weight}>
                   {t('treasury.weight', { weight: signer.weight })}

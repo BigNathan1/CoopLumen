@@ -6,7 +6,7 @@ import { logger } from '../../utils/logger';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * Double-submit cookie CSRF protection middleware (#359 / #281).
+ * Double-submit cookie CSRF protection middleware.
  *
  * For state-changing HTTP requests (POST, PUT, DELETE, PATCH):
  * - If the request is authenticated via session cookie (`cooplumen_session`),

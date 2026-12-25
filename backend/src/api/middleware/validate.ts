@@ -74,10 +74,7 @@ export function validateQuery<T>(schema: ZodType<T>) {
       });
       return;
     }
-    req.query = result.data as Record<
-      string,
-      string | string[] | import('qs').ParsedQs | import('qs').ParsedQs[]
-    >;
+    req.query = result.data as Request['query'];
     next();
   };
 }

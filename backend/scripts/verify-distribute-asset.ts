@@ -5,7 +5,7 @@
  * against actual Stellar testnet, end-to-end.
  *
  * Usage:
- *   npx ts-node scripts/verify-distribute-asset.ts
+ *   npm run verify:distribute-asset --prefix backend
  *
  * Prerequisites:
  * 1. .env file configured with STELLAR_NETWORK=testnet
@@ -58,7 +58,7 @@ async function main() {
   );
 
   try {
-    // Step 1: Verify accounts are funded
+    // Verify accounts are funded
     logger.info('[1/5] Verifying issuer account is funded...');
     const issuerAccount = await StellarService.loadAccount(issuerKeypair.publicKey());
     const issuerXlmBalance = issuerAccount.balances.find((b) => b.asset_type === 'native');
@@ -71,7 +71,7 @@ async function main() {
     );
     logger.info(`Distributor funded with ${distributorXlmBalance?.balance} XLM`);
 
-    // Step 2: Issue asset from issuer to distributor
+    // Issue asset from issuer to distributor
     logger.info('[2/5] Issuing asset from issuer to distributor...');
     const issueTxHash = await issueAsset({
       issuerSecret: issuerKeypair.secret(),
@@ -82,7 +82,7 @@ async function main() {
     });
     logger.info(`Asset issued: ${issueTxHash}`);
 
-    // Step 3: Verify distributor received the initial supply
+    // Verify distributor received the initial supply
     logger.info('[3/5] Verifying initial distribution...');
     distributorAccount = await StellarService.loadAccount(distributorKeypair.publicKey());
     const initialBalance = distributorAccount.balances.find(
@@ -94,7 +94,7 @@ async function main() {
     );
     logger.info(`Distributor received ${initialBalance?.balance} ${ASSET_CODE}`);
 
-    // Step 4: Create another account to distribute to (the actual distributeAsset test)
+    // Create a recipient account for the distributeAsset call under test
     const recipientKeypair = Keypair.random();
     logger.info(`[4/5] Establishing trustline for recipient: ${recipientKeypair.publicKey()}`);
 
@@ -117,7 +117,7 @@ async function main() {
       });
       logger.info(`Trustline established: ${trustlineTxHash}`);
 
-      // Step 5: Distribute asset using the distributeAsset function
+      // Distribute the asset with distributeAsset
       logger.info('[5/5] Distributing asset to recipient...');
       const distributeTxHash = await distributeAsset({
         issuerSecret: issuerKeypair.secret(),

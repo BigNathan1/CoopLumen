@@ -70,6 +70,10 @@ describe('formatAmount', () => {
     expect(formatAmount('-1000')).toBe('-1,000');
   });
 
+  it('does not lose precision beyond what floating point can hold', () => {
+    expect(formatAmount('9007199254740993.1234567')).toBe('9,007,199,254,740,993.1234567');
+  });
+
   it('ignores surrounding whitespace', () => {
     expect(formatAmount('  1234.5  ')).toBe('1,234.5');
   });

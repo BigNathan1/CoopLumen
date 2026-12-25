@@ -3,11 +3,8 @@ import '@testing-library/jest-dom';
 import { AnalyticsDashboard } from '../AnalyticsDashboard';
 import { useCommunity } from '@/hooks/useCommunities';
 import { useCommunityAnalytics } from '@/hooks/useCommunityAnalytics';
-import {
-  useTokenHolders,
-  useTransactionVelocity,
-  type TokenVelocity,
-} from '@/hooks/useTokenVelocity';
+import { useTokenHolders } from '@/hooks/useTokens';
+import { useTransactionVelocity, type TokenVelocity } from '@/hooks/useTokenVelocity';
 
 jest.mock('next/link', () => ({
   __esModule: true,
@@ -19,6 +16,7 @@ jest.mock('next/link', () => ({
 }));
 jest.mock('@/hooks/useCommunities');
 jest.mock('@/hooks/useCommunityAnalytics');
+jest.mock('@/hooks/useTokens');
 jest.mock('@/hooks/useTokenVelocity');
 // jsdom has no layout, so the real responsive container renders nothing. The
 // charts' accessible summaries and tables are what these tests check.

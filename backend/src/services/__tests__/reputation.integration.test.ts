@@ -1,5 +1,5 @@
 /**
- * Integration tests for the unified reputation formula (#1085).
+ * Integration tests for the unified reputation formula.
  *
  * Each scenario inserts a real loan history and asserts both the computed
  * counts and the stored `reputation_scores` row, covering the rules the old

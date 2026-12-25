@@ -514,7 +514,7 @@ tokenRouter.post('/submit', async (req: Request, res: Response): Promise<void> =
  * Submits a client-signed payment transaction on behalf of a user.
  */
 /**
- * Caller an idempotency key is scoped to on `/tokens/transfer` (#1086). The
+ * Caller an idempotency key is scoped to on `/tokens/transfer`. The
  * route has no session — the signed XDR is the credential — so the key belongs
  * to the account that signed it. Payloads that cannot be parsed return null
  * and skip idempotency; the handler rejects them before any side effect.

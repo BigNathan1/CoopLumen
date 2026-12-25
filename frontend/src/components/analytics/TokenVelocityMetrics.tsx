@@ -1,7 +1,8 @@
 'use client';
 
 import { useCommunity } from '@/hooks/useCommunities';
-import { useTokenHolders, useTransactionVelocity } from '@/hooks/useTokenVelocity';
+import { useTokenHolders } from '@/hooks/useTokens';
+import { useTransactionVelocity } from '@/hooks/useTokenVelocity';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { TransactionVelocityChart } from './TransactionVelocityChart';

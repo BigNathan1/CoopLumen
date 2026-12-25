@@ -32,7 +32,7 @@ batchRouter.post(
   '/disburse',
   requireAuth,
   writeLimiter,
-  // A retried batch must not pay every destination twice (#1086).
+  // A retried batch must not pay every destination twice.
   idempotency(),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = batchDisburseSchema.safeParse(req.body);

@@ -445,5 +445,3 @@ export function MemberList({
     </section>
   );
 }
-
-export default MemberList;

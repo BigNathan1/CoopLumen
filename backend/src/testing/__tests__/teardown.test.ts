@@ -1,22 +1,15 @@
 import { Pool, PoolClient } from 'pg';
-import {
-  truncateTables,
-  teardownTestSuite,
-  getTablesToTruncate,
-  KNOWN_TABLES,
-  teardown,
-} from '../teardown';
+import { truncateTables, teardownTestSuite, getTablesToTruncate, KNOWN_TABLES } from '../teardown';
 import { setupTestDatabase } from '../setup';
 
 const RUN_INTEGRATION = Boolean(process.env.DATABASE_URL);
 const describeIntegration = RUN_INTEGRATION ? describe : describe.skip;
 
 describe('testing/teardown (unit)', () => {
-  it('exports required teardown utilities and defaults', () => {
+  it('exports the teardown utilities', () => {
     expect(typeof truncateTables).toBe('function');
     expect(typeof teardownTestSuite).toBe('function');
     expect(typeof getTablesToTruncate).toBe('function');
-    expect(teardown).toBe(teardownTestSuite);
     expect(Array.isArray(KNOWN_TABLES)).toBe(true);
     expect(KNOWN_TABLES).toContain('communities');
     expect(KNOWN_TABLES).not.toContain('schema_migrations');

@@ -6,6 +6,7 @@ import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { CopyToClipboard } from '@/components/ui/CopyToClipboard';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { Table, type TableColumn } from '@/components/ui/Table';
+import { formatAmount, truncateHash } from '@/lib/format';
 import styles from './TransactionHistory.module.css';
 
 /**
@@ -74,27 +75,6 @@ function humanizeType(type: string): string {
   if (TYPE_LABELS[type]) return TYPE_LABELS[type];
   const spaced = type.replace(/_/g, ' ').trim();
   return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : 'Unknown';
-}
-
-/** `GABCDEFGH...` -> `GABCDE...EFGH`. Short values pass through unchanged. */
-export function truncateHash(hash: string, start = 8, end = 6): string {
-  if (hash.length <= start + end + 3) return hash;
-  return `${hash.slice(0, start)}...${hash.slice(-end)}`;
-}
-
-/**
- * Formats a decimal string for display without going through floating point,
- * so 7-decimal Stellar amounts never lose precision: `1234.5000000` -> `1,234.5`.
- */
-export function formatAmount(amount: string): string {
-  const trimmed = amount.trim();
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(trimmed);
-  if (!match) return trimmed;
-
-  const [, sign, integer, fraction = ''] = match;
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const decimals = fraction.replace(/0+$/, '');
-  return `${sign}${grouped}${decimals ? `.${decimals}` : ''}`;
 }
 
 function formatDate(value: string): string {

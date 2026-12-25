@@ -1,6 +1,6 @@
 /**
  * One-off recalculation of `reputation_scores` with the unified reputation
- * formula (#1085).
+ * formula.
  *
  * The job (`jobs/loanDefaults.ts`), the loan routes and the reputation API all
  * recompute scores from loan history now, so stored rows only drift for

@@ -33,7 +33,7 @@ import {
   openWalletPickerModal,
   readStoredWalletId,
   resetKitForTests,
-  resolveNetworkPassphrase,
+  resolveKitNetwork,
   signMessageWithKit,
   signTransactionWithKit,
   storeWalletId,
@@ -64,7 +64,7 @@ describe('wallets abstraction', () => {
     mockKit.getAddress.mockResolvedValue({ address: `G${'A'.repeat(55)}` });
     mockKit.getNetwork.mockResolvedValue({
       network: 'TESTNET',
-      networkPassphrase: resolveNetworkPassphrase('TESTNET'),
+      networkPassphrase: resolveKitNetwork('TESTNET'),
     });
 
     const result = await connectWithKit('xbull', 'TESTNET');
@@ -78,7 +78,7 @@ describe('wallets abstraction', () => {
     mockKit.getAddress.mockResolvedValue({ address: `G${'B'.repeat(55)}` });
     mockKit.getNetwork.mockResolvedValue({
       network: 'TESTNET',
-      networkPassphrase: resolveNetworkPassphrase('TESTNET'),
+      networkPassphrase: resolveKitNetwork('TESTNET'),
     });
 
     await connectWithKit('freighter', 'TESTNET');
@@ -96,7 +96,7 @@ describe('wallets abstraction', () => {
     await expect(
       signTransactionWithKit('xdr', { address: `G${'C'.repeat(55)}`, network: 'TESTNET' })
     ).resolves.toBe('sig-xdr');
-    expect(mockKit.setNetwork).toHaveBeenCalledWith(resolveNetworkPassphrase('TESTNET'));
+    expect(mockKit.setNetwork).toHaveBeenCalledWith(resolveKitNetwork('TESTNET'));
     await expect(openWalletPickerModal('TESTNET')).resolves.toEqual({
       address: `G${'C'.repeat(55)}`,
     });

@@ -128,5 +128,3 @@ export function EditCommunityPageClient({
     </main>
   );
 }
-
-export default EditCommunityPageClient;

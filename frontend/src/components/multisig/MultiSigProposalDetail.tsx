@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Card } from '../ui/Card';
-import { Badge, type BadgeVariant } from '../ui/Badge';
-import { Button } from '../ui/Button';
-import { StellarAddress } from '../ui/StellarAddress';
-import { ProgressBar } from '../ui/ProgressBar';
-import { Alert } from '../ui/Alert';
-import { Table } from '../ui/Table';
+import { Card } from '@/components/ui/Card';
+import { Badge, type BadgeVariant } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { StellarAddress } from '@/components/ui/StellarAddress';
+import { ProgressBar } from '@/components/ui/ProgressBar';
+import { Alert } from '@/components/ui/Alert';
+import { Table } from '@/components/ui/Table';
 import type { MultiSigRequest, MultiSigSignerStatus } from '@/hooks/useMultiSig';
 import styles from './MultiSigProposalDetail.module.css';
 import { sanitizeUserText } from '@/lib/sanitize';
