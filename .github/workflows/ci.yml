@@ -432,7 +432,7 @@ jobs:
 
       - name: Enforce the governance WASM size budget
         run: >-
-          node scripts/check-governance-wasm-size.mjs
+          node scripts/contracts/check-governance-wasm-size.mjs
           target/wasm32v1-none/release/cooplumen_governance.optimized.wasm
 
   e2e:
@@ -678,7 +678,7 @@ jobs:
         run: npm ci
 
       - name: Test CI, security and WASM budget scripts
-        run: node --test scripts/check-governance-wasm-size.test.mjs scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/check-openapi-routes.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
+        run: node --test scripts/contracts/__tests__/check-governance-wasm-size.test.mjs scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/check-openapi-routes.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
 
       - name: Validate production compose file
         run: |
