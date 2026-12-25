@@ -48,17 +48,17 @@
 
 .statusActive {
   border-color: var(--color-success);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .statusPassed {
   border-color: var(--color-success);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .statusRejected {
   border-color: var(--color-error);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 .statusPending {

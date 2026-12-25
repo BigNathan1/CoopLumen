@@ -52,7 +52,7 @@
 
 .refreshButton:hover:not(:disabled) {
   background: var(--color-primary-subtle);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .refreshButton:disabled {
@@ -102,7 +102,7 @@
 .asset {
   font-weight: 700;
   font-size: 0.875rem;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
   letter-spacing: 0.05em;
 }
 

@@ -1,15 +1,10 @@
 import { useState, useCallback } from 'react';
 import { mutate } from 'swr';
 import { api } from '@/lib/api';
+import type { components } from '@/lib/api-types';
 import type { Community } from './useCommunities';
 
-export interface CreateCommunityInput {
-  name: string;
-  description?: string;
-  issuerPublicKey: string;
-  assetCode: string;
-  assetIssuer: string;
-}
+export type CreateCommunityInput = components['schemas']['CreateCommunity'];
 
 /** Matches every SWR key that looks like the communities list endpoint. */
 const isCommunitiesKey = (key: unknown) =>

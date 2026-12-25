@@ -462,6 +462,51 @@ describe('PUT /api/v1/communities/:id', () => {
     expect(res.body.data.settings).toEqual(settings);
   });
 
+  it('rejects an unknown settings key before touching the database', async () => {
+    mockDb.query.mockResolvedValueOnce([{ role: 'admin' }]);
+
+    const res = await request(app)
+      .put('/api/v1/communities/11111111-1111-4111-8111-111111111111')
+      .set('Authorization', authHeader(validKey))
+      .send({ settings: { maxMembers: 100 } });
+
+    expect(res.status).toBe(400);
+    expect(res.body.meta.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringMatching(/maxMembers/) }),
+      ])
+    );
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects an out-of-range settings value', async () => {
+    mockDb.query.mockResolvedValueOnce([{ role: 'admin' }]);
+
+    const res = await request(app)
+      .put('/api/v1/communities/11111111-1111-4111-8111-111111111111')
+      .set('Authorization', authHeader(validKey))
+      .send({ settings: { quorum: 2 } });
+
+    expect(res.status).toBe(400);
+    expect(res.body.meta.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: 'quorum must be less than or equal to 1' }),
+      ])
+    );
+  });
+
+  it('forbids a treasurer from changing settings', async () => {
+    mockDb.query.mockResolvedValueOnce([{ role: 'treasurer' }]);
+
+    const res = await request(app)
+      .put('/api/v1/communities/11111111-1111-4111-8111-111111111111')
+      .set('Authorization', authHeader(validKey))
+      .send({ settings: { ltvLimit: 0.3 } });
+
+    expect(res.status).toBe(403);
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+  });
+
   it('returns 409 when updating to a duplicate name', async () => {
     mockDb.query
       .mockResolvedValueOnce([{ role: 'admin' }])

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LoansPage } from '../LoansPage';
@@ -17,7 +18,19 @@ const mockUseWallet = useWallet as unknown as jest.Mock;
 
 // Mock Modal to render children directly
 jest.mock('@/components/ui/Modal', () => ({
-  Modal: ({ isOpen, children, onClose, title, description }: any) =>
+  Modal: ({
+    isOpen,
+    children,
+    onClose,
+    title,
+    description,
+  }: {
+    isOpen: boolean;
+    children: ReactNode;
+    onClose: () => void;
+    title: string;
+    description?: ReactNode;
+  }) =>
     isOpen ? (
       <div role="dialog" aria-labelledby="modal-title" aria-describedby="modal-desc">
         <h2 id="modal-title">{title}</h2>
