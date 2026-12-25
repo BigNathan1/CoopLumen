@@ -15,6 +15,17 @@
     "communities": "Comunidades",
     "profile": "Perfil"
   },
+  "notifications": {
+    "title": "Notificaciones",
+    "open": "Abrir notificaciones",
+    "openWithUnread": "Abrir notificaciones, {count} sin leer",
+    "markAllRead": "Marcar todo como leído",
+    "unread": "Sin leer",
+    "loading": "Cargando notificaciones",
+    "empty": "No tienes notificaciones",
+    "error": "No se pudieron cargar las notificaciones.",
+    "actionFailed": "No se pudieron actualizar las notificaciones. Inténtalo de nuevo."
+  },
   "dashboard": {
     "title": "Panel",
     "subtitle": "Tus comunidades, saldos, préstamos y reputación.",
@@ -129,5 +140,48 @@
       "range": "Introduce un valor entre {min} y {max}.",
       "min": "Introduce un valor de al menos {min}."
     }
+  },
+  "signing": {
+    "title": "Revisar transacción",
+    "subtitle": "Revisa cada detalle con atención antes de aprobar en tu billetera.",
+    "loading": "Decodificando los detalles de la transacción…",
+    "decodeError": "No se puede decodificar esta transacción.",
+    "networkMismatchTitle": "Red no coincidente",
+    "networkMismatchBody": "Esta transacción es para {txNetwork}, pero CoopLumen está configurado para {appNetwork}. Firma solo si sabes por qué.",
+    "sourceLabel": "Cuenta de origen",
+    "networkLabel": "Red",
+    "feeLabel": "Comisión de red",
+    "feeValue": "{xlm} XLM ({stroops} stroops)",
+    "memoLabel": "Memo",
+    "memoWithType": "{type}: {value}",
+    "noMemo": "Ninguno",
+    "feeBumpNotice": "Comisión aumentada por {feeSource} (comisión externa: {feeXlm} XLM)",
+    "operationsTitle": "Operaciones ({count})",
+    "noOperations": "No se encontraron operaciones en esta transacción.",
+    "opTypeLabel": "Tipo",
+    "opAssetLabel": "Activo",
+    "opAmountLabel": "Importe",
+    "opDestinationLabel": "Destino",
+    "opSourceLabel": "Origen de la operación",
+    "opTypes": {
+      "payment": "Pago",
+      "createAccount": "Crear cuenta",
+      "changeTrust": "Cambiar línea de confianza",
+      "pathPaymentStrictSend": "Pago por ruta (envío estricto)",
+      "pathPaymentStrictReceive": "Pago por ruta (recepción estricta)",
+      "accountMerge": "Fusión de cuentas",
+      "manageData": "Gestionar datos",
+      "setOptions": "Configurar opciones",
+      "bumpSequence": "Aumentar secuencia",
+      "unknown": "Operación desconocida"
+    },
+    "networks": {
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "unknown": "Red desconocida"
+    },
+    "confirmButton": "Confirmar y firmar",
+    "signingButton": "Esperando a la billetera…",
+    "cancelButton": "Cancelar"
   }
 }

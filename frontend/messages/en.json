@@ -15,6 +15,17 @@
     "communities": "Communities",
     "profile": "Profile"
   },
+  "notifications": {
+    "title": "Notifications",
+    "open": "Open notifications",
+    "openWithUnread": "Open notifications, {count} unread",
+    "markAllRead": "Mark all read",
+    "unread": "Unread",
+    "loading": "Loading notifications",
+    "empty": "You have no notifications",
+    "error": "Could not load notifications.",
+    "actionFailed": "Could not update notifications. Please try again."
+  },
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your communities, balances, loans and reputation.",
@@ -129,5 +140,48 @@
       "range": "Enter a value between {min} and {max}.",
       "min": "Enter a value of at least {min}."
     }
+  },
+  "signing": {
+    "title": "Review transaction",
+    "subtitle": "Check every detail carefully before approving in your wallet.",
+    "loading": "Decoding transaction details…",
+    "decodeError": "Unable to decode this transaction.",
+    "networkMismatchTitle": "Network mismatch",
+    "networkMismatchBody": "This transaction targets {txNetwork}, but CoopLumen is configured for {appNetwork}. Only sign if you know why.",
+    "sourceLabel": "Source account",
+    "networkLabel": "Network",
+    "feeLabel": "Network fee",
+    "feeValue": "{xlm} XLM ({stroops} stroops)",
+    "memoLabel": "Memo",
+    "memoWithType": "{type}: {value}",
+    "noMemo": "None",
+    "feeBumpNotice": "Fee-bumped by {feeSource} (outer fee: {feeXlm} XLM)",
+    "operationsTitle": "Operations ({count})",
+    "noOperations": "No operations found in this transaction.",
+    "opTypeLabel": "Type",
+    "opAssetLabel": "Asset",
+    "opAmountLabel": "Amount",
+    "opDestinationLabel": "Destination",
+    "opSourceLabel": "Operation source",
+    "opTypes": {
+      "payment": "Payment",
+      "createAccount": "Create account",
+      "changeTrust": "Change trustline",
+      "pathPaymentStrictSend": "Path payment (strict send)",
+      "pathPaymentStrictReceive": "Path payment (strict receive)",
+      "accountMerge": "Account merge",
+      "manageData": "Manage data",
+      "setOptions": "Set options",
+      "bumpSequence": "Bump sequence",
+      "unknown": "Unknown operation"
+    },
+    "networks": {
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "unknown": "Unknown network"
+    },
+    "confirmButton": "Confirm and sign",
+    "signingButton": "Waiting for wallet…",
+    "cancelButton": "Cancel"
   }
 }

@@ -18,16 +18,34 @@ PgBouncer's transaction pooling does not support.
 
 The backend's own pool (`backend/src/db/index.ts`) is configured with:
 
-| Variable                    | Default | Meaning                                       |
-| --------------------------- | ------- | --------------------------------------------- |
-| `PGPOOL_MAX`                | `10`    | Maximum connections in the pool               |
-| `PGPOOL_IDLE_TIMEOUT`       | `30000` | Milliseconds before an idle connection closes |
-| `PGPOOL_CONNECTION_TIMEOUT` | `2000`  | Milliseconds to wait for a connection         |
+| Variable                             | Default | Meaning                                                                            |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `PGPOOL_MAX`                         | `10`    | Maximum connections in the pool                                                    |
+| `PGPOOL_IDLE_TIMEOUT`                | `30000` | Milliseconds before an idle connection closes                                      |
+| `PGPOOL_CONNECTION_TIMEOUT`          | `2000`  | Milliseconds to wait for a connection                                              |
+| `PGPOOL_STATEMENT_TIMEOUT`           | `30000` | Milliseconds before a statement is cancelled (error `57014`)                       |
+| `PGPOOL_IDLE_IN_TRANSACTION_TIMEOUT` | `60000` | Milliseconds a session may sit idle inside a transaction before PostgreSQL ends it |
 
 The pool logs its settings on startup:
 
 ```
 Database pool initialised { maxConnections: 10, idleTimeoutMs: 30000, connectionTimeoutMs: 2000, environment: 'development' }
+```
+
+The two timeouts are sent as connection startup parameters, so they apply to
+every pooled connection with no extra queries. Migrations use their own pool in
+`backend/src/db/migrate.ts` and are not limited.
+
+Behind PgBouncer in transaction pooling, session settings cannot follow a
+client from one server connection to the next, so PgBouncer is configured to
+ignore these startup parameters (`PGBOUNCER_IGNORE_STARTUP_PARAMETERS`) rather
+than refuse the connection. To enforce the timeouts there, set them on the
+application role in PostgreSQL, and run migrations through
+`DATABASE_DIRECT_URL`:
+
+```sql
+ALTER ROLE cooplumen SET statement_timeout = '30s';
+ALTER ROLE cooplumen SET idle_in_transaction_session_timeout = '60s';
 ```
 
 ## Foreign keys
@@ -59,9 +77,39 @@ example daily at 02:00:
 0 2 * * * /path/to/cooplumen/scripts/db/backup-db.sh /backup/storage
 ```
 
+## Upgrading a local database from PostgreSQL 18 to 19
+
+The Compose stack runs PostgreSQL 19. PostgreSQL 18 and later images keep each
+major version's data in its own directory, `/var/lib/postgresql/<major>/docker`,
+inside the `pg18_data` volume. PostgreSQL 19 therefore starts with an empty
+`19/docker` directory and leaves the 18 data untouched beside it. On a fresh
+checkout there is nothing to move.
+
+1. Before pulling the upgrade, with the old stack still running, dump
+   everything:
+
+   ```bash
+   docker compose exec -T db pg_dumpall -U cooplumen > cooplumen-pg18.sql
+   ```
+
+2. Pull the upgrade and start PostgreSQL 19:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+3. Restore the dump into it:
+
+   ```bash
+   docker compose exec -T db psql -U cooplumen -d postgres < cooplumen-pg18.sql
+   ```
+
+4. Start the rest of the stack and check the data. The old
+   `/var/lib/postgresql/18` directory stays in the volume until you remove it.
+
 ## Upgrading a local database from PostgreSQL 16 to 18
 
-The Compose stack runs PostgreSQL 18. A major version cannot open a data
+The Compose stack ran PostgreSQL 18 before the 19 upgrade. A major version cannot open a data
 directory written by an older one, so the stack keeps 18's data in a new
 volume, `pg18_data`, and leaves the old `pg_data` volume untouched. Moving
 existing data across is a dump and restore. On a fresh checkout there is

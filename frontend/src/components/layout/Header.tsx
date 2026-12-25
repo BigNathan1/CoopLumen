@@ -7,6 +7,7 @@ import { useMinWidth } from '@/hooks/useBreakpoint';
 import { WalletConnect } from '@/components/wallet/WalletConnect';
 import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { ThemeToggle } from './ThemeToggle';
+import { NotificationsInbox } from './NotificationsInbox';
 import styles from './Header.module.css';
 
 function getConfiguredNetwork(): 'TESTNET' | 'MAINNET' {
@@ -73,6 +74,7 @@ export function Header({ links = DEFAULT_LINKS }: HeaderProps) {
 
         <div className={styles.actions}>
           {network === 'TESTNET' && <NetworkBadge network="TESTNET" />}
+          <NotificationsInbox />
           <ThemeToggle />
           {isDesktop && <WalletConnect />}
           {!isDesktop && (
