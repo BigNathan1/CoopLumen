@@ -261,8 +261,15 @@ export interface BuildUnsignedIssueAssetParams {
 export async function buildUnsignedIssueAsset(
   params: BuildUnsignedIssueAssetParams
 ): Promise<string> {
-  const { issuerPublicKey, assetCode, distributorPublicKey, amount, homeDomain, memo, clawbackEnabled } =
-    params;
+  const {
+    issuerPublicKey,
+    assetCode,
+    distributorPublicKey,
+    amount,
+    homeDomain,
+    memo,
+    clawbackEnabled,
+  } = params;
   const resolvedHomeDomain = resolveHomeDomain(homeDomain, 'buildUnsignedIssueAsset');
 
   const network = StellarService.getNetwork();
