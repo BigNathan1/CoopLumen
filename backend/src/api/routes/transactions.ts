@@ -1,9 +1,12 @@
 import { Request, Response, NextFunction, Router } from 'express';
 import { z } from 'zod';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
-import { deserializeXdr, XdrDecodeError } from '../../contracts/xdrDetails';
+import {
+  deserializeXdr,
+  XdrDecodeError,
+  type XdrTransactionDetails,
+} from '../../contracts/xdrDetails';
 import { StellarService } from '../../contracts/stellar';
-import { deserializeXdr, type XdrTransactionDetails } from '../../contracts/xdrDetails';
 import {
   unsignedPaymentSchema,
   submitTransactionSchema,
