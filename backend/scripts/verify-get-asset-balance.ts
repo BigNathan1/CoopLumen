@@ -5,7 +5,7 @@
  * against actual Stellar testnet, end-to-end.
  *
  * Usage:
- *   npx ts-node scripts/verify-get-asset-balance.ts
+ *   npm run verify:asset-balance --prefix backend
  *
  * Prerequisites:
  * 1. .env file configured with STELLAR_NETWORK=testnet

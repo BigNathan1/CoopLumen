@@ -5,7 +5,7 @@
  * against actual Stellar testnet, end-to-end.
  *
  * Usage:
- *   npx ts-node scripts/verify-distribute-asset.ts
+ *   npm run verify:distribute-asset --prefix backend
  *
  * Prerequisites:
  * 1. .env file configured with STELLAR_NETWORK=testnet

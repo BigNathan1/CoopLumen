@@ -4,7 +4,7 @@
  *
  * Usage:
  *   npm run db:seed  # Ensure environment is set up
- *   STELLAR_NETWORK=testnet ts-node scripts/verify-stellar-testnet.ts
+ *   STELLAR_NETWORK=testnet npm run verify:stellar-testnet --prefix backend
  *
  * Exit codes:
  *   0 = All tests passed
