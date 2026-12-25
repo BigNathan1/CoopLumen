@@ -47,7 +47,7 @@
   font-weight: 700;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
 }
 
 .need {

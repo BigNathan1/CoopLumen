@@ -6,6 +6,7 @@ import { useLoanActions } from '@/hooks/useLoanActions';
 import type { Loan } from '@/hooks/useLoans';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { MemberName } from '@/components/ui/MemberName';
 import styles from './FundLoanForm.module.css';
 
 interface Props {
@@ -84,8 +85,13 @@ export function FundLoanForm({ loan }: Props) {
         </div>
         <div className={styles.summaryRow}>
           <span className={styles.summaryLabel}>Borrower</span>
-          <span className={styles.summaryValue} title={loan.borrower_address}>
-            {loan.borrower_address.slice(0, 6)}…{loan.borrower_address.slice(-4)}
+          <span className={styles.summaryValue}>
+            <MemberName
+              address={loan.borrower_address}
+              name={loan.borrower_name}
+              startLength={6}
+              endLength={4}
+            />
           </span>
         </div>
       </div>

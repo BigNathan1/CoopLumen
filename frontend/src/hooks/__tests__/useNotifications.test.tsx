@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import type { ReactNode } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import {
   NOTIFICATIONS_POLL_INTERVAL_MS,
   getNotificationHref,
@@ -10,6 +10,7 @@ import {
 } from '../useNotifications';
 
 jest.mock('@/lib/api', () => ({
+  ...jest.requireActual('@/lib/api'),
   api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() },
 }));
 
@@ -70,6 +71,21 @@ describe('useNotifications', () => {
     const { result } = renderHook(() => useNotifications(), { wrapper });
     await waitFor(() => expect(result.current.error).toBeDefined());
     expect(result.current.notifications).toEqual([]);
+  });
+
+  it('stops polling and reports unavailable when the endpoint is missing (404)', async () => {
+    mockApi.get.mockRejectedValue(new ApiError('Not found', { status: 404 }));
+    const { result } = renderHook(() => useNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.available).toBe(false));
+    const calls = mockApi.get.mock.calls.length;
+    expect(calls).toBe(1);
+  });
+
+  it('stays available after other errors', async () => {
+    mockApi.get.mockRejectedValue(new ApiError('Server error', { status: 500 }));
+    const { result } = renderHook(() => useNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.error).toBeDefined());
+    expect(result.current.available).toBe(true);
   });
 
   it('marks one notification read', async () => {

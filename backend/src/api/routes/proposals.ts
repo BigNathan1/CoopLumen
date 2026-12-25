@@ -30,6 +30,8 @@ interface Proposal {
   id: string;
   community_id: string;
   proposer_address: string;
+  /** Proposer's per-community display name, or null when unset. */
+  proposer_name?: string | null;
   title: string;
   description: string | null;
   type: string;
@@ -55,6 +57,10 @@ interface DatabaseError extends Error {
 
 const PROPOSAL_SELECT = `
   SELECT p.*,
+    (SELECT m.display_name FROM members m
+      WHERE m.community_id = p.community_id
+        AND m.stellar_address = p.proposer_address
+        AND m.deleted_at IS NULL) AS proposer_name,
     COALESCE(SUM(v.weight) FILTER (WHERE v.choice = 'for'), 0)::text AS votes_for,
     COALESCE(SUM(v.weight) FILTER (WHERE v.choice = 'against'), 0)::text AS votes_against,
     COALESCE(SUM(v.weight) FILTER (WHERE v.choice = 'abstain'), 0)::text AS votes_abstain,

@@ -38,6 +38,7 @@ function setHook(overrides: Partial<ReturnType<typeof useNotifications>> = {}) {
   mockUseNotifications.mockReturnValue({
     notifications,
     unreadCount: notifications.filter((n) => n.read_at === null).length,
+    available: true,
     isLoading: false,
     isValidating: false,
     error: undefined,
@@ -231,5 +232,11 @@ describe('NotificationsInbox', () => {
 
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(link).toHaveFocus();
+  });
+
+  it('renders nothing when the notifications API is not available', () => {
+    setHook({ available: false });
+    const { container } = renderInbox();
+    expect(container).toBeEmptyDOMElement();
   });
 });

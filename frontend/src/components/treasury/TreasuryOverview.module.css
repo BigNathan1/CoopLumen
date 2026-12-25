@@ -5,7 +5,7 @@
 }
 
 .back {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   display: inline-block;
   font-size: 0.875rem;
   margin-bottom: var(--space-4);
@@ -101,7 +101,7 @@
 }
 
 .address a {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-size: 0.875rem;
 }
 

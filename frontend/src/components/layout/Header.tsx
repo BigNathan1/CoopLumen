@@ -5,9 +5,15 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import { WalletConnect } from '@/components/wallet/WalletConnect';
+import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationsInbox } from './NotificationsInbox';
 import styles from './Header.module.css';
+
+function getConfiguredNetwork(): 'TESTNET' | 'MAINNET' {
+  const configured = (process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? 'TESTNET').toUpperCase();
+  return configured === 'MAINNET' || configured === 'PUBLIC' ? 'MAINNET' : 'TESTNET';
+}
 
 export interface HeaderNavLink {
   href: string;
@@ -37,6 +43,7 @@ export function Header({ links = DEFAULT_LINKS }: HeaderProps) {
   const pathname = usePathname();
   const isDesktop = useMinWidth('md');
   const [menuOpen, setMenuOpen] = useState(false);
+  const network = getConfiguredNetwork();
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -66,6 +73,7 @@ export function Header({ links = DEFAULT_LINKS }: HeaderProps) {
         )}
 
         <div className={styles.actions}>
+          {network === 'TESTNET' && <NetworkBadge network="TESTNET" />}
           <NotificationsInbox />
           <ThemeToggle />
           {isDesktop && <WalletConnect />}

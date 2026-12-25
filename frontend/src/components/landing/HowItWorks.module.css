@@ -29,7 +29,7 @@
 }
 
 .marker {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.75rem;
   font-weight: 700;

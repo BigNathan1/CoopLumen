@@ -57,6 +57,7 @@ function InboxPanel() {
   const {
     notifications,
     unreadCount,
+    available,
     isLoading,
     error,
     actionError,
@@ -139,6 +140,9 @@ function InboxPanel() {
   const showLoading = isLoading && !hasLoadedOnce;
   const showError = Boolean(error) && !hasLoadedOnce;
   const showEmpty = !showLoading && !showError && notifications.length === 0;
+
+  // No notifications API on this server yet: show nothing rather than an error.
+  if (!available) return null;
 
   return (
     <div className={styles.wrapper} ref={wrapperRef}>

@@ -213,4 +213,68 @@ describe('MemberList', () => {
       expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     });
   });
+
+  describe('display names', () => {
+    const address = 'G' + 'A'.repeat(55);
+
+    it('shows the display name with the address on hover, and the address when unnamed', () => {
+      render(
+        <MemberList
+          members={[
+            makeMember({ stellar_address: address, display_name: 'Amina' }),
+            makeMember({ stellar_address: 'G' + 'B'.repeat(55), display_name: null }),
+          ]}
+        />
+      );
+
+      expect(screen.getByText('Amina')).toHaveAttribute('title', address);
+      expect(screen.getByText('GBBBBB…BBBB')).toBeInTheDocument();
+    });
+
+    it('escapes markup in a display name', () => {
+      const { container } = render(
+        <MemberList members={[makeMember({ display_name: '<img src=x onerror=alert(1)>' })]} />
+      );
+
+      expect(container.querySelector('img[src="x"]')).toBeNull();
+      expect(container).toHaveTextContent('<img src=x onerror=alert(1)>');
+    });
+
+    it('lets the signed-in member edit only their own row', () => {
+      const mine = 'G' + 'A'.repeat(55);
+      render(
+        <MemberList
+          members={[
+            makeMember({ stellar_address: mine }),
+            makeMember({ stellar_address: 'G' + 'B'.repeat(55), display_name: 'Bob' }),
+          ]}
+          editCommunityId="c1"
+          viewerAddress={mine}
+          viewerRole="member"
+        />
+      );
+
+      expect(screen.getAllByRole('button', { name: 'Set name' })).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: 'Clear name' })).toBeNull();
+    });
+
+    it('lets an admin clear a named member but not edit their name', () => {
+      render(
+        <MemberList
+          members={[makeMember({ stellar_address: 'G' + 'B'.repeat(55), display_name: 'Rude' })]}
+          editCommunityId="c1"
+          viewerAddress={'G' + 'A'.repeat(55)}
+          viewerRole="admin"
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Clear name' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /edit name|set name/i })).toBeNull();
+    });
+
+    it('shows no editor when nobody is signed in', () => {
+      render(<MemberList members={[makeMember()]} editCommunityId="c1" />);
+      expect(screen.queryByRole('button', { name: /name/i })).toBeNull();
+    });
+  });
 });

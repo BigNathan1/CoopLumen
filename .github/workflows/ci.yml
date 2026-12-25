@@ -110,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
 
@@ -155,6 +155,32 @@ jobs:
       - name: Check OpenAPI spec structure
         run: node scripts/ci/check-openapi.js
 
+  openapi-routes:
+    name: OpenAPI route coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install root deps
+        run: npm ci
+
+      - name: Install backend deps
+        working-directory: backend
+        run: npm ci
+
+      - name: Run OpenAPI route coverage unit tests
+        run: node --test scripts/ci/__tests__/check-openapi-routes.test.js
+
+      # Starts in --warn mode until the open OpenAPI backlog issues (#1111-#1113)
+      # land on main; remove --warn to make route drift block merges.
+      - name: Check Express routes against OpenAPI spec
+        run: node scripts/ci/check-openapi-routes.js --warn
+
   typecheck:
     name: Type-check
     runs-on: ubuntu-latest
@@ -177,6 +203,14 @@ jobs:
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci
+
+      - name: Verify generated OpenAPI frontend types are fresh
+        working-directory: frontend
+        run: npm run check:api-types
+
+      - name: Test the API type generator
+        working-directory: frontend
+        run: npm run test:scripts
 
       - name: Type-check frontend
         working-directory: frontend
@@ -316,10 +350,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The toolchain, components and targets come from rust-toolchain.toml so CI
+      # and local builds use the same compiler. Do not pass a channel here.
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          toolchain: stable
-          components: rustfmt, clippy
+          tool: cargo-llvm-cov
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -329,8 +368,37 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run contract tests
-        run: cargo test --workspace
+      - name: Run contract tests with coverage
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov --workspace --lcov --output-path coverage/lcov.info
+
+      - name: Contract coverage summary
+        run: |
+          {
+            echo '### Governance contract coverage'
+            echo
+            echo '```'
+            cargo llvm-cov report --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload contract coverage to Codecov
+        if: env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
+        with:
+          token: ${{ env.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+          flags: contracts
+          fail_ci_if_error: false
+
+      - name: Upload contract coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: contracts-coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
   e2e:
     name: E2E tests (Playwright)
@@ -567,8 +635,12 @@ jobs:
       - name: Install root deps
         run: npm ci
 
+      - name: Install backend deps
+        working-directory: backend
+        run: npm ci
+
       - name: Test CI and security scripts (branch protection, OpenAPI, malware scan)
-        run: node --test scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
+        run: node --test scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/check-openapi-routes.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
 
       - name: Validate production compose file
         run: |
@@ -656,6 +728,7 @@ jobs:
         changes,
         dependency-review,
         lint,
+        openapi-routes,
         typecheck,
         test-backend,
         test-frontend,

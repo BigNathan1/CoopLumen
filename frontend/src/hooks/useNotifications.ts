@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import useSWR from 'swr';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { fetcher } from '@/lib/swr';
 
 /**
@@ -50,6 +50,11 @@ export interface UseNotificationsResult {
   isLoading: boolean;
   isValidating: boolean;
   error: unknown;
+  /**
+   * False once the server answers 404 for the notifications endpoint (the API
+   * is not deployed yet): polling stops and the inbox hides itself.
+   */
+  available: boolean;
   actionError: string | null;
   markingAll: boolean;
   markRead: (id: string) => Promise<void>;
@@ -123,11 +128,19 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
   const [markingAll, setMarkingAll] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const key = enabled ? `/api/v1/notifications?limit=${encodeURIComponent(String(limit))}` : null;
+  const [available, setAvailable] = useState(true);
+
+  const key =
+    enabled && available
+      ? `/api/v1/notifications?limit=${encodeURIComponent(String(limit))}`
+      : null;
 
   const { data, error, isLoading, isValidating, mutate } = useSWR<Notification[]>(key, fetcher, {
     refreshInterval: NOTIFICATIONS_POLL_INTERVAL_MS,
     dedupingInterval: 5_000,
+    onError: (err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) setAvailable(false);
+    },
   });
 
   const notifications = data ?? [];
@@ -213,6 +226,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
   return {
     notifications,
     unreadCount,
+    available,
     isLoading: enabled ? isLoading : false,
     isValidating: enabled ? isValidating : false,
     error,

@@ -15,6 +15,8 @@ declare global {
   namespace Express {
     interface Request {
       auth?: AuthContext;
+      /** The caller's role in the community named by the route, set by {@link requireRole}. */
+      memberRole?: MemberRole;
     }
   }
 }
@@ -140,6 +142,7 @@ export function requireRole(roles: readonly MemberRole[]) {
         return;
       }
 
+      req.memberRole = member.role as MemberRole;
       next();
     } catch (err) {
       next(err);

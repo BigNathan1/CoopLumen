@@ -89,7 +89,7 @@
 
 .tab[aria-selected='true'] .tabCount {
   background-color: var(--color-primary-subtle);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -189,22 +189,22 @@
 
 .badgeOpen {
   background-color: var(--color-info-subtle);
-  color: var(--color-info);
+  color: var(--color-info-text);
 }
 
 .badgePassed {
   background-color: var(--color-success-subtle);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .badgeRejected {
   background-color: var(--color-error-subtle);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 .badgeExecuted {
   background-color: var(--color-primary-subtle);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -239,7 +239,7 @@
 
 .error {
   border-color: var(--color-error);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 /* ---------------------------------------------------------------------------
