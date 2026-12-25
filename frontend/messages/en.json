@@ -15,6 +15,17 @@
     "communities": "Communities",
     "profile": "Profile"
   },
+  "notifications": {
+    "title": "Notifications",
+    "open": "Open notifications",
+    "openWithUnread": "Open notifications, {count} unread",
+    "markAllRead": "Mark all read",
+    "unread": "Unread",
+    "loading": "Loading notifications",
+    "empty": "You have no notifications",
+    "error": "Could not load notifications.",
+    "actionFailed": "Could not update notifications. Please try again."
+  },
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your communities, balances, loans and reputation.",

@@ -15,6 +15,17 @@
     "communities": "Communautés",
     "profile": "Profil"
   },
+  "notifications": {
+    "title": "Notifications",
+    "open": "Ouvrir les notifications",
+    "openWithUnread": "Ouvrir les notifications, {count} non lues",
+    "markAllRead": "Tout marquer comme lu",
+    "unread": "Non lue",
+    "loading": "Chargement des notifications",
+    "empty": "Vous n'avez aucune notification",
+    "error": "Impossible de charger les notifications.",
+    "actionFailed": "Impossible de mettre à jour les notifications. Veuillez réessayer."
+  },
   "dashboard": {
     "title": "Tableau de bord",
     "subtitle": "Vos communautés, soldes, prêts et réputation.",
