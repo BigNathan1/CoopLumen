@@ -1,4 +1,4 @@
-import { detectLoanDefaults } from '../jobs/loanDefaults';
+import { detectLoanDefaults } from './loanDefaults';
 import { logger } from '../utils/logger';
 
 let timer: NodeJS.Timeout | null = null;
