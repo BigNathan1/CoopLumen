@@ -15,6 +15,17 @@
     "communities": "Comunidades",
     "profile": "Perfil"
   },
+  "notifications": {
+    "title": "Notificaciones",
+    "open": "Abrir notificaciones",
+    "openWithUnread": "Abrir notificaciones, {count} sin leer",
+    "markAllRead": "Marcar todo como leído",
+    "unread": "Sin leer",
+    "loading": "Cargando notificaciones",
+    "empty": "No tienes notificaciones",
+    "error": "No se pudieron cargar las notificaciones.",
+    "actionFailed": "No se pudieron actualizar las notificaciones. Inténtalo de nuevo."
+  },
   "dashboard": {
     "title": "Panel",
     "subtitle": "Tus comunidades, saldos, préstamos y reputación.",
@@ -40,7 +51,34 @@
   },
   "errors": {
     "generic": "Algo salió mal. Inténtalo de nuevo.",
-    "network": "No se puede conectar con la API de CoopLumen. Comprueba tu conexión e inténtalo de nuevo."
+    "network": "No se puede conectar con la API de CoopLumen. Comprueba tu conexión e inténtalo de nuevo.",
+    "actions": {
+      "addTrustline": "Añadir línea de confianza",
+      "topUpXlm": "Recargar XLM",
+      "viewBalances": "Ver saldos",
+      "updateTrustline": "Actualizar línea de confianza",
+      "retry": "Reintentar"
+    },
+    "stellar": {
+      "INSUFFICIENT_BALANCE": "Tu cuenta no tiene suficiente XLM para cubrir esta transacción y las comisiones de red.",
+      "op_low_reserve": "Tu cuenta no tiene suficiente XLM para cumplir la reserva requerida.",
+      "op_underfunded": "Saldo insuficiente para completar esta operación.",
+      "op_no_trust": "La cuenta de destino no tiene una línea de confianza para este activo.",
+      "op_src_no_trust": "Tu cuenta aún no tiene una línea de confianza para este activo.",
+      "op_line_full": "Se superaría el límite de la línea de confianza de la cuenta de destino.",
+      "op_not_authorized": "Esta cuenta no está autorizada para tener este activo. Pide a un administrador de la comunidad que apruebe la línea de confianza.",
+      "op_src_not_authorized": "Tu cuenta no está autorizada para transferir este activo. Contacta con un administrador de la comunidad.",
+      "op_no_destination": "La cuenta de destino aún no existe en la red Stellar.",
+      "op_already_exists": "Ya existe una cuenta en esta dirección.",
+      "op_bad_auth": "A esta transacción le falta una firma requerida para esta operación.",
+      "tx_bad_seq": "El número de secuencia de tu transacción estaba desactualizado. Inténtalo de nuevo.",
+      "tx_too_late": "Esta transacción caducó antes de poder enviarse. Vuelve a crearla e inténtalo de nuevo.",
+      "tx_bad_auth": "A esta transacción le falta una firma válida de tu billetera.",
+      "tx_insufficient_fee": "La comisión de red estaba por debajo del mínimo actual. Inténtalo de nuevo.",
+      "tx_internal_error": "La red Stellar encontró un error interno. Inténtalo de nuevo.",
+      "NETWORK_ERROR": "No se puede conectar con la red Stellar. Comprueba tu conexión e inténtalo de nuevo.",
+      "TIMEOUT": "La solicitud superó el tiempo de espera antes de terminar. Inténtalo de nuevo."
+    }
   },
   "membership": {
     "requestTitle": "Unirse a esta comunidad",
@@ -102,5 +140,48 @@
       "range": "Introduce un valor entre {min} y {max}.",
       "min": "Introduce un valor de al menos {min}."
     }
+  },
+  "signing": {
+    "title": "Revisar transacción",
+    "subtitle": "Revisa cada detalle con atención antes de aprobar en tu billetera.",
+    "loading": "Decodificando los detalles de la transacción…",
+    "decodeError": "No se puede decodificar esta transacción.",
+    "networkMismatchTitle": "Red no coincidente",
+    "networkMismatchBody": "Esta transacción es para {txNetwork}, pero CoopLumen está configurado para {appNetwork}. Firma solo si sabes por qué.",
+    "sourceLabel": "Cuenta de origen",
+    "networkLabel": "Red",
+    "feeLabel": "Comisión de red",
+    "feeValue": "{xlm} XLM ({stroops} stroops)",
+    "memoLabel": "Memo",
+    "memoWithType": "{type}: {value}",
+    "noMemo": "Ninguno",
+    "feeBumpNotice": "Comisión aumentada por {feeSource} (comisión externa: {feeXlm} XLM)",
+    "operationsTitle": "Operaciones ({count})",
+    "noOperations": "No se encontraron operaciones en esta transacción.",
+    "opTypeLabel": "Tipo",
+    "opAssetLabel": "Activo",
+    "opAmountLabel": "Importe",
+    "opDestinationLabel": "Destino",
+    "opSourceLabel": "Origen de la operación",
+    "opTypes": {
+      "payment": "Pago",
+      "createAccount": "Crear cuenta",
+      "changeTrust": "Cambiar línea de confianza",
+      "pathPaymentStrictSend": "Pago por ruta (envío estricto)",
+      "pathPaymentStrictReceive": "Pago por ruta (recepción estricta)",
+      "accountMerge": "Fusión de cuentas",
+      "manageData": "Gestionar datos",
+      "setOptions": "Configurar opciones",
+      "bumpSequence": "Aumentar secuencia",
+      "unknown": "Operación desconocida"
+    },
+    "networks": {
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "unknown": "Red desconocida"
+    },
+    "confirmButton": "Confirmar y firmar",
+    "signingButton": "Esperando a la billetera…",
+    "cancelButton": "Cancelar"
   }
 }

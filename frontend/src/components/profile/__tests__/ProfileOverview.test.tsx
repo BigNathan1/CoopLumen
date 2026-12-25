@@ -12,6 +12,9 @@ jest.mock('@/hooks/useWallet');
 jest.mock('@/hooks/useBalances');
 jest.mock('@/hooks/useMemberships');
 jest.mock('@/hooks/useKycStatus');
+jest.mock('@/components/profile/ClaimableBalances', () => ({
+  ClaimableBalances: () => null,
+}));
 jest.mock('@worldcoin/idkit', () => ({
   VerificationLevel: { Orb: 'orb', Device: 'device' },
   IDKitWidget: ({

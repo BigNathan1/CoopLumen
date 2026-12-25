@@ -15,6 +15,17 @@
     "communities": "Communities",
     "profile": "Profile"
   },
+  "notifications": {
+    "title": "Notifications",
+    "open": "Open notifications",
+    "openWithUnread": "Open notifications, {count} unread",
+    "markAllRead": "Mark all read",
+    "unread": "Unread",
+    "loading": "Loading notifications",
+    "empty": "You have no notifications",
+    "error": "Could not load notifications.",
+    "actionFailed": "Could not update notifications. Please try again."
+  },
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your communities, balances, loans and reputation.",
@@ -40,7 +51,34 @@
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
-    "network": "Unable to reach the CoopLumen API. Check your connection and try again."
+    "network": "Unable to reach the CoopLumen API. Check your connection and try again.",
+    "actions": {
+      "addTrustline": "Add trustline",
+      "topUpXlm": "Top up XLM",
+      "viewBalances": "View balances",
+      "updateTrustline": "Update trustline",
+      "retry": "Retry"
+    },
+    "stellar": {
+      "INSUFFICIENT_BALANCE": "Your account does not have enough XLM to cover this transaction and network fees.",
+      "op_low_reserve": "Your account does not have enough XLM to meet the required reserve.",
+      "op_underfunded": "Insufficient balance to complete this operation.",
+      "op_no_trust": "The destination account does not have a trustline for this asset.",
+      "op_src_no_trust": "Your account does not have a trustline for this asset yet.",
+      "op_line_full": "The destination account's trustline limit would be exceeded.",
+      "op_not_authorized": "This account is not authorized to hold this asset. Ask a community admin to approve the trustline.",
+      "op_src_not_authorized": "Your account is not authorized to transfer this asset. Contact a community admin.",
+      "op_no_destination": "The destination account does not exist on the Stellar network yet.",
+      "op_already_exists": "An account already exists at this address.",
+      "op_bad_auth": "This transaction is missing a required signature for this operation.",
+      "tx_bad_seq": "Your transaction sequence number was out of date. Please try again.",
+      "tx_too_late": "This transaction expired before it could be submitted. Please rebuild and retry.",
+      "tx_bad_auth": "This transaction is missing a valid signature from your wallet.",
+      "tx_insufficient_fee": "The network fee was below the current minimum. Please retry.",
+      "tx_internal_error": "The Stellar network encountered an internal error. Please try again.",
+      "NETWORK_ERROR": "Unable to reach the Stellar network. Check your connection and try again.",
+      "TIMEOUT": "The request timed out before finishing. Please try again."
+    }
   },
   "membership": {
     "requestTitle": "Join this community",
@@ -102,5 +140,48 @@
       "range": "Enter a value between {min} and {max}.",
       "min": "Enter a value of at least {min}."
     }
+  },
+  "signing": {
+    "title": "Review transaction",
+    "subtitle": "Check every detail carefully before approving in your wallet.",
+    "loading": "Decoding transaction details…",
+    "decodeError": "Unable to decode this transaction.",
+    "networkMismatchTitle": "Network mismatch",
+    "networkMismatchBody": "This transaction targets {txNetwork}, but CoopLumen is configured for {appNetwork}. Only sign if you know why.",
+    "sourceLabel": "Source account",
+    "networkLabel": "Network",
+    "feeLabel": "Network fee",
+    "feeValue": "{xlm} XLM ({stroops} stroops)",
+    "memoLabel": "Memo",
+    "memoWithType": "{type}: {value}",
+    "noMemo": "None",
+    "feeBumpNotice": "Fee-bumped by {feeSource} (outer fee: {feeXlm} XLM)",
+    "operationsTitle": "Operations ({count})",
+    "noOperations": "No operations found in this transaction.",
+    "opTypeLabel": "Type",
+    "opAssetLabel": "Asset",
+    "opAmountLabel": "Amount",
+    "opDestinationLabel": "Destination",
+    "opSourceLabel": "Operation source",
+    "opTypes": {
+      "payment": "Payment",
+      "createAccount": "Create account",
+      "changeTrust": "Change trustline",
+      "pathPaymentStrictSend": "Path payment (strict send)",
+      "pathPaymentStrictReceive": "Path payment (strict receive)",
+      "accountMerge": "Account merge",
+      "manageData": "Manage data",
+      "setOptions": "Set options",
+      "bumpSequence": "Bump sequence",
+      "unknown": "Unknown operation"
+    },
+    "networks": {
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "unknown": "Unknown network"
+    },
+    "confirmButton": "Confirm and sign",
+    "signingButton": "Waiting for wallet…",
+    "cancelButton": "Cancel"
   }
 }
