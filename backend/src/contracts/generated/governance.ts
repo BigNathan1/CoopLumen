@@ -44,7 +44,7 @@ total_supply: i128;
   voting_period: u64;
 }
 
-export type DataKey = {tag: "Config", values: void} | {tag: "Proposal", values: readonly [u64]} | {tag: "Vote", values: readonly [u64, string]} | {tag: "VoteUsed", values: readonly [u64, string]} | {tag: "Delegation", values: readonly [string]} | {tag: "Delegators", values: readonly [string]} | {tag: "MaxDelegators", values: void} | {tag: "ProposalCount", values: void} | {tag: "GovernanceRole", values: readonly [string, GovernanceRole]} | {tag: "AdminHistorySeq", values: void} | {tag: "AdminTransferHistory", values: void} | {tag: "PendingAdminTransfer", values: void} | {tag: "PauseHistorySeq", values: void} | {tag: "PauseHistory", values: void} | {tag: "PauseScope", values: readonly [string]} | {tag: "PendingUpgrades", values: void} | {tag: "PendingUpgradeHashes", values: void} | {tag: "UpgradeApprovals", values: readonly [string]};
+export type DataKey = {tag: "Config", values: void} | {tag: "Proposal", values: readonly [u64]} | {tag: "Vote", values: readonly [u64, string]} | {tag: "VoteUsed", values: readonly [u64, string]} | {tag: "Delegation", values: readonly [string]} | {tag: "Delegators", values: readonly [string]} | {tag: "MaxDelegators", values: void} | {tag: "ProposalCount", values: void} | {tag: "GovernanceRole", values: readonly [string, GovernanceRole]} | {tag: "AdminHistorySeq", values: void} | {tag: "AdminTransferHistory", values: void} | {tag: "PendingAdminTransfer", values: void} | {tag: "PauseHistorySeq", values: void} | {tag: "PauseHistory", values: void} | {tag: "PauseScope", values: readonly [string]} | {tag: "PendingUpgrades", values: void} | {tag: "PendingUpgradeHashes", values: void} | {tag: "UpgradeApprovals", values: readonly [string]} | {tag: "ConfigChange", values: readonly [u64]} | {tag: "ProposalQuorum", values: readonly [u64]};
 
 export interface Proposal {
   actions: Array<string>;
@@ -61,9 +61,14 @@ export interface Proposal {
 
 export type VoteChoice = {tag: "For", values: void} | {tag: "Against", values: void};
 
+export interface ConfigChange {
+  new_quorum_bps: Option<u32>;
+  new_voting_period: Option<u64>;
+}
+
 export type GovernanceRole = {tag: "Pause", values: void} | {tag: "Schema", values: void} | {tag: "Issuer", values: void} | {tag: "Revocation", values: void} | {tag: "Upgrade", values: void} | {tag: "Recovery", values: void};
 
-export type ProposalStatus = {tag: "Active", values: void} | {tag: "Passed", values: void} | {tag: "Rejected", values: void} | {tag: "Executed", values: void};
+export type ProposalStatus = {tag: "Active", values: void} | {tag: "Passed", values: void} | {tag: "Rejected", values: void} | {tag: "Executed", values: void} | {tag: "Cancelled", values: void};
 
 export const GovernanceError = {
   1: {message:"AlreadyInitialized"},
@@ -150,7 +155,11 @@ export const GovernanceError = {
   /**
    * Delegatee has reached the maximum number of delegators allowed.
    */
-  28: {message:"TooManyDelegators"}
+  28: {message:"TooManyDelegators"},
+  /**
+   * A proposal with votes cast can no longer be cancelled.
+   */
+  29: {message:"ProposalHasVotes"}
 }
 
 export interface AdminTransferRecord {
@@ -191,6 +200,7 @@ export interface GovernanceAnalytics {
  * Average participation across finalized proposals, in basis points.
  */
 average_quorum_bps: u32;
+  cancelled_proposals: u64;
   executed_proposals: u64;
   finalized_proposals: u64;
   passed_proposals: u64;
@@ -291,18 +301,22 @@ export interface GovernanceContractFunctions {
   get_delegation: (args: { delegator: string }) => Option<string>;
   get_delegators: (args: { delegatee: string }) => Array<string>;
   approve_upgrade: (args: { actor: string; proposal_id: string }) => Result<u32>;
+  cancel_proposal: (args: { proposal_id: u64; proposer: string }) => Result<void>;
   create_proposal: (args: { proposer: string; title: string; description: string; actions: Array<string> }) => Result<u64>;
   execute_unpause: (args: { actor: string; scope: string }) => Result<u64>;
   propose_upgrade: (args: { actor: string; proposal_id: string; target_hash: string; version: string; ttl: u64 }) => Result<void>;
   execute_proposal: (args: { proposal_id: u64; executor: string }) => Result<void>;
   finalize_proposal: (args: { proposal_id: u64 }) => Result<ProposalStatus>;
+  get_config_change: (args: { proposal_id: u64 }) => Option<ConfigChange>;
   get_pause_history: (args: { scope: Option<string>; start_after: Option<u64>; limit: Option<u32> }) => Array<PauseTransitionRecord>;
   get_max_delegators: (args: Record<string, never>) => u32;
   set_max_delegators: (args: { actor: string; max_delegators: u32 }) => Result<void>;
   get_pending_upgrade: (args: { proposal_id: string }) => Option<PendingUpgradeApproval>;
+  get_proposal_quorum: (args: { proposal_id: u64 }) => Result<u32>;
   get_pending_upgrades: (args: { start_after: Option<string>; limit: Option<u32> }) => Array<PendingUpgradeApproval>;
   accept_admin_transfer: (args: { actor: string }) => Result<void>;
   cancel_admin_transfer: (args: { actor: string }) => Result<void>;
+  create_config_proposal: (args: { proposer: string; title: string; description: string; new_quorum_bps: Option<u32>; new_voting_period: Option<u64> }) => Result<u64>;
   propose_admin_transfer: (args: { actor: string; proposed_admin: string }) => Result<void>;
   sweep_expired_upgrades: (args: Record<string, never>) => Result<u32>;
   get_admin_transfer_history: (args: { start_after: Option<u64>; limit: Option<u32> }) => Array<AdminTransferRecord>;
