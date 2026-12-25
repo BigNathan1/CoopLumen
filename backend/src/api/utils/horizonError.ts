@@ -156,28 +156,3 @@ export function mapHorizonError(err: unknown, details?: InsufficientBalanceDetai
 
   return { status: 502, message: 'Stellar network error. Please try again later.' };
 }
-
-/**
- * Maps a Horizon/Stellar error raised while funding a loan escrow (claimable
- * balance) to a clear, actionable message. Falls back to a loan-escrow-specific
- * generic message so route handlers never surface raw Horizon codes.
- */
-export function mapLoanEscrowError(
-  err: unknown,
-  details?: InsufficientBalanceDetails
-): MappedError {
-  const mapped = mapHorizonError(err, details);
-
-  if (mapped.message === 'Stellar network error. Please try again later.') {
-    const horizonErr = err as HorizonErrorShape;
-    const detail = horizonErr?.response?.data?.detail ?? horizonErr?.response?.data?.title;
-    return {
-      status: mapped.status,
-      message: detail
-        ? `Loan escrow failed: ${detail}`
-        : 'Loan escrow failed. Please try again later.',
-    };
-  }
-
-  return mapped;
-}

@@ -13,7 +13,6 @@ import { TimeBoundsInput, applyTimeBounds } from './timeBounds';
 import { invalidateBalanceCache } from '../cache/balances';
 import { withStellarErrors } from './errors';
 import { withSequenceRetry } from './sequenceCache';
-export { mapHorizonError } from '../api/utils/horizonError';
 
 export interface CreateClaimableBalanceParams {
   /** Stellar asset to lock in the claimable balance */
