@@ -6,6 +6,7 @@ import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { CopyToClipboard } from '@/components/ui/CopyToClipboard';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { useTransactionDetail } from '@/hooks/useTransactionDetail';
+import { configuredNetwork } from '@/lib/walletNetwork';
 import styles from './TransactionDetail.module.css';
 
 const STROOPS_PER_XLM = 10_000_000;
@@ -42,9 +43,8 @@ function resolveStatus(
 export function TransactionDetail({ hash }: TransactionDetailProps) {
   const { transaction, decoded, related, isLoading, isNotFound, isPending, error, retry } =
     useTransactionDetail(hash);
-  const configuredNetwork = (process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? 'TESTNET').toUpperCase();
-  const network =
-    configuredNetwork === 'MAINNET' || configuredNetwork === 'PUBLIC' ? 'mainnet' : 'testnet';
+  const appNetwork = configuredNetwork();
+  const network = appNetwork === 'MAINNET' || appNetwork === 'PUBLIC' ? 'mainnet' : 'testnet';
 
   if (isLoading) {
     return (

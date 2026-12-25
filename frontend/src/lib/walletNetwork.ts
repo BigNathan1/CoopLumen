@@ -3,8 +3,8 @@
  * wallet is on the same one before anything is signed.
  */
 
-const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
-const PUBLIC_PASSPHRASE = 'Public Global Stellar Network ; September 2015';
+export const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
+export const PUBLIC_PASSPHRASE = 'Public Global Stellar Network ; September 2015';
 
 /** Friendly network names accepted by the app, mapped to Stellar passphrases. */
 export const NETWORK_PASSPHRASES: Record<string, string> = {
@@ -13,13 +13,14 @@ export const NETWORK_PASSPHRASES: Record<string, string> = {
   MAINNET: PUBLIC_PASSPHRASE,
 };
 
+/** The network the app is built for, upper-cased (`TESTNET` by default). */
 export function configuredNetwork(): string {
   return (process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? 'TESTNET').toUpperCase();
 }
 
 /** Returns the passphrase for a network name, or the input if it already is one. */
 export function resolveNetworkPassphrase(network: string = configuredNetwork()): string {
-  return NETWORK_PASSPHRASES[network.toUpperCase()] ?? network;
+  return NETWORK_PASSPHRASES[network.trim().toUpperCase()] ?? network;
 }
 
 function networkLabel(network: string): string {
