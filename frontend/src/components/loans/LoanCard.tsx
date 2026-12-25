@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Loan } from '@/hooks/useLoans';
 import { MemberName } from '@/components/ui/MemberName';
+import { useXlmPrice, toUsdEquivalent } from '@/hooks/useXlmPrice';
 import { LoanActions } from './LoanActions';
 import { LoanHistory } from './LoanHistory';
 import styles from './LoanCard.module.css';
@@ -22,12 +23,16 @@ export function LoanCard({ loan }: Props) {
   const [showHistory, setShowHistory] = useState(false);
   const rate = Number(loan.interest_rate ?? 0);
   const outstanding = Number(loan.outstanding);
+  const isXlm = (loan.asset_code ?? '').toUpperCase() === 'XLM';
+  const { data } = useXlmPrice('USD');
+  const fiat = isXlm ? toUsdEquivalent(loan.amount, data?.price) : null;
 
   return (
     <article className={styles.card}>
       <div className={styles.header}>
         <span className={styles.amount}>
           {formatAmount(loan.amount)} <span className={styles.asset}>{loan.asset_code}</span>
+          {fiat && <span className={styles.fiat}>≈ {fiat}</span>}
         </span>
         <span className={`${styles.status} ${styles[loan.status]}`}>{loan.status}</span>
       </div>
