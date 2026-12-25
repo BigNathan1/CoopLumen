@@ -15,6 +15,17 @@
     "communities": "Jumuiya",
     "profile": "Wasifu"
   },
+  "notifications": {
+    "title": "Arifa",
+    "open": "Fungua arifa",
+    "openWithUnread": "Fungua arifa, {count} hazijasomwa",
+    "markAllRead": "Weka zote kuwa zimesomwa",
+    "unread": "Haijasomwa",
+    "loading": "Inapakia arifa",
+    "empty": "Huna arifa",
+    "error": "Imeshindwa kupakia arifa.",
+    "actionFailed": "Imeshindwa kusasisha arifa. Tafadhali jaribu tena."
+  },
   "dashboard": {
     "title": "Dashibodi",
     "subtitle": "Jumuiya zako, salio, mikopo na sifa.",
@@ -40,7 +51,34 @@
   },
   "errors": {
     "generic": "Kuna kitu kimeenda kombo. Tafadhali jaribu tena.",
-    "network": "Imeshindwa kufikia API ya CoopLumen. Angalia muunganisho wako na ujaribu tena."
+    "network": "Imeshindwa kufikia API ya CoopLumen. Angalia muunganisho wako na ujaribu tena.",
+    "actions": {
+      "addTrustline": "Ongeza trustline",
+      "topUpXlm": "Ongeza XLM",
+      "viewBalances": "Tazama salio",
+      "updateTrustline": "Sasisha trustline",
+      "retry": "Jaribu tena"
+    },
+    "stellar": {
+      "INSUFFICIENT_BALANCE": "Akaunti yako haina XLM za kutosha kulipia muamala huu na ada za mtandao.",
+      "op_low_reserve": "Akaunti yako haina XLM za kutosha kufikia akiba inayohitajika.",
+      "op_underfunded": "Salio halitoshi kukamilisha operesheni hii.",
+      "op_no_trust": "Akaunti lengwa haina trustline kwa mali hii.",
+      "op_src_no_trust": "Akaunti yako bado haina trustline kwa mali hii.",
+      "op_line_full": "Kikomo cha trustline ya akaunti lengwa kingevukwa.",
+      "op_not_authorized": "Akaunti hii haijaidhinishwa kushikilia mali hii. Omba msimamizi wa jumuiya aidhinishe trustline.",
+      "op_src_not_authorized": "Akaunti yako haijaidhinishwa kutuma mali hii. Wasiliana na msimamizi wa jumuiya.",
+      "op_no_destination": "Akaunti lengwa bado haipo kwenye mtandao wa Stellar.",
+      "op_already_exists": "Akaunti tayari ipo kwenye anwani hii.",
+      "op_bad_auth": "Muamala huu unakosa saini inayohitajika kwa operesheni hii.",
+      "tx_bad_seq": "Namba ya mlolongo wa muamala wako ilikuwa imepitwa na wakati. Tafadhali jaribu tena.",
+      "tx_too_late": "Muamala huu uliisha muda wake kabla haujawasilishwa. Tafadhali uunde upya na ujaribu tena.",
+      "tx_bad_auth": "Muamala huu unakosa saini halali kutoka kwa pochi yako.",
+      "tx_insufficient_fee": "Ada ya mtandao ilikuwa chini ya kiwango cha chini cha sasa. Tafadhali jaribu tena.",
+      "tx_internal_error": "Mtandao wa Stellar umepata hitilafu ya ndani. Tafadhali jaribu tena.",
+      "NETWORK_ERROR": "Imeshindwa kufikia mtandao wa Stellar. Angalia muunganisho wako na ujaribu tena.",
+      "TIMEOUT": "Ombi liliisha muda wake kabla halijakamilika. Tafadhali jaribu tena."
+    }
   },
   "membership": {
     "requestTitle": "Jiunge na jumuiya hii",
@@ -102,6 +140,49 @@
       "range": "Weka thamani kati ya {min} na {max}.",
       "min": "Weka thamani isiyopungua {min}."
     }
+  },
+  "signing": {
+    "title": "Kagua muamala",
+    "subtitle": "Hakikisha kila maelezo kwa makini kabla ya kuidhinisha kwenye pochi yako.",
+    "loading": "Inasoma maelezo ya muamala…",
+    "decodeError": "Imeshindwa kusoma muamala huu.",
+    "networkMismatchTitle": "Mtandao haulingani",
+    "networkMismatchBody": "Muamala huu unalenga {txNetwork}, lakini CoopLumen imewekwa kwa {appNetwork}. Saini tu ikiwa unajua sababu.",
+    "sourceLabel": "Akaunti chanzo",
+    "networkLabel": "Mtandao",
+    "feeLabel": "Ada ya mtandao",
+    "feeValue": "{xlm} XLM (stroops {stroops})",
+    "memoLabel": "Kumbukumbu",
+    "memoWithType": "{type}: {value}",
+    "noMemo": "Hakuna",
+    "feeBumpNotice": "Ada imelipwa na {feeSource} (ada ya nje: {feeXlm} XLM)",
+    "operationsTitle": "Vitendo ({count})",
+    "noOperations": "Hakuna vitendo vilivyopatikana katika muamala huu.",
+    "opTypeLabel": "Aina",
+    "opAssetLabel": "Mali",
+    "opAmountLabel": "Kiasi",
+    "opDestinationLabel": "Mpokeaji",
+    "opSourceLabel": "Chanzo cha kitendo",
+    "opTypes": {
+      "payment": "Malipo",
+      "createAccount": "Fungua akaunti",
+      "changeTrust": "Badili trustline",
+      "pathPaymentStrictSend": "Malipo ya njia (tuma kamili)",
+      "pathPaymentStrictReceive": "Malipo ya njia (pokea kamili)",
+      "accountMerge": "Unganisha akaunti",
+      "manageData": "Simamia data",
+      "setOptions": "Weka mipangilio",
+      "bumpSequence": "Ongeza namba ya mfuatano",
+      "unknown": "Kitendo kisichojulikana"
+    },
+    "networks": {
+      "testnet": "Mtandao wa majaribio",
+      "mainnet": "Mtandao mkuu",
+      "unknown": "Mtandao usiojulikana"
+    },
+    "confirmButton": "Thibitisha na saini",
+    "signingButton": "Inasubiri pochi…",
+    "cancelButton": "Ghairi"
   },
   "community": {
     "addMember": "Ongeza mwanajumuiya",

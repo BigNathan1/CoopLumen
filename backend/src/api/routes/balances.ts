@@ -1,6 +1,10 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { StellarService } from '../../contracts/stellar';
+import {
+  buildUnsignedClaimWithTrustline,
+  listClaimableBalances,
+} from '../../contracts/claimableBalance';
 import { db } from '../../db';
 import { parsePagination, pageMeta } from '../utils/http';
 import { isValidStellarPublicKey } from '../utils/stellar';
@@ -35,6 +39,24 @@ const paginationQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
 });
 
+const buildClaimSchema = z.object({
+  claimantPublicKey: z
+    .string()
+    .refine(isValidStellarPublicKey, 'claimantPublicKey must be a valid Stellar public key'),
+  balanceId: z.string().trim().min(1, 'balanceId is required').max(128),
+  assetCode: z
+    .string()
+    .trim()
+    .min(1, 'assetCode is required')
+    .max(12, 'assetCode must be 12 characters or fewer')
+    .regex(/^[A-Za-z0-9]+$/, 'assetCode must be alphanumeric'),
+  assetIssuer: z
+    .string()
+    .refine(isValidStellarPublicKey, 'assetIssuer must be a valid Stellar public key')
+    .nullable()
+    .optional(),
+});
+
 function respondValidationError(res: Response, error: z.ZodError): void {
   res.status(400).json({
     data: null,
@@ -47,6 +69,65 @@ function respondValidationError(res: Response, error: z.ZodError): void {
     },
   });
 }
+
+/**
+ * POST /api/v1/balances/claimable/build-claim
+ * Builds an unsigned XDR that establishes a trustline if missing and claims a claimable balance.
+ */
+balanceRouter.post(
+  '/claimable/build-claim',
+  async (req: Request, res: Response, next: NextFunction) => {
+    const parsed = buildClaimSchema.safeParse(req.body);
+    if (!parsed.success) {
+      respondValidationError(res, parsed.error);
+      return;
+    }
+
+    try {
+      const xdr = await buildUnsignedClaimWithTrustline({
+        claimantPublicKey: parsed.data.claimantPublicKey,
+        balanceId: parsed.data.balanceId,
+        assetCode: parsed.data.assetCode,
+        assetIssuer: parsed.data.assetIssuer ?? null,
+      });
+      res.status(200).json({ data: { xdr } });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/balances/:publicKey/claimable
+ * Returns pending claimable balances addressed to the given Stellar account.
+ */
+balanceRouter.get(
+  '/:publicKey/claimable',
+  async (req: Request, res: Response, next: NextFunction) => {
+    const parsedParams = balanceParamsSchema.safeParse(req.params);
+    if (!parsedParams.success) {
+      respondValidationError(res, parsedParams.error);
+      return;
+    }
+
+    try {
+      const balances = await listClaimableBalances(parsedParams.data.publicKey);
+      res.status(200).json({ data: balances });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
 
 /**
  * GET /api/v1/balances/:publicKey

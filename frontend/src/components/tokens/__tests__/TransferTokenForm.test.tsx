@@ -83,9 +83,12 @@ describe('TransferTokenForm', () => {
     expect(signTransaction).toHaveBeenCalledWith('unsigned-xdr', {
       networkPassphrase: 'Test SDF Network ; September 2015',
     });
-    expect(post).toHaveBeenNthCalledWith(2, '/api/v1/tokens/transfer', {
-      signedXdr: 'signed-xdr',
-    });
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/tokens/transfer',
+      { signedXdr: 'signed-xdr' },
+      { idempotencyKey: expect.any(String) }
+    );
   });
 
   it('sends an empty issuer for the native currency, which has none', async () => {
@@ -141,7 +144,7 @@ describe('TransferTokenForm', () => {
     await user.click(screen.getByRole('button', { name: /^send$/i }));
 
     expect(await screen.findByText('User declined to sign')).toBeInTheDocument();
-    expect(post).not.toHaveBeenCalledWith('/api/v1/tokens/transfer', expect.anything());
+    expect(post.mock.calls.map((call) => call[0])).not.toContain('/api/v1/tokens/transfer');
   });
 
   it('reports a rejected build without asking the wallet to sign', async () => {

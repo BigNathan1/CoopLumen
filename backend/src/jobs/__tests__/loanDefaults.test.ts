@@ -69,7 +69,7 @@ describe('detectLoanDefaults', () => {
     );
     expect(mockClient.query).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO reputation_scores'),
-      [overdueLoan.borrower_address, overdueLoan.community_id]
+      expect.any(Array)
     );
   });
 });

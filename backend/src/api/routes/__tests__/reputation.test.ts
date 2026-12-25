@@ -71,8 +71,12 @@ describe('GET /api/v1/reputation/:address', () => {
         },
       ])
       .mockResolvedValueOnce([])
+      // Both communities' counts queries fire (Promise.all) before either
+      // reputation upsert, so the upserts consume the last two mocks.
       .mockResolvedValueOnce([{ total_loans: 3, on_time_repayments: 2, defaults: 0 }])
-      .mockResolvedValueOnce([{ total_loans: 1, on_time_repayments: 0, defaults: 1 }]);
+      .mockResolvedValueOnce([{ total_loans: 1, on_time_repayments: 0, defaults: 1 }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
     const res = await request(app).get(`/api/v1/reputation/${address}`);
     expect(res.status).toBe(200);
     expect(res.body.data.address).toBe(address);

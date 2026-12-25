@@ -47,9 +47,11 @@ describeIf('retention job (integration)', () => {
       ['fresh', 1],
     ] as const) {
       await client.query(
-        `INSERT INTO idempotency_keys (key, endpoint, response_body, status_code, created_at)
-         VALUES ($1, '/test', '{}'::jsonb, 200, NOW() - ($2 || ' days')::interval)`,
-        [key, ageDays]
+        `INSERT INTO idempotency_keys
+           (caller, key, endpoint, request_hash, state, response_body, status_code, created_at)
+         VALUES ($1, $2, '/test', 'hash', 'completed', '{}'::jsonb, 200,
+                 NOW() - ($3 || ' days')::interval)`,
+        [ADDRESS, key, ageDays]
       );
     }
     // Read long ago (goes), read recently (stays), unread and old (stays).

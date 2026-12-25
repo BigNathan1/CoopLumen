@@ -27,6 +27,7 @@ export const buildIssueTokenSchema = z.object({
   amount,
   homeDomain: homeDomain.optional(),
   memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
+  clawbackEnabled: z.boolean().optional(),
 });
 
 export const buildSetHomeDomainSchema = z.object({
@@ -34,6 +35,22 @@ export const buildSetHomeDomainSchema = z.object({
   issuerPublicKey: stellarPublicKey,
   homeDomain: homeDomain.optional(),
 });
+
+export const buildClawbackRecoverySchema = z
+  .object({
+    communityId: z.string().uuid('communityId must be a valid UUID'),
+    issuerPublicKey: stellarPublicKey,
+    assetCode,
+    fromPublicKey: stellarPublicKey,
+    toPublicKey: stellarPublicKey,
+    amount,
+    multisigRequestId: z.string().uuid('multisigRequestId must be a valid UUID'),
+    memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
+  })
+  .refine(
+    (data) => data.fromPublicKey !== data.toPublicKey,
+    'toPublicKey must differ from fromPublicKey'
+  );
 
 export const buildTrustlineTokenSchema = z.object({
   accountPublicKey: stellarPublicKey,
@@ -83,3 +100,32 @@ export const adminTokensQuerySchema = z.object({
 });
 
 export type AdminTokensQuery = z.infer<typeof adminTokensQuerySchema>;
+
+export const swapQuoteQuerySchema = z.object({
+  sourceCode: assetCode,
+  sourceIssuer: stellarPublicKey.optional(),
+  destCode: assetCode,
+  destIssuer: stellarPublicKey.optional(),
+  amount,
+  slippageBps: z.coerce.number().int().min(0).max(5_000).default(50),
+});
+
+export const swapBuildSchema = z.object({
+  senderPublicKey: stellarPublicKey,
+  sourceCode: assetCode,
+  sourceIssuer: stellarPublicKey.optional(),
+  destCode: assetCode,
+  destIssuer: stellarPublicKey.optional(),
+  amount,
+  destMin: amount,
+  path: z
+    .array(
+      z.object({
+        assetType: z.string().min(1),
+        assetCode: assetCode.optional(),
+        assetIssuer: stellarPublicKey.optional(),
+      })
+    )
+    .max(5)
+    .optional(),
+});
