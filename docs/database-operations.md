@@ -166,6 +166,10 @@ PGBOUNCER_MAX_DB_CONNECTIONS=100
 Watch active connections against pool size, connection wait times, idle
 timeouts and PgBouncer queue depth.
 
+To find slow or frequent queries on a staging copy, run
+`scripts/db/performance-query-analysis.sql` with `psql`. It needs
+`pg_stat_statements` in `shared_preload_libraries`.
+
 ## Troubleshooting
 
 | Symptom                          | What to do                                                |
