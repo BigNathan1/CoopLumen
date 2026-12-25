@@ -27,6 +27,7 @@ export const buildIssueTokenSchema = z.object({
   amount,
   homeDomain: homeDomain.optional(),
   memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
+  clawbackEnabled: z.boolean().optional(),
 });
 
 export const buildSetHomeDomainSchema = z.object({
@@ -34,6 +35,22 @@ export const buildSetHomeDomainSchema = z.object({
   issuerPublicKey: stellarPublicKey,
   homeDomain: homeDomain.optional(),
 });
+
+export const buildClawbackRecoverySchema = z
+  .object({
+    communityId: z.string().uuid('communityId must be a valid UUID'),
+    issuerPublicKey: stellarPublicKey,
+    assetCode,
+    fromPublicKey: stellarPublicKey,
+    toPublicKey: stellarPublicKey,
+    amount,
+    multisigRequestId: z.string().uuid('multisigRequestId must be a valid UUID'),
+    memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
+  })
+  .refine(
+    (data) => data.fromPublicKey !== data.toPublicKey,
+    'toPublicKey must differ from fromPublicKey'
+  );
 
 export const buildTrustlineTokenSchema = z.object({
   accountPublicKey: stellarPublicKey,

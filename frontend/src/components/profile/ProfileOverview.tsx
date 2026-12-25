@@ -8,6 +8,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { NetworkBadge } from '@/components/ui/NetworkBadge';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { KycStatusBadge } from '@/components/profile/KycStatusBadge';
+import { ClaimableBalances } from '@/components/profile/ClaimableBalances';
 import { WorldIdVerification } from '@/components/profile/WorldIdVerification';
 import { TrustlinesSection } from '@/components/profile/TrustlinesSection';
 import { PushNotificationToggle } from '@/components/notifications/PushNotificationToggle';
@@ -231,6 +232,8 @@ export function ProfileOverview() {
             })}
           </ul>
         )}
+
+        <ClaimableBalances publicKey={publicKey} />
       </Card>
 
       <WorldIdVerification

@@ -12,9 +12,16 @@ import {
 
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
+export interface ToastAction {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+}
+
 export interface ToastOptions {
   duration?: number;
   dismissible?: boolean;
+  action?: ToastAction;
 }
 
 export interface Toast extends ToastOptions {
@@ -65,6 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         variant,
         duration,
         dismissible,
+        action: options.action,
       };
 
       setToasts((prev) => [...prev, newToast]);
