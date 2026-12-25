@@ -2,6 +2,7 @@ import {
   Asset,
   AuthClawbackEnabledFlag,
   AuthFlag,
+  AuthRequiredFlag,
   AuthRevocableFlag,
   Keypair,
   Memo,
@@ -22,6 +23,13 @@ import {
   parseSecretKey,
 } from './validation';
 import { logger } from '../utils/logger';
+
+function resolveIssuerFlags(authRequired?: boolean, authRevocable?: boolean): AuthFlag | undefined {
+  let flags = 0;
+  if (authRequired) flags |= AuthRequiredFlag;
+  if (authRevocable) flags |= AuthRevocableFlag;
+  return flags > 0 ? (flags as AuthFlag) : undefined;
+}
 
 /** Stellar's protocol maximum length for an account `home_domain`. */
 const MAX_HOME_DOMAIN_LENGTH = 32;
@@ -56,6 +64,8 @@ export interface IssueAssetParams {
   assetCode: string;
   distributorPublicKey: string;
   amount: string;
+  authRequired?: boolean;
+  authRevocable?: boolean;
   homeDomain?: string;
   memo?: MemoInput;
   timeBounds?: TimeBoundsInput;
@@ -87,6 +97,15 @@ export function resolveClawbackSetFlags(clawbackEnabled?: boolean): AuthFlag | u
     return undefined;
   }
   return (AuthRevocableFlag | AuthClawbackEnabledFlag) as AuthFlag;
+}
+
+/**
+ * Combines optional issuer flag sets into one `setFlags` value, so a single
+ * `setOptions` operation enables auth-required, revocable and clawback together.
+ */
+function combineSetFlags(...flagSets: (AuthFlag | undefined)[]): AuthFlag | undefined {
+  const combined = flagSets.reduce<number>((all, flags) => all | (flags ?? 0), 0);
+  return combined > 0 ? (combined as AuthFlag) : undefined;
 }
 
 export interface BurnAssetParams {
@@ -147,13 +166,25 @@ function parseIssueAssetParams(params: IssueAssetParams): Keypair {
  */
 export async function issueAsset(params: IssueAssetParams): Promise<string> {
   const operation = 'issueAsset';
-  const { assetCode, distributorPublicKey, amount, homeDomain, memo, timeBounds, clawbackEnabled } =
-    params;
+  const {
+    assetCode,
+    distributorPublicKey,
+    amount,
+    authRequired,
+    authRevocable,
+    homeDomain,
+    memo,
+    timeBounds,
+    clawbackEnabled,
+  } = params;
 
   const issuerKeypair = parseIssueAssetParams(params);
+  const setFlags = combineSetFlags(
+    resolveIssuerFlags(authRequired, authRevocable),
+    resolveClawbackSetFlags(clawbackEnabled)
+  );
   const resolvedHomeDomain = resolveHomeDomain(homeDomain, operation);
   const issuerPublicKey = issuerKeypair.publicKey();
-  const clawbackFlags = resolveClawbackSetFlags(clawbackEnabled);
   const logContext = {
     operation,
     assetCode,
@@ -190,8 +221,8 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
         txBuilder.addMemo(builtMemo);
       }
 
-      if (clawbackFlags !== undefined) {
-        txBuilder.addOperation(Operation.setOptions({ setFlags: clawbackFlags }));
+      if (setFlags !== undefined) {
+        txBuilder.addOperation(Operation.setOptions({ setFlags }));
       }
 
       if (resolvedHomeDomain) {
@@ -240,6 +271,8 @@ export interface BuildUnsignedIssueAssetParams {
   assetCode: string;
   distributorPublicKey: string;
   amount: string;
+  authRequired?: boolean;
+  authRevocable?: boolean;
   homeDomain?: string;
   memo?: MemoInput;
   /**
@@ -252,11 +285,11 @@ export interface BuildUnsignedIssueAssetParams {
 /**
  * Builds an unsigned XDR transaction for issuing a community token, for
  * client-side signing via Freighter. Mirrors issueAsset's transaction shape —
- * optionally setting `home_domain` via `setOptions` and sending newly-issued
- * supply from the issuer to the distributor — but takes the issuer's public
- * key instead of its secret, so the secret never reaches the server. Sign the
- * returned XDR with the issuer's wallet and submit it through
- * POST /api/v1/tokens/submit.
+ * optionally enabling `AUTH_REQUIRED`/`AUTH_REVOCABLE` and setting
+ * `home_domain` via `setOptions`, and sending newly-issued supply from the
+ * issuer to the distributor — but takes the issuer's public key instead of its
+ * secret, so the secret never reaches the server. Sign the returned XDR with
+ * the issuer's wallet and submit it through POST /api/v1/tokens/submit.
  */
 export async function buildUnsignedIssueAsset(
   params: BuildUnsignedIssueAssetParams
@@ -266,24 +299,29 @@ export async function buildUnsignedIssueAsset(
     assetCode,
     distributorPublicKey,
     amount,
+    authRequired,
+    authRevocable,
     homeDomain,
     memo,
     clawbackEnabled,
   } = params;
+  const setFlags = combineSetFlags(
+    resolveIssuerFlags(authRequired, authRevocable),
+    resolveClawbackSetFlags(clawbackEnabled)
+  );
   const resolvedHomeDomain = resolveHomeDomain(homeDomain, 'buildUnsignedIssueAsset');
 
   const network = StellarService.getNetwork();
   const account = await StellarService.loadAccount(issuerPublicKey);
   const asset = new Asset(assetCode, issuerPublicKey);
-  const clawbackFlags = resolveClawbackSetFlags(clawbackEnabled);
 
   const txBuilder = new TransactionBuilder(account, {
     fee: BASE_FEE,
     networkPassphrase: network,
   });
 
-  if (clawbackFlags !== undefined) {
-    txBuilder.addOperation(Operation.setOptions({ setFlags: clawbackFlags }));
+  if (setFlags !== undefined) {
+    txBuilder.addOperation(Operation.setOptions({ setFlags }));
   }
 
   if (resolvedHomeDomain) {
