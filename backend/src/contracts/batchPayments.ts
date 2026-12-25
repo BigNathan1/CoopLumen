@@ -1,6 +1,7 @@
 import {
   Asset,
   BASE_FEE,
+  Claimant,
   Horizon,
   Memo,
   Operation,
@@ -35,6 +36,8 @@ export interface BatchPaymentEntry {
   assetCode: string;
   assetIssuer: string;
   amount: string;
+  /** Optional pre-resolved trustline flag used when claimable fallback is enabled. */
+  hasTrustline?: boolean;
 }
 
 export interface BuildBatchPaymentParams {
@@ -42,6 +45,12 @@ export interface BuildBatchPaymentParams {
   payments: BatchPaymentEntry[];
   /** Single text memo for the whole transaction, at most 28 bytes. */
   memo?: string;
+  /**
+   * When true, recipients that do not hold a trustline for a non-native asset
+   * receive a `createClaimableBalance` operation instead of a `payment`, so
+   * the batch does not fail atomically with `op_no_trust`.
+   */
+  useClaimableBalanceFallback?: boolean;
 }
 
 export interface SubmitBatchPaymentParams {
@@ -96,11 +105,34 @@ function assertValidBatch(
   });
 }
 
+async function recipientHasTrustline(entry: BatchPaymentEntry): Promise<boolean> {
+  if (entry.assetCode === 'XLM') return true;
+  if (entry.hasTrustline !== undefined) return entry.hasTrustline;
+  try {
+    const destAccount = await StellarService.loadAccount(entry.destinationPublicKey);
+    return destAccount.balances.some(
+      (b) =>
+        b.asset_type !== 'native' &&
+        'asset_code' in b &&
+        b.asset_code === entry.assetCode &&
+        b.asset_issuer === entry.assetIssuer
+    );
+  } catch (error) {
+    // Only a missing account means "no trustline" (a claimable balance can
+    // still reach it). Any other Horizon failure is rethrown, so an outage
+    // never silently turns normal payments into claimable balances.
+    const status = (error as { response?: { status?: number } }).response?.status;
+    if (status === 404 || (error as { name?: string }).name === 'NotFoundError') return false;
+    throw error;
+  }
+}
+
 function buildBatchTransaction(
   account: Horizon.AccountResponse,
   payments: BatchPaymentEntry[],
   memo: string | undefined,
-  operation: string
+  operation: string,
+  claimableFlags?: boolean[]
 ): Transaction {
   const builder = new TransactionBuilder(account, {
     fee: BASE_FEE,
@@ -108,14 +140,28 @@ function buildBatchTransaction(
   });
 
   payments.forEach((payment, index) => {
+    const asset = resolveAsset(
+      payment.assetCode,
+      payment.assetIssuer,
+      `${operation} entry ${index + 1}`
+    );
+    if (claimableFlags?.[index]) {
+      builder.addOperation(
+        Operation.createClaimableBalance({
+          asset,
+          amount: payment.amount,
+          claimants: [
+            new Claimant(payment.destinationPublicKey, Claimant.predicateUnconditional()),
+          ],
+        })
+      );
+      return;
+    }
+
     builder.addOperation(
       Operation.payment({
         destination: payment.destinationPublicKey,
-        asset: resolveAsset(
-          payment.assetCode,
-          payment.assetIssuer,
-          `${operation} entry ${index + 1}`
-        ),
+        asset,
         amount: payment.amount,
       })
     );
@@ -168,13 +214,16 @@ function attributeFailure(error: StellarError, payments: BatchPaymentEntry[]): S
  */
 export async function buildBatchPayment(params: BuildBatchPaymentParams): Promise<string> {
   const operation = 'Batch payment build';
-  const { senderPublicKey, payments, memo } = params;
+  const { senderPublicKey, payments, memo, useClaimableBalanceFallback = false } = params;
 
   assertValidBatch(payments, memo, operation);
 
   return withStellarErrors(operation, async () => {
     const account = await StellarService.loadAccount(senderPublicKey);
-    return buildBatchTransaction(account, payments, memo, operation).toXDR();
+    const claimableFlags = useClaimableBalanceFallback
+      ? await Promise.all(payments.map(async (p) => !(await recipientHasTrustline(p))))
+      : undefined;
+    return buildBatchTransaction(account, payments, memo, operation, claimableFlags).toXDR();
   });
 }
 

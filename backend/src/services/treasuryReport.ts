@@ -1,4 +1,4 @@
-import PdfPrinter from 'pdfmake';
+import pdfmake from 'pdfmake';
 import type { TDocumentDefinitions, TFontDictionary } from 'pdfmake/interfaces';
 
 export interface TreasuryReportBalance {
@@ -25,7 +25,13 @@ const fonts: TFontDictionary = {
   },
 };
 
-const printer = new PdfPrinter(fonts);
+// The report uses only PDFKit's built-in standard fonts and no images, so
+// pdfmake may fetch no URLs and read no local files beyond those font names.
+const standardFontNames = new Set(Object.values(fonts.Helvetica));
+
+pdfmake.setFonts(fonts);
+pdfmake.setUrlAccessPolicy(() => false);
+pdfmake.setLocalAccessPolicy((path) => standardFontNames.has(path));
 
 function formatBalance(value: string): string {
   const amount = Number(value);
@@ -155,23 +161,5 @@ export async function generateTreasuryReport(report: TreasuryReportData): Promis
     }),
   };
 
-  const pdfDocument = printer.createPdfKitDocument(definition);
-
-  return new Promise<Buffer>((resolve, reject) => {
-    const chunks: Buffer[] = [];
-
-    pdfDocument.on('data', (chunk: Buffer) => {
-      chunks.push(chunk);
-    });
-
-    pdfDocument.on('end', () => {
-      resolve(Buffer.concat(chunks));
-    });
-
-    pdfDocument.on('error', (error: Error) => {
-      reject(error);
-    });
-
-    pdfDocument.end();
-  });
+  return pdfmake.createPdf(definition).getBuffer();
 }

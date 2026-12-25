@@ -112,6 +112,27 @@
   overflow-wrap: break-word;
 }
 
+.actionRow {
+  margin-top: 2px;
+}
+
+.actionLink,
+.actionButton {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.actionLink:hover,
+.actionButton:hover {
+  opacity: 0.85;
+}
+
 .closeButton {
   flex-shrink: 0;
   background: transparent;

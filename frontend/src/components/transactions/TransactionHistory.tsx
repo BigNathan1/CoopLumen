@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Alert } from '@/components/ui/Alert';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { CopyToClipboard } from '@/components/ui/CopyToClipboard';
@@ -40,7 +41,7 @@ export interface TransactionHistoryProps {
   isLoading?: boolean;
   /** Message shown in place of the table when loading the history failed. */
   error?: string | null;
-  /** Stellar network used for explorer links. Defaults to `mainnet`. */
+  /** @deprecated Explorer links moved to `/transactions/[hash]`; retained for API compatibility. */
   network?: 'testnet' | 'mainnet';
   /** Accessible name of the table. Defaults to `Transaction history`. */
   ariaLabel?: string;
@@ -116,8 +117,9 @@ type Row = TransactionHistoryItem & Record<string, unknown>;
  * Accessibility notes:
  *
  * - Status is always spelled out in text, never conveyed by colour alone.
- * - The hash links to the Stellar Expert explorer and has its own copy button;
- *   the full hash is available through the link's accessible name.
+ * - The hash links to the in-app transaction detail page (`/transactions/[hash]`)
+ *   and offers a copy button; the full hash is available through the link's
+ *   accessible name.
  * - Dates render in a `<time>` element with the ISO value in `dateTime`.
  * - Loading is announced once through the skeleton's live region and failures
  *   through an `alert`.
@@ -126,7 +128,7 @@ export function TransactionHistory({
   transactions,
   isLoading = false,
   error = null,
-  network = 'mainnet',
+  network: _network = 'mainnet',
   ariaLabel = 'Transaction history',
 }: TransactionHistoryProps) {
   if (isLoading) {
@@ -150,16 +152,14 @@ export function TransactionHistory({
       render: (_value, row) =>
         row.hash ? (
           <span className={styles.hashCell}>
-            <a
+            <Link
               className={styles.hashLink}
-              href={`https://stellar.expert/explorer/${network}/tx/${encodeURIComponent(row.hash)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`View transaction ${row.hash} on Stellar Expert`}
+              href={`/transactions/${encodeURIComponent(row.hash)}`}
+              aria-label={`View transaction ${row.hash} details`}
               title={row.hash}
             >
               <code>{truncateHash(row.hash)}</code>
-            </a>
+            </Link>
             <CopyToClipboard
               value={row.hash}
               label="Copy hash"

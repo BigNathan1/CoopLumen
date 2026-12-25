@@ -101,3 +101,9 @@
 .historyToggle:hover {
   text-decoration: underline;
 }
+
+.fiat {
+  margin-left: 0.5rem;
+  font-size: 0.85em;
+  color: var(--color-text-muted, inherit);
+}
