@@ -1,5 +1,5 @@
 /**
- * Single source of truth for the member reputation score (#1085).
+ * Single source of truth for the member reputation score.
  *
  * Previously three code paths wrote `reputation_scores.score` with two
  * different formulas: `jobs/loanDefaults.ts` and `routes/loans.ts` used a
@@ -134,7 +134,7 @@ export async function calculateReputationScore(
  * stored score or loan history — including stale rows whose loans were
  * cancelled or never funded, which are reset to the neutral score. Used by
  * `npm run db:recalc-reputation` to bring existing rows in line with the
- * unified formula (#1085).
+ * unified formula.
  *
  * Returns the number of rows recalculated.
  */

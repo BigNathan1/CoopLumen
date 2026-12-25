@@ -347,7 +347,7 @@ describe('POST /api/v1/tokens/transfer', () => {
     });
   });
 
-  it('does not retry a submission that fails with a retryable status (#1088)', async () => {
+  it('does not retry a submission that fails with a retryable status', async () => {
     const setTimeoutSpy = runTimeoutsImmediately();
     const transaction = {
       fee: 100,

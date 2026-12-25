@@ -4,7 +4,7 @@ import { db } from '../../db';
 import { logger } from '../../utils/logger';
 
 /**
- * Idempotency-Key support for money-moving endpoints (#1086).
+ * Idempotency-Key support for money-moving endpoints.
  *
  * On flaky mobile connections a client retries "Fund", "Repay" or "Transfer"
  * after a timeout, and without this middleware the second request records a
