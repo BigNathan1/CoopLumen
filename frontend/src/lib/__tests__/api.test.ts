@@ -18,6 +18,7 @@ import {
   CSRF_HEADER_NAME,
   readCookie,
   setCsrfToken,
+  verifyWorldId,
 } from '../api';
 
 const BASE_URL = 'https://api.cooplumen.test';
@@ -540,5 +541,33 @@ describe('setUnauthorizedHandler', () => {
 
     await expect(api.get('/api/v1/protected')).rejects.toMatchObject({ status: 401 });
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe('verifyWorldId', () => {
+  it('posts the proof payload to /api/v1/kyc/worldid/verify and returns the unwrapped result', async () => {
+    const payload = {
+      app_id: 'app_staging_123',
+      action: 'verify-personhood',
+      signal: `G${'A'.repeat(55)}`,
+      proof: '0xabc',
+      merkle_root: '0xdef',
+      nullifier_hash: '0x123',
+      verification_level: 'orb',
+    };
+    const responseData = {
+      address: payload.signal,
+      verified: true,
+      verifiedAt: '2026-03-10T09:00:00.000Z',
+      verificationLevel: 'orb',
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: responseData }, { status: 200 }));
+
+    await expect(verifyWorldId(payload)).resolves.toEqual(responseData);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE_URL}/api/v1/kyc/worldid/verify`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual(payload);
   });
 });

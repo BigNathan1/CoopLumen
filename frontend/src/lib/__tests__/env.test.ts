@@ -1,4 +1,4 @@
-import { validateFrontendEnv } from '../env';
+import { getWorldIdConfig, validateFrontendEnv } from '../env';
 
 const validEnvironment = {
   NEXT_PUBLIC_API_URL: 'http://localhost:4000',
@@ -26,5 +26,40 @@ describe('validateFrontendEnv', () => {
     expect(() => validateFrontendEnv({ ...validEnvironment, NEXT_PUBLIC_API_URL: '   ' })).toThrow(
       'NEXT_PUBLIC_API_URL'
     );
+  });
+});
+
+describe('getWorldIdConfig', () => {
+  it('returns the trimmed appId and action when both are configured', () => {
+    expect(
+      getWorldIdConfig({
+        NEXT_PUBLIC_WORLD_ID_APP_ID: '  app_staging_123  ',
+        NEXT_PUBLIC_WORLD_ID_ACTION: '  verify-personhood  ',
+      })
+    ).toEqual({
+      appId: 'app_staging_123',
+      action: 'verify-personhood',
+    });
+  });
+
+  it('returns null when either variable is missing or blank', () => {
+    expect(getWorldIdConfig({})).toBeNull();
+    expect(getWorldIdConfig({ NEXT_PUBLIC_WORLD_ID_APP_ID: 'app_123' })).toBeNull();
+    expect(getWorldIdConfig({ NEXT_PUBLIC_WORLD_ID_ACTION: 'verify' })).toBeNull();
+    expect(
+      getWorldIdConfig({
+        NEXT_PUBLIC_WORLD_ID_APP_ID: '   ',
+        NEXT_PUBLIC_WORLD_ID_ACTION: 'verify',
+      })
+    ).toBeNull();
+  });
+
+  it('returns null when the app id does not start with app_', () => {
+    expect(
+      getWorldIdConfig({
+        NEXT_PUBLIC_WORLD_ID_APP_ID: 'staging_123',
+        NEXT_PUBLIC_WORLD_ID_ACTION: 'verify',
+      })
+    ).toBeNull();
   });
 });

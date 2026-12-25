@@ -33,5 +33,5 @@
 
 .link[aria-current='page'] {
   background: var(--color-primary-subtle);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }

@@ -162,3 +162,27 @@ flowchart TD
 | **Fail-Closed RBAC**            | `requireRole` with an empty or non-matching role list strictly fails with HTTP 403.                         | Unit tested in `backend/src/api/middleware/__tests__/auth.test.ts`.    |
 | **HttpOnly Cookie Protection**  | Tokens are stored in `httpOnly`, `SameSite=Strict`, `Secure` (in prod) cookies to prevent XSS exfiltration. | Verified in `authCookie.ts` and `refreshToken.ts`.                     |
 | **Accessible Dialogs**          | Focus trap, escape-key closing, ARIA role `dialog`, aria-modal, and aria-describedby on reauth modal.       | Tested in `ReauthModal.test.tsx`.                                      |
+
+---
+
+## SEP-10 Web Authentication
+
+CoopLumen supports standard [SEP-10](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md) wallet authentication alongside a transition window for the legacy text-challenge endpoints:
+
+1. **Discovery (`GET /.well-known/stellar.toml`)**: Publishes `NETWORK_PASSPHRASE`, `SIGNING_KEY`, and `WEB_AUTH_ENDPOINT` (`<origin>/api/v1/auth/sep10`).
+2. **Challenge (`GET /api/v1/auth/sep10?account=G...`)**: Builds a SEP-10 challenge transaction with sequence number `0`, `manage_data` entries for `<homeDomain> auth` and `web_auth_domain`, bounded validity (`SEP10_TIMEOUT_SECONDS`, default `300`), and the server's Ed25519 signature. The challenge hash is recorded server-side for single-use verification.
+3. **Verification (`POST /api/v1/auth/sep10`)**: Accepts `{ "transaction": "<signed XDR>" }`, validates the server signature, home domain, `web_auth_domain`, time bounds, single-use replay protection, and client signature, then issues the `cooplumen_session`, `cooplumen_refresh`, and `cooplumen_csrf` cookies plus the session token.
+
+### SEP-10 Environment Variables
+
+| Variable                | Default                                        | Description                                                               |
+| :---------------------- | :--------------------------------------------- | :------------------------------------------------------------------------ |
+| `SEP10_SERVER_SECRET`   | Ephemeral in dev/test (required in production) | Stellar secret key used to sign and verify SEP-10 challenge transactions. |
+| `SEP10_HOME_DOMAIN`     | `cooplumen.org`                                | Home domain embedded in challenge `manage_data` entries.                  |
+| `SEP10_WEB_AUTH_DOMAIN` | Same as `SEP10_HOME_DOMAIN`                    | Domain hosting `WEB_AUTH_ENDPOINT`.                                       |
+| `SEP10_TIMEOUT_SECONDS` | `300`                                          | Validity window for issued challenge transactions.                        |
+| `API_PUBLIC_URL`        | Request origin                                 | Base URL used to publish `WEB_AUTH_ENDPOINT` in `stellar.toml`.           |
+
+### Legacy Challenge Deprecation
+
+`GET /api/v1/auth/challenge/:publicKey` and `POST /api/v1/auth/challenge` remain functional during the transition period and emit standard deprecation headers (`Deprecation: true`, `Sunset: Wed, 01 Jul 2027 00:00:00 GMT`, and `Link: </api/v1/auth/sep10>; rel="successor-version"`). New integrations should migrate to `GET/POST /api/v1/auth/sep10`.

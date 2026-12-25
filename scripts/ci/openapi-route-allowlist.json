@@ -1,0 +1,10 @@
+{
+  "exceptions": [
+    {
+      "method": "GET",
+      "path": "/api/docs",
+      "kind": "undocumented",
+      "reason": "Unversioned HTML page linking to the OpenAPI spec; documentation about the API, not part of the REST contract."
+    }
+  ]
+}

@@ -77,7 +77,7 @@ export function CommunityCard({ community, onJoin }: Props): React.JSX.Element {
           onClick={handleJoinClick}
           disabled={community.is_joined}
           className={community.is_joined ? styles.buttonJoined : styles.buttonJoin}
-          aria-label={community.is_joined ? `Joined ${community.name}` : `Join ${community.name}`}
+          aria-label={`${community.is_joined ? 'Joined' : 'Join Community'} ${community.name}`}
         >
           {community.is_joined ? 'Joined' : 'Join Community'}
         </button>

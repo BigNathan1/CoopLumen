@@ -283,6 +283,29 @@ describe('useWallet reacts to changes inside Freighter while connected', () => {
     expect(result.current.networkMismatch).toBe(true);
   });
 
+  it('stays connected, without an unhandled rejection, when the watcher cannot start', async () => {
+    const watch = jest.spyOn(MockWatchWalletChanges.prototype, 'watch').mockImplementation(() => {
+      throw new Error('watcher unavailable');
+    });
+    try {
+      mockNotYetAllowed();
+      const { result } = renderHook(() => useWallet());
+      await act(async () => {
+        await result.current.connect();
+      });
+      await waitFor(() => expect(watch).toHaveBeenCalled());
+      // Jest fails the test on an unhandled rejection, which Node only reports
+      // once the microtask queue has drained.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(result.current.connected).toBe(true);
+    } finally {
+      watch.mockRestore();
+    }
+  });
+
   it('stops watching on disconnect', async () => {
     mockNotYetAllowed();
     const { result } = renderHook(() => useWallet());
