@@ -10,6 +10,8 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { MemberName } from '@/components/ui/MemberName';
+import { MemberDisplayNameEditor } from './MemberDisplayNameEditor';
 import { PaginationInner } from '@/components/ui/Pagination';
 import { useTranslation } from '@/hooks/useLocale';
 import styles from './MemberList.module.css';
@@ -85,6 +87,19 @@ export interface MemberListProps {
   onPageChange?: (page: number) => void;
   /** Accessible name for the member section. */
   ariaLabel?: string;
+  /**
+   * Community the display-name editor writes to. Unlike `communityId` it never
+   * makes the list fetch, so it is safe to pass alongside pre-fetched `members`.
+   * Falls back to `communityId`.
+   */
+  editCommunityId?: string;
+  /**
+   * Signed-in user's address. With a community id it enables the display-name
+   * editor on the user's own row (and, for admins, "Clear name" on others').
+   */
+  viewerAddress?: string | null;
+  /** Signed-in user's role in this community. Only `admin` can clear others' names. */
+  viewerRole?: string | null;
 }
 
 interface PageMeta {
@@ -93,11 +108,6 @@ interface PageMeta {
   limit?: number;
   pages?: number;
   offset?: number;
-}
-
-function truncateAddress(address: string): string {
-  if (address.length <= 13) return address;
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
 function normalizePageSize(value: number | undefined): number {
@@ -114,6 +124,10 @@ function normalizeMember(value: unknown): CommunityMember {
     stellar_address: String(row.stellar_address ?? row.address ?? ''),
     role: String(row.role ?? 'member') as CommunityMember['role'],
     joined_at: String(row.joined_at ?? row.joinedAt ?? ''),
+    display_name:
+      typeof (row.display_name ?? row.displayName) === 'string'
+        ? String(row.display_name ?? row.displayName)
+        : null,
   };
 }
 
@@ -155,9 +169,13 @@ export function MemberList({
   role,
   onPageChange,
   ariaLabel,
+  editCommunityId,
+  viewerAddress,
+  viewerRole,
 }: MemberListProps) {
   const { t } = useTranslation();
   const resolvedAriaLabel = ariaLabel ?? t('community.communityMembers');
+  const editorCommunityId = editCommunityId ?? communityId;
   // Resolve the source of truth for member data
   const suppliedMembers = members ?? data ?? initialMembers ?? initialData;
   const hasLocalData = suppliedMembers !== undefined;
@@ -376,8 +394,14 @@ export function MemberList({
           <li key={member.stellar_address} className={styles.row}>
             <Avatar address={member.stellar_address} size={40} />
             <div className={styles.info}>
-              <span className={styles.address} title={member.stellar_address}>
-                <code>{truncateAddress(member.stellar_address)}</code>
+              <span className={styles.address}>
+                <MemberName
+                  address={member.stellar_address}
+                  name={member.display_name}
+                  copyable={Boolean(member.display_name)}
+                  startLength={6}
+                  endLength={4}
+                />
               </span>
               <time
                 className={styles.joinedAt}
@@ -386,10 +410,18 @@ export function MemberList({
                   date: new Date(member.joined_at).toLocaleDateString(),
                 })}
               >
-                {t('community.joined')}{' '}
-                {new Date(member.joined_at).toLocaleDateString()}
+                {t('community.joined')} {new Date(member.joined_at).toLocaleDateString()}
               </time>
             </div>
+            {editorCommunityId && viewerAddress && (
+              <MemberDisplayNameEditor
+                communityId={editorCommunityId}
+                address={member.stellar_address}
+                currentName={member.display_name}
+                isSelf={viewerAddress === member.stellar_address}
+                isAdmin={viewerRole === 'admin'}
+              />
+            )}
             <Badge
               variant={ROLE_VARIANT[member.role] ?? 'neutral'}
               size="sm"

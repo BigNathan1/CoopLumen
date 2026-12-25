@@ -28,7 +28,7 @@
 }
 
 .eyebrow {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -118,7 +118,7 @@
   border: 1px solid var(--color-success);
   border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-3);
-  color: var(--color-success);
+  color: var(--color-success-text);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: capitalize;
@@ -180,12 +180,12 @@
 
 .success {
   background: var(--color-success-subtle);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .error {
   background: var(--color-error-subtle);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 @media (max-width: 540px) {
@@ -238,12 +238,12 @@
 
 .success {
   background: var(--color-success-subtle);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .error {
   background: var(--color-error-subtle);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 @media (max-width: 540px) {

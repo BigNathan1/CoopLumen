@@ -1,6 +1,7 @@
 'use client';
 
 import { useCommunityTokens } from '@/hooks/useTokens';
+import { TokenAirdropForm } from './TokenAirdropForm';
 import { TokenCard } from './TokenCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useTranslation } from '@/hooks/useLocale';
@@ -40,10 +41,13 @@ export function TokenManagement({ communityId }: Props) {
   }
 
   return (
-    <div className={styles.grid}>
-      {tokens.map((token) => (
-        <TokenCard key={token.id} token={token} />
-      ))}
-    </div>
+    <>
+      <div className={styles.grid}>
+        {tokens.map((token) => (
+          <TokenCard key={token.id} token={token} />
+        ))}
+      </div>
+      <TokenAirdropForm communityId={communityId} token={tokens[0]} />
+    </>
   );
 }

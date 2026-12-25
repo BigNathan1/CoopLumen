@@ -11,6 +11,23 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Pinned the Rust toolchain in `rust-toolchain.toml` (version, rustfmt, clippy, llvm-tools and the `wasm32v1-none` target); CI installs it from that file and Dependabot proposes bumps quarterly (#1107).
+- Documented `GET/PUT/DELETE /api/v1/communities/{id}`, the member endpoints, `GET .../treasury` and `POST .../avatar` in `docs/openapi.yaml`, and corrected the `CommunityDetail` schema to match the handler (#1111).
+- Community settings page at `/communities/[id]/settings` for admins, backed by a strict Zod schema (`ltvLimit`, `inviteMode`, `threshold`, `loanLimit`, `quorum`, `votingPeriodDays`). Unknown keys are now rejected and only admins may change settings; strings are in the English, Swahili, Spanish and French catalogs (#1135).
+- Per-community member display names: migration `039_add_member_display_names` (length-limited, with a `.down.sql`), `PUT /api/v1/communities/:id/members/:address/display-name` (members set their own, admins can only clear), `display_name` on member responses, `borrower_name`/`lender_name` on loans and `proposer_name` on proposals. Names show in the member list and on loan cards with the address on hover, and are escaped on render (#1134).
+- Offline app shell: `public/sw.js` now precaches an offline page and caches hashed static assets and icons, serves `/offline.html` when a navigation fails, and removes caches from older versions. API calls, non-GET requests and HTML pages are never cached. Registered in production by `ServiceWorkerRegistration`; `/sw.js` is served with `no-cache` headers (#548).
+- `POST /api/v1/webhooks` lets an authenticated account register an https endpoint for transaction confirmations (#162).
+- `transaction.succeeded` and `transaction.failed` events received on `POST /api/v1/webhooks/stellar` are written to `transactions_log`, once per transaction. These events must now carry `transactionHash` and `sourceAccount` in `data` (#163).
+- `GET /api/v1/accounts/:publicKey/operations` proxies Horizon's operations with cursor paging (#164).
+- `POST /api/v1/tokens/transfer` records a `payment_sent` event in `transactions_log` once the network accepts the payment (#165).
+- Community restore: `POST /api/v1/communities/:id/restore` and `GET /api/v1/communities/deleted` for admins within the grace period set by `COMMUNITY_RESTORE_GRACE_DAYS` (default 30), migration `040_add_community_deleted_by`, and a "Recently deleted" page at `/communities/deleted` with a restore button (#1136).
+- Audit log entries (actor, action, target, community, request id, before/after) for member added/removed/role changed, community updated/deleted, token issue/burn/airdrop transactions built, batch disbursement and loan default, with a `request_id` and `community_id` column on `audit_log` (migration 038) and an `x-request-id` header on every response (#1137).
+- Added authenticated PDF treasury report export using pdfmake, including community information, treasury account details, current Stellar balances, Zod-validated community identifiers, OpenAPI documentation, and backend tests (#553).
+- Added Spanish and French translation catalogs alongside the existing English and Swahili catalogs, registered both locales in the existing internationalization system, and extended language-switcher accessibility and translation tests (#555, #556, #557).
+- Community analytics dashboard at `/communities/[id]/analytics` with Recharts charts for loans by status and transactions per day, plus loan totals and repayment rate, using design-token colours and a text and table alternative for every chart (#550).
+- Token velocity metrics on the analytics dashboard: transactions per day over the last 30 days, their daily average and unique token holders (#551).
+- `GET /api/v1/reports/:communityId` treasurer summary report (membership by role, loan totals, payment volume and audit-log activity for a period), restricted to community admins and treasurers, with Zod validation, route tests and OpenAPI documentation (#552).
+- Web Push for transaction confirmations: a service worker (`public/sw.js`), a `usePushNotifications` hook and a profile toggle that asks for notification permission and, when `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is set, subscribes the browser to push. Confirmed token transfers now show a notification once permission is granted (#549).
 - Mainnet launch documentation in `docs/mainnet/`: a go-live checklist, configuration, issuer account setup, governance contract deployment, audit readiness (controls and threat model), a security audit engagement guide and a launch announcement (#577, #578).
 - Production startup validation: `AUTH_SESSION_SECRET` and `ADMIN_ADDRESSES` are required in production, `STELLAR_NETWORK` must be `testnet` or `mainnet`, and Mainnet-specific configuration problems are logged as warnings.
 - `POST /api/v1/loans/:id/fund` endpoint allowing lenders to fund pending loan requests with Zod validation, response envelope, unit tests, and OpenAPI documentation (#453).
@@ -398,3 +415,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - ESLint + TypeScript strict mode across both workspaces
 - Winston structured logging
 - `README.md`, `PRD.md`, `CONTRIBUTING.md`
+
+- Added Redis as a persistent service in the default Docker Compose development stack, with health checks and backend connectivity.
+- Added a community health metrics endpoint calculating weighted activity, repayment and member participation scores over a 30-day activity window.
+- Added an accessible CommunityHealthScore frontend component with loading, error and unavailable-data states.
+- Added community health calculation and component test coverage.
+- Added Expo and React Native mobile application research and implementation roadmap in `docs/mobile-roadmap.md`.

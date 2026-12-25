@@ -54,8 +54,12 @@ export function CommunityCard({ community, onJoin }: Props): React.JSX.Element {
         )}
 
         <div className={styles.meta}>
-          <span>{t('community.issuer')}: {community.issuer_public_key.slice(0, 8)}…</span>
-          <span>{t('community.created')} {createdDate}</span>
+          <span>
+            {t('community.issuer')}: {community.issuer_public_key.slice(0, 8)}…
+          </span>
+          <span>
+            {t('community.created')} {createdDate}
+          </span>
         </div>
 
         <div className={styles.metrics}>
@@ -75,9 +79,13 @@ export function CommunityCard({ community, onJoin }: Props): React.JSX.Element {
           onClick={handleJoinClick}
           disabled={isJoined}
           className={isJoined ? styles.buttonJoined : styles.buttonJoin}
-          aria-label={isJoined ? t('community.joinedCommunity', { name: community.name }) : t('community.joinCommunity', { name: community.name })}
+          aria-label={
+            isJoined
+              ? t('community.joinedCommunity', { name: community.name })
+              : t('community.joinCommunity', { name: community.name })
+          }
         >
-          {isJoined ? t('community.joined') : t('community.joinCommunity')}
+          {isJoined ? t('community.joined') : t('community.joinButton')}
         </button>
       </div>
     </article>

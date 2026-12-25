@@ -2,7 +2,7 @@ version: '3.9'
 
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: cooplumen
@@ -10,9 +10,10 @@ services:
       POSTGRES_DB: cooplumen
     ports:
       - '5432:5432'
-    # PostgreSQL 18 images keep their data under /var/lib/postgresql/18.
-    # The volume is new; data from the 16 volume (pg_data) has to be moved
-    # across with pg_dump and restore, see docs/database-operations.md.
+    # PostgreSQL 18+ images keep each major's data under
+    # /var/lib/postgresql/<major>/docker, so PostgreSQL 19 starts an empty
+    # 19/docker directory in this volume and leaves 18's data beside it.
+    # Move data across with pg_dump and restore, see docs/database-operations.md.
     volumes:
       - pg18_data:/var/lib/postgresql
     healthcheck:
@@ -53,6 +54,23 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -62,6 +80,8 @@ services:
       db:
         condition: service_healthy
       pgbouncer:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       NODE_ENV: development
@@ -74,6 +94,8 @@ services:
       PGPOOL_MAX: ${PGPOOL_MAX:-10}
       PGPOOL_IDLE_TIMEOUT: ${PGPOOL_IDLE_TIMEOUT:-30000}
       PGPOOL_CONNECTION_TIMEOUT: ${PGPOOL_CONNECTION_TIMEOUT:-2000}
+      # Rate limiting and caching (the redis service above)
+      REDIS_URL: redis://redis:6379
       STELLAR_NETWORK: testnet
       STELLAR_HORIZON_URL: https://horizon-testnet.stellar.org
       FRONTEND_URL: http://localhost:3000
@@ -115,3 +137,4 @@ services:
 
 volumes:
   pg18_data:
+  redis_data:

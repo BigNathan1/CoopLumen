@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { StellarAddress } from '@/components/ui/StellarAddress';
 import { TreasuryApprovals } from '@/components/multisig/TreasuryApprovals';
+import { TreasurySignersManager } from './TreasurySignersManager';
 import { Table, type TableColumn } from '@/components/ui/Table';
 import { useTranslation } from '@/hooks/useLocale';
 import styles from './TreasuryOverview.module.css';
@@ -130,6 +131,8 @@ export function TreasuryOverview({ communityId }: TreasuryOverviewProps) {
               emptyMessage={t('treasury.noAssetsYet')}
             />
           </section>
+
+          <TreasurySignersManager communityId={communityId} accountPublicKey={treasury.account} />
 
           <TreasuryApprovals communityId={communityId} />
         </>

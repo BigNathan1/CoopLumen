@@ -52,9 +52,8 @@ export function PageTransition({ children, className }: PageTransitionProps) {
     // restarts the animation rather than being batched away.
     el.classList.remove(styles.wrapper);
     // Reading a layout property flushes the pending style update. `void` makes
-    // the deliberate discard explicit, so this is not an unused expression and
-    // needs no eslint-disable — the frontend config does not load the
-    // @typescript-eslint rule set, so disabling a rule from it is an error.
+    // the deliberate discard explicit, so @typescript-eslint/no-unused-expressions
+    // accepts it.
     void el.offsetHeight;
     el.classList.add(styles.wrapper);
 

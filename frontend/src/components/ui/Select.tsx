@@ -280,6 +280,7 @@ export function Select({
        * aria-labelledby. The click handler restores the click-to-focus
        * behaviour a real label would have given.
        */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- pointer shortcut only; keyboard users tab straight to the trigger */}
       <span
         id={labelId}
         className={[styles.label, hideLabel ? styles.srOnly : null].filter(Boolean).join(' ')}
@@ -327,6 +328,7 @@ export function Select({
           hidden={!open}
         >
           {options.map((option, index) => (
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the trigger keeps focus and handles the keys through aria-activedescendant
             <li
               key={option.value}
               id={optionId(index)}

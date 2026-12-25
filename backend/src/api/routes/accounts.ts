@@ -1,6 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { StellarService } from '../../contracts/stellar';
-import { accountParamsSchema } from '../schemas/account';
+import {
+  accountOperationsQuerySchema,
+  AccountOperationsQuery,
+  accountParamsSchema,
+} from '../schemas/account';
+import { validateParams, validateQuery } from '../middleware/validate';
 import { mapHorizonError } from '../utils/horizonError';
 import { formatAccountDetails } from '../utils/stellarAccount';
 
@@ -90,6 +95,54 @@ accountsRouter.get(
       const account = await StellarService.loadAccount(publicKey);
       const trustlines = account.balances.filter((b) => b.asset_type !== 'native');
       res.json({ data: trustlines });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/accounts/:publicKey/operations
+ *
+ * Proxies Horizon's operations for a Stellar account, newest first by default.
+ * Fields are passed through as Horizon returns them, without its `_links`.
+ *
+ * @route   GET /api/v1/accounts/:publicKey/operations
+ * @param   {string} req.params.publicKey - 56-character Stellar ed25519 public key
+ * @param   {number} [req.query.limit=20] - Operations per page (1-100)
+ * @param   {string} [req.query.order=desc] - `asc` or `desc`
+ * @param   {string} [req.query.cursor] - `meta.nextCursor` of the previous page
+ * @returns {200} { data: Operation[], meta: { limit, order, nextCursor } }
+ * @returns {400} ValidationErrorResponse - publicKey or a query param is invalid
+ * @returns {404} ErrorResponse - Account does not exist on the configured network
+ * @returns {502} ErrorResponse - Horizon unavailable after retry exhaustion
+ */
+accountsRouter.get(
+  '/:publicKey/operations',
+  validateParams(accountParamsSchema),
+  validateQuery(accountOperationsQuerySchema),
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const { publicKey } = req.params;
+    const { limit, order, cursor } = req.query as unknown as AccountOperationsQuery;
+
+    try {
+      const records = await StellarService.getAccountOperations(publicKey, {
+        limit,
+        order,
+        cursor,
+      });
+      const operations = records.map((record) =>
+        Object.fromEntries(Object.entries(record).filter(([field]) => field !== '_links'))
+      );
+      // A short page is the last one; a full page may have more after it.
+      const nextCursor = records.length === limit ? records[records.length - 1].paging_token : null;
+
+      res.json({ data: operations, meta: { limit, order, nextCursor } });
     } catch (err) {
       if ((err as { response?: unknown }).response) {
         const mapped = mapHorizonError(err);

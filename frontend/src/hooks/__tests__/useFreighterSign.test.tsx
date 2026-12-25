@@ -1,22 +1,28 @@
 import { renderHook, act } from '@testing-library/react';
-import { isConnected, isAllowed, signTransaction } from '@stellar/freighter-api';
+import { isConnected, isAllowed, getNetworkDetails, signTransaction } from '@stellar/freighter-api';
 import { useFreighterSign } from '../useFreighterSign';
 
 jest.mock('@stellar/freighter-api', () => ({
   isConnected: jest.fn(),
   isAllowed: jest.fn(),
+  getNetworkDetails: jest.fn(),
   signTransaction: jest.fn(),
 }));
 
 describe('useFreighterSign', () => {
   const mockIsConnected = isConnected as jest.Mock;
   const mockIsAllowed = isAllowed as jest.Mock;
+  const mockGetNetworkDetails = getNetworkDetails as jest.Mock;
   const mockSignTransaction = signTransaction as jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsConnected.mockResolvedValue({ isConnected: true });
     mockIsAllowed.mockResolvedValue({ isAllowed: true });
+    mockGetNetworkDetails.mockResolvedValue({
+      network: 'TESTNET',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
   });
 
   it('signs successfully when provided an XDR string', async () => {
@@ -87,6 +93,22 @@ describe('useFreighterSign', () => {
       await expect(result.current.sign()).rejects.toThrow('User declined the transaction');
     });
     expect(result.current.error?.message).toBe('User declined the transaction');
+    expect(result.current.isSigning).toBe(false);
+  });
+
+  it('blocks signing with a clear error when Freighter is on the wrong network', async () => {
+    mockGetNetworkDetails.mockResolvedValueOnce({
+      network: 'PUBLIC',
+      networkPassphrase: 'Public Global Stellar Network ; September 2015',
+    });
+
+    const { result } = renderHook(() => useFreighterSign('some-xdr'));
+
+    await act(async () => {
+      await expect(result.current.sign('some-xdr', 'TESTNET')).rejects.toThrow(/Wrong network/);
+    });
+    expect(mockSignTransaction).not.toHaveBeenCalled();
+    expect(result.current.error?.message).toMatch(/Freighter is connected to PUBLIC/);
     expect(result.current.isSigning).toBe(false);
   });
 });

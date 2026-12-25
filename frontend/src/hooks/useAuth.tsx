@@ -89,7 +89,7 @@ export function AuthProvider({
       if (!activeAddress) {
         await wallet.connect();
       } else {
-        await (wallet as any).authenticate?.(activeAddress);
+        await wallet.authenticate(activeAddress);
       }
       setIsReauthOpen(false);
     } catch (err) {
@@ -168,4 +168,9 @@ export function useAuth(): AuthContextType {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+}
+
+/** Returns the active auth context when inside an `AuthProvider`, otherwise `undefined`. */
+export function useOptionalAuth(): AuthContextType | undefined {
+  return useContext(AuthContext);
 }
