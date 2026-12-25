@@ -264,6 +264,7 @@ describeIf('Migration integration', () => {
     const expectedTables = [
       'api_keys',
       'audit_log',
+      'clawback_recoveries',
       'communities',
       'community_invites',
       'community_settings',

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useToast, Toast, ToastVariant } from '@/hooks/useToast';
 import { useState, type ReactNode } from 'react';
 import styles from './ToastDisplay.module.css';
@@ -87,6 +88,26 @@ function ToastItem({ toast, onDismiss }: ToastItemProps) {
       </div>
       <div className={styles.content}>
         <div className={styles.message}>{toast.message}</div>
+        {toast.action && (
+          <div className={styles.actionRow}>
+            {toast.action.href ? (
+              <Link href={toast.action.href} className={styles.actionLink}>
+                {toast.action.label}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={styles.actionButton}
+                onClick={() => {
+                  toast.action?.onClick?.();
+                  onDismiss(toast.id);
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {toast.dismissible && (
         <button

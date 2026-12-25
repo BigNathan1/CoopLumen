@@ -1,5 +1,6 @@
 import {
   Account,
+  AuthClawbackEnabledFlag,
   AuthRequiredFlag,
   AuthRevocableFlag,
   Keypair,
@@ -71,6 +72,24 @@ describe('AUTH_REQUIRED / AUTH_REVOCABLE issuance and trustline approvals', () =
     const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction;
     expect(tx.operations).toHaveLength(2);
     expect((tx.operations[0] as Operation.SetOptions).setFlags).toBe(AuthRequiredFlag);
+  });
+
+  it('combines AUTH_REQUIRED with clawback in one setOptions operation', async () => {
+    const xdr = await buildUnsignedIssueAsset({
+      issuerPublicKey: issuer.publicKey(),
+      assetCode: 'COOP',
+      distributorPublicKey: distributor.publicKey(),
+      amount: '100',
+      authRequired: true,
+      clawbackEnabled: true,
+    });
+
+    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction;
+    const setOptions = tx.operations.filter((op) => op.type === 'setOptions');
+    expect(setOptions).toHaveLength(1);
+    expect((setOptions[0] as Operation.SetOptions).setFlags).toBe(
+      AuthRequiredFlag | AuthRevocableFlag | AuthClawbackEnabledFlag
+    );
   });
 
   it('omits setOptions when no authorization flags are requested', async () => {
