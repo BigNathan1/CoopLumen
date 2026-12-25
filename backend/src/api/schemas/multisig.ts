@@ -53,3 +53,42 @@ export const getMultiSigQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 });
+
+const stellarPublicKey = z
+  .string()
+  .trim()
+  .regex(/^G[A-Z2-7]{55}$/, 'Invalid Stellar public key');
+
+export const buildSignerUpdateSchema = z
+  .object({
+    accountPublicKey: stellarPublicKey,
+    addSigners: z
+      .array(
+        z.object({
+          publicKey: stellarPublicKey,
+          weight: z.number().int().min(1).max(255),
+        })
+      )
+      .optional(),
+    removeSigners: z.array(stellarPublicKey).optional(),
+    masterWeight: z.number().int().min(0).max(255).optional(),
+    thresholds: z
+      .object({
+        low: z.number().int().min(0).max(255).optional(),
+        med: z.number().int().min(0).max(255).optional(),
+        high: z.number().int().min(0).max(255).optional(),
+      })
+      .optional(),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.addSigners?.length) ||
+      Boolean(data.removeSigners?.length) ||
+      data.masterWeight !== undefined ||
+      data.thresholds?.low !== undefined ||
+      data.thresholds?.med !== undefined ||
+      data.thresholds?.high !== undefined,
+    { message: 'Provide at least one signer or threshold change' }
+  );
+
+export type BuildSignerUpdateInput = z.infer<typeof buildSignerUpdateSchema>;

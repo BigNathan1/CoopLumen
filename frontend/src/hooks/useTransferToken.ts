@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { mutate } from 'swr';
 import { api, getBaseUrl } from '@/lib/api';
+import { notifyTransactionConfirmed } from '@/lib/webPush';
 import { assertWalletNetwork } from '@/lib/walletNetwork';
 
 export interface TransferTokenInput {
@@ -51,6 +52,8 @@ export function useTransferToken() {
         await mutate((key) => typeof key === 'string' && balanceKeys.has(key), undefined, {
           revalidate: true,
         });
+
+        void notifyTransactionConfirmed(txHash);
 
         return txHash;
       } catch (caught) {

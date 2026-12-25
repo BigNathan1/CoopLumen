@@ -541,11 +541,12 @@ describe('Toast System', () => {
         <ToastProvider>
           <TestComponent onReady={(api) => (toastApi = api)} />
           <ToastDisplay />
-          <input type="text" placeholder="Focus me" data-testid="input" autoFocus />
+          <input type="text" placeholder="Focus me" data-testid="input" />
         </ToastProvider>
       );
 
       const input = screen.getByTestId('input') as HTMLInputElement;
+      act(() => input.focus());
       expect(document.activeElement).toBe(input);
 
       act(() => {

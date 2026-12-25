@@ -269,6 +269,7 @@ describeIf('Migration integration', () => {
       'community_settings',
       'compliance_transfers',
       'idempotency_keys',
+      'kyc_deletion_jobs',
       'kyc_records',
       'loan_events',
       'loan_repayments',
@@ -287,6 +288,7 @@ describeIf('Migration integration', () => {
       'transactions_log',
       'trustlines',
       'votes',
+      'webhook_registrations',
       'worldid_verifications',
     ];
 

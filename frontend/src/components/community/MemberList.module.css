@@ -22,7 +22,7 @@
   height: 1.5rem;
   padding: 0 var(--space-2);
   background: color-mix(in srgb, var(--color-primary) 16%, transparent);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
   font-weight: 700;

@@ -59,9 +59,39 @@ example daily at 02:00:
 0 2 * * * /path/to/cooplumen/scripts/db/backup-db.sh /backup/storage
 ```
 
+## Upgrading a local database from PostgreSQL 18 to 19
+
+The Compose stack runs PostgreSQL 19. PostgreSQL 18 and later images keep each
+major version's data in its own directory, `/var/lib/postgresql/<major>/docker`,
+inside the `pg18_data` volume. PostgreSQL 19 therefore starts with an empty
+`19/docker` directory and leaves the 18 data untouched beside it. On a fresh
+checkout there is nothing to move.
+
+1. Before pulling the upgrade, with the old stack still running, dump
+   everything:
+
+   ```bash
+   docker compose exec -T db pg_dumpall -U cooplumen > cooplumen-pg18.sql
+   ```
+
+2. Pull the upgrade and start PostgreSQL 19:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+3. Restore the dump into it:
+
+   ```bash
+   docker compose exec -T db psql -U cooplumen -d postgres < cooplumen-pg18.sql
+   ```
+
+4. Start the rest of the stack and check the data. The old
+   `/var/lib/postgresql/18` directory stays in the volume until you remove it.
+
 ## Upgrading a local database from PostgreSQL 16 to 18
 
-The Compose stack runs PostgreSQL 18. A major version cannot open a data
+The Compose stack ran PostgreSQL 18 before the 19 upgrade. A major version cannot open a data
 directory written by an older one, so the stack keeps 18's data in a new
 volume, `pg18_data`, and leaves the old `pg_data` volume untouched. Moving
 existing data across is a dump and restore. On a fresh checkout there is

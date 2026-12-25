@@ -36,7 +36,7 @@
 
 .button:hover:not(:disabled):not([aria-current]) {
   border-color: var(--color-primary);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .button:disabled {

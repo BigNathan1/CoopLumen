@@ -39,7 +39,7 @@
 
 .refreshButton:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-primary) 10%, transparent);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .refreshButton:focus-visible {
@@ -94,7 +94,7 @@
 .asset {
   font-weight: 700;
   font-size: 0.875rem;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
   letter-spacing: 0.05em;
 }
 
