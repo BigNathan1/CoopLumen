@@ -2209,6 +2209,10 @@ paths:
                     description: Optional issuer home_domain hostname (defaults to STELLAR_HOME_DOMAIN),
                   }
                 memo: { type: string, maxLength: 28 }
+                clawbackEnabled:
+                  type: boolean
+                  description: >-
+                    Opt in to AUTH_CLAWBACK_ENABLED (with required AUTH_REVOCABLE) atomically before initial issuance. Trade-off: allows the issuer to take tokens back from holder wallets.
       responses:
         '200':
           description: Unsigned issuance transaction built successfully
@@ -2273,6 +2277,66 @@ paths:
         '401': { $ref: '#/components/schemas/ErrorResponse' }
         '403': { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/tokens/clawback/build-recovery:
+    post:
+      tags: [Tokens]
+      summary: Build an unsigned clawback recovery transaction for a lost wallet
+      description: >-
+        Builds an atomic unsigned transaction containing `Operation.clawback` from the old wallet followed by `Operation.payment` to the replacement wallet. Requires `AUTH_CLAWBACK_ENABLED` on the issuer, `admin` or `treasurer` role, and an approved/executed multisig request in the community with action `clawback_recovery` whose payload names the same issuerPublicKey, assetCode, fromPublicKey, toPublicKey and amount. Each approval authorizes one recovery; reuse returns 409. Records every recovery in `audit_log`.
+      security:
+        - SessionToken: []
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                [
+                  communityId,
+                  issuerPublicKey,
+                  assetCode,
+                  fromPublicKey,
+                  toPublicKey,
+                  amount,
+                  multisigRequestId,
+                ]
+              properties:
+                communityId: { type: string, format: uuid }
+                issuerPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                fromPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                toPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                amount:
+                  { type: string, description: Decimal string amount with up to 7 decimal places }
+                multisigRequestId: { type: string, format: uuid }
+                memo: { type: string, maxLength: 28 }
+      responses:
+        '200':
+          description: Unsigned clawback recovery transaction built and audit-logged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      xdr: { type: string }
+                      approvedBy:
+                        type: object
+                        properties:
+                          type: { type: string, enum: [multisig] }
+                          id: { type: string, format: uuid }
+                          status: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/schemas/ErrorResponse' }
+        '409': { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/tokens/build-trustline:
     post:
@@ -3081,6 +3145,7 @@ paths:
                         settings_update,
                         member_role_change,
                         signer_update,
+                        clawback_recovery,
                       ],
                   }
                 title: { type: string }
@@ -3662,7 +3727,15 @@ components:
         action:
           type: string
           enum:
-            [payment, token_issue, trustline, settings_update, member_role_change, signer_update]
+            [
+              payment,
+              token_issue,
+              trustline,
+              settings_update,
+              member_role_change,
+              signer_update,
+              clawback_recovery,
+            ]
         title:
           type: string
         description:
