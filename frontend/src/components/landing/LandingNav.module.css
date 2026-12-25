@@ -43,7 +43,7 @@
 }
 
 .mark {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-size: 1.15rem;
   line-height: 1;
   /* The mark is the page's smallest light source. */
@@ -177,7 +177,7 @@
 
 .menuLink:hover {
   text-decoration: none;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 @media (min-width: 880px) {

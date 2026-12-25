@@ -23,11 +23,40 @@ import {
 } from './validation';
 import { logger } from '../utils/logger';
 
+/** Stellar's protocol maximum length for an account `home_domain`. */
+const MAX_HOME_DOMAIN_LENGTH = 32;
+
+const HOME_DOMAIN_PATTERN = /^[A-Za-z0-9.-]+$/;
+
+/**
+ * Resolves the issuer `home_domain` from an explicit argument or the
+ * `STELLAR_HOME_DOMAIN` environment variable. Returns `undefined` when neither
+ * is configured. Rejects schemes, whitespace, or values exceeding 32 bytes so
+ * invalid values fail fast with a clear 400 error instead of `op_invalid_home_domain`.
+ */
+export function resolveHomeDomain(
+  explicit?: string,
+  operation = 'setHomeDomain'
+): string | undefined {
+  const raw = explicit !== undefined ? explicit.trim() : process.env.STELLAR_HOME_DOMAIN?.trim();
+  if (!raw) return undefined;
+
+  if (Buffer.byteLength(raw, 'utf8') > MAX_HOME_DOMAIN_LENGTH || !HOME_DOMAIN_PATTERN.test(raw)) {
+    throw invalidInput(
+      operation,
+      `homeDomain must be a hostname of at most ${MAX_HOME_DOMAIN_LENGTH} ASCII characters (no scheme or path).`
+    );
+  }
+
+  return raw;
+}
+
 export interface IssueAssetParams {
   issuerSecret: string;
   assetCode: string;
   distributorPublicKey: string;
   amount: string;
+  homeDomain?: string;
   memo?: MemoInput;
   timeBounds?: TimeBoundsInput;
   /**
@@ -118,9 +147,11 @@ function parseIssueAssetParams(params: IssueAssetParams): Keypair {
  */
 export async function issueAsset(params: IssueAssetParams): Promise<string> {
   const operation = 'issueAsset';
-  const { assetCode, distributorPublicKey, amount, memo, timeBounds, clawbackEnabled } = params;
+  const { assetCode, distributorPublicKey, amount, homeDomain, memo, timeBounds, clawbackEnabled } =
+    params;
 
   const issuerKeypair = parseIssueAssetParams(params);
+  const resolvedHomeDomain = resolveHomeDomain(homeDomain, operation);
   const issuerPublicKey = issuerKeypair.publicKey();
   const clawbackFlags = resolveClawbackSetFlags(clawbackEnabled);
   const logContext = {
@@ -129,6 +160,7 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
     issuerPublicKey,
     distributorPublicKey,
     amount,
+    hasHomeDomain: resolvedHomeDomain !== undefined,
     hasMemo: memo !== undefined,
     clawbackEnabled: Boolean(clawbackEnabled),
   };
@@ -160,6 +192,10 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
 
       if (clawbackFlags !== undefined) {
         txBuilder.addOperation(Operation.setOptions({ setFlags: clawbackFlags }));
+      }
+
+      if (resolvedHomeDomain) {
+        txBuilder.addOperation(Operation.setOptions({ homeDomain: resolvedHomeDomain }));
       }
 
       txBuilder.addOperation(
@@ -204,6 +240,7 @@ export interface BuildUnsignedIssueAssetParams {
   assetCode: string;
   distributorPublicKey: string;
   amount: string;
+  homeDomain?: string;
   memo?: MemoInput;
   /**
    * Opt-in Stellar `AUTH_CLAWBACK_ENABLED` (with required `AUTH_REVOCABLE`)
@@ -215,16 +252,18 @@ export interface BuildUnsignedIssueAssetParams {
 /**
  * Builds an unsigned XDR transaction for issuing a community token, for
  * client-side signing via Freighter. Mirrors issueAsset's transaction shape —
- * a payment of newly-issued supply from the issuer to the distributor — but
- * takes the issuer's public key instead of its secret, so the secret never
- * reaches the server. Sign the returned XDR with the issuer's wallet and
- * submit it through POST /api/v1/tokens/submit.
+ * optionally setting `home_domain` via `setOptions` and sending newly-issued
+ * supply from the issuer to the distributor — but takes the issuer's public
+ * key instead of its secret, so the secret never reaches the server. Sign the
+ * returned XDR with the issuer's wallet and submit it through
+ * POST /api/v1/tokens/submit.
  */
 export async function buildUnsignedIssueAsset(
   params: BuildUnsignedIssueAssetParams
 ): Promise<string> {
-  const { issuerPublicKey, assetCode, distributorPublicKey, amount, memo, clawbackEnabled } =
+  const { issuerPublicKey, assetCode, distributorPublicKey, amount, homeDomain, memo, clawbackEnabled } =
     params;
+  const resolvedHomeDomain = resolveHomeDomain(homeDomain, 'buildUnsignedIssueAsset');
 
   const network = StellarService.getNetwork();
   const account = await StellarService.loadAccount(issuerPublicKey);
@@ -238,6 +277,10 @@ export async function buildUnsignedIssueAsset(
 
   if (clawbackFlags !== undefined) {
     txBuilder.addOperation(Operation.setOptions({ setFlags: clawbackFlags }));
+  }
+
+  if (resolvedHomeDomain) {
+    txBuilder.addOperation(Operation.setOptions({ homeDomain: resolvedHomeDomain }));
   }
 
   txBuilder.addOperation(
@@ -254,6 +297,44 @@ export async function buildUnsignedIssueAsset(
   }
 
   return txBuilder.setTimeout(30).build().toXDR();
+}
+
+export interface BuildUnsignedSetHomeDomainParams {
+  issuerPublicKey: string;
+  homeDomain?: string;
+}
+
+/**
+ * Builds an unsigned `setOptions` transaction to set or update the `home_domain`
+ * on an already-issued token's issuer account, for client-side signing.
+ */
+export async function buildUnsignedSetHomeDomain(
+  params: BuildUnsignedSetHomeDomainParams
+): Promise<{ xdr: string; homeDomain: string }> {
+  const operation = 'buildUnsignedSetHomeDomain';
+  assertPublicKey(operation, 'issuerPublicKey', params.issuerPublicKey);
+  const homeDomain = resolveHomeDomain(params.homeDomain, operation);
+
+  if (!homeDomain) {
+    throw invalidInput(
+      operation,
+      'homeDomain is required (provide it in the request body or set STELLAR_HOME_DOMAIN).'
+    );
+  }
+
+  const network = StellarService.getNetwork();
+  const account = await StellarService.loadAccount(params.issuerPublicKey);
+
+  const xdr = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: network,
+  })
+    .addOperation(Operation.setOptions({ homeDomain }))
+    .setTimeout(30)
+    .build()
+    .toXDR();
+
+  return { xdr, homeDomain };
 }
 
 /**

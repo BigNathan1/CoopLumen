@@ -4,6 +4,7 @@ import { ProfileOverview } from '@/components/profile/ProfileOverview';
 import { useBalances, type Balance } from '@/hooks/useBalances';
 import { useKycStatus } from '@/hooks/useKycStatus';
 import { useMemberships, type Membership } from '@/hooks/useMemberships';
+import { useAddTrustline, useTrustlines } from '@/hooks/useTrustlines';
 import { useWallet } from '@/hooks/useWallet';
 import { useXlmPrice } from '@/hooks/useXlmPrice';
 
@@ -11,6 +12,19 @@ jest.mock('@/hooks/useWallet');
 jest.mock('@/hooks/useBalances');
 jest.mock('@/hooks/useMemberships');
 jest.mock('@/hooks/useKycStatus');
+jest.mock('@worldcoin/idkit', () => ({
+  VerificationLevel: { Orb: 'orb', Device: 'device' },
+  IDKitWidget: ({
+    children,
+  }: {
+    children?: ({ open }: { open: () => void }) => import('react').ReactNode;
+  }) => (children ? children({ open: jest.fn() }) : null),
+}));
+jest.mock('@/hooks/useTrustlines', () => ({
+  ...jest.requireActual('@/hooks/useTrustlines'),
+  useTrustlines: jest.fn(),
+  useAddTrustline: jest.fn(),
+}));
 // Only the price hook is stubbed; `toUsdEquivalent` stays real so the test
 // asserts on the same formatting the component uses.
 jest.mock('@/hooks/useXlmPrice', () => ({
@@ -22,10 +36,13 @@ const mockUseWallet = useWallet as jest.Mock;
 const mockUseBalances = useBalances as jest.Mock;
 const mockUseMemberships = useMemberships as jest.Mock;
 const mockUseKycStatus = useKycStatus as jest.Mock;
+const mockUseTrustlines = useTrustlines as jest.Mock;
+const mockUseAddTrustline = useAddTrustline as jest.Mock;
 const mockUseXlmPrice = useXlmPrice as jest.Mock;
 
 const PUBLIC_KEY = `G${'A'.repeat(55)}`;
 const ECO_ISSUER = `G${'B'.repeat(55)}`;
+const LOAN_ISSUER = `G${'C'.repeat(55)}`;
 
 const BALANCES: Balance[] = [
   { asset_type: 'native', balance: '100.0000000' },
@@ -37,6 +54,7 @@ const MEMBERSHIPS: Membership[] = [
     communityId: 'community-1',
     communityName: 'Eco Coop',
     assetCode: 'ECO',
+    assetIssuer: ECO_ISSUER,
     role: 'admin',
     joinedAt: '2026-01-15T00:00:00.000Z',
   },
@@ -44,6 +62,7 @@ const MEMBERSHIPS: Membership[] = [
     communityId: 'community-2',
     communityName: 'Loan Circle',
     assetCode: 'LOAN',
+    assetIssuer: LOAN_ISSUER,
     role: 'observer',
     joinedAt: '2026-02-01T00:00:00.000Z',
   },
@@ -92,6 +111,19 @@ beforeEach(() => {
   mockWallet();
   mockBalances();
   mockMemberships();
+  mockUseTrustlines.mockReturnValue({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    isValidating: false,
+    mutate: jest.fn(),
+  });
+  mockUseAddTrustline.mockReturnValue({
+    addTrustline: jest.fn(),
+    loading: false,
+    error: null,
+    clearError: jest.fn(),
+  });
   mockUseKycStatus.mockReturnValue({ data: undefined, error: undefined });
   mockUseXlmPrice.mockReturnValue({ data: undefined, error: undefined });
 });
@@ -223,5 +255,82 @@ describe('ProfileOverview', () => {
     render(<ProfileOverview />);
 
     expect(screen.getByRole('button', { name: 'Disconnect wallet' })).toBeInTheDocument();
+  });
+
+  it('hides World ID verification when the env variables are not configured', () => {
+    mockWallet({ connected: true, publicKey: PUBLIC_KEY, network: 'TESTNET' });
+    mockBalances({ data: [] });
+    mockMemberships({ data: [] });
+    render(<ProfileOverview />);
+
+    expect(screen.queryByRole('heading', { level: 2, name: 'World ID' })).not.toBeInTheDocument();
+  });
+
+  it('shows World ID verification on the profile page when env is configured', () => {
+    const prevAppId = process.env.NEXT_PUBLIC_WORLD_ID_APP_ID;
+    const prevAction = process.env.NEXT_PUBLIC_WORLD_ID_ACTION;
+    process.env.NEXT_PUBLIC_WORLD_ID_APP_ID = 'app_staging_profile';
+    process.env.NEXT_PUBLIC_WORLD_ID_ACTION = 'verify-personhood';
+
+    try {
+      mockWallet({ connected: true, publicKey: PUBLIC_KEY, network: 'TESTNET' });
+      mockBalances({ data: [] });
+      mockMemberships({ data: [] });
+      mockUseKycStatus.mockReturnValue({
+        data: {
+          address: PUBLIC_KEY,
+          status: 'none',
+          worldId: {
+            verified: true,
+            verifiedAt: '2026-03-01T00:00:00.000Z',
+            verificationLevel: 'orb',
+          },
+        },
+        error: undefined,
+        isLoading: false,
+        mutate: jest.fn(),
+      });
+      render(<ProfileOverview />);
+
+      expect(screen.getByRole('heading', { level: 2, name: 'World ID' })).toBeInTheDocument();
+      expect(screen.getByText('World ID verified')).toBeInTheDocument();
+      expect(screen.getByText('Orb')).toBeInTheDocument();
+    } finally {
+      if (prevAppId === undefined) {
+        delete process.env.NEXT_PUBLIC_WORLD_ID_APP_ID;
+      } else {
+        process.env.NEXT_PUBLIC_WORLD_ID_APP_ID = prevAppId;
+      }
+      if (prevAction === undefined) {
+        delete process.env.NEXT_PUBLIC_WORLD_ID_ACTION;
+      } else {
+        process.env.NEXT_PUBLIC_WORLD_ID_ACTION = prevAction;
+      }
+    }
+  });
+
+  it('renders the Trustlines section with missing community token actions', () => {
+    mockWallet({ connected: true, publicKey: PUBLIC_KEY, network: 'TESTNET' });
+    mockBalances({ data: BALANCES });
+    mockMemberships({ data: MEMBERSHIPS });
+    mockUseTrustlines.mockReturnValue({
+      data: [
+        {
+          asset_type: 'credit_alphanum4',
+          asset_code: 'ECO',
+          asset_issuer: ECO_ISSUER,
+          balance: '250.5',
+          limit: '10000',
+        },
+      ],
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: jest.fn(),
+    });
+    render(<ProfileOverview />);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Trustlines' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enable token LOAN/i })).toBeInTheDocument();
   });
 });

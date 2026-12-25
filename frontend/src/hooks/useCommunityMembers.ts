@@ -9,6 +9,8 @@ export interface CommunityMember {
   stellar_address: string;
   role: MemberRole;
   joined_at: string;
+  /** Per-community display name; null or absent when the member has not set one. */
+  display_name?: string | null;
 }
 
 export interface CommunityMembersFilters {
@@ -112,4 +114,38 @@ export function useRemoveMember(communityId: string) {
   );
 
   return { removeMember, submitting, error };
+}
+
+/**
+ * Sets or clears a member's display name via
+ * PUT /api/v1/communities/:id/members/:address/display-name and revalidates the
+ * member list. Pass `null` to clear. Members change their own name; admins can
+ * only clear someone else's.
+ */
+export function useSetDisplayName(communityId: string) {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const setDisplayName = useCallback(
+    async (stellarAddress: string, displayName: string | null): Promise<CommunityMember | null> => {
+      setSubmitting(true);
+      setError(null);
+      try {
+        const member = await api.put<CommunityMember>(
+          `${membersPath(communityId)}/${stellarAddress}/display-name`,
+          { displayName }
+        );
+        await revalidateMembers(communityId);
+        return member;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update display name');
+        return null;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [communityId]
+  );
+
+  return { setDisplayName, submitting, error };
 }

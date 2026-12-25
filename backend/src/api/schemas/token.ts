@@ -12,14 +12,28 @@ const amount = z
   .regex(/^(?:0|[1-9]\d*)(?:\.\d{1,7})?$/, 'amount must be a positive decimal string')
   .refine((value) => Number(value) > 0, 'amount must be greater than zero');
 
+const homeDomain = z
+  .string()
+  .trim()
+  .min(1, 'homeDomain cannot be empty')
+  .max(32, 'homeDomain must be 32 characters or fewer')
+  .regex(/^[A-Za-z0-9.-]+$/, 'homeDomain must be a valid hostname without scheme or path');
+
 export const buildIssueTokenSchema = z.object({
   communityId: z.string().uuid('communityId must be a valid UUID').optional(),
   issuerPublicKey: stellarPublicKey,
   assetCode,
   distributorPublicKey: stellarPublicKey,
   amount,
+  homeDomain: homeDomain.optional(),
   memo: z.string().trim().max(28, 'memo must be 28 characters or fewer').optional(),
   clawbackEnabled: z.boolean().optional(),
+});
+
+export const buildSetHomeDomainSchema = z.object({
+  communityId: z.string().uuid('communityId must be a valid UUID').optional(),
+  issuerPublicKey: stellarPublicKey,
+  homeDomain: homeDomain.optional(),
 });
 
 export const buildClawbackRecoverySchema = z

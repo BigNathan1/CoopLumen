@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: cooplumen-backend
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - backend:4000
+        labels:
+          application: cooplumen
+          service: backend
+          environment: local

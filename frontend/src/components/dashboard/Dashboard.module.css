@@ -30,7 +30,7 @@
 
 .logo {
   font-size: 1.5rem;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .title {
@@ -154,5 +154,5 @@
 }
 
 .brand:hover .title {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }

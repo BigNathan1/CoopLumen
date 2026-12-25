@@ -67,6 +67,7 @@ describeIf('communities schema', () => {
         'avatar_url',
         'created_at',
         'deleted_at',
+        'deleted_by',
         'description',
         'id',
         'issuer_public_key',
@@ -78,6 +79,7 @@ describeIf('communities schema', () => {
     expect(columns.get('issuer_public_key')).toBe('NO');
     expect(columns.get('deleted_at')).toBe('YES');
     expect(columns.get('avatar_url')).toBe('YES');
+    expect(columns.get('deleted_by')).toBe('YES');
   });
 
   it('accepts a well-formed row', async () => {
