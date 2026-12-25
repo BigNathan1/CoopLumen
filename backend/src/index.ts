@@ -6,6 +6,7 @@ import { readRetryConfig, readTimeoutConfig } from './contracts/stellar';
 import { startLoanExpiryJob, stopLoanExpiryJob } from './services/loanExpiry.service';
 import { startKycDeletionRetryJob, stopKycDeletionRetryJob } from './jobs/kycDeletionRetry';
 import { warmKycDiscovery } from './services/kycDiscovery';
+import { startRetentionJob, stopRetentionJob } from './services/retention.service';
 
 const REQUIRED_ENV_VARS = [
   'DATABASE_URL',
@@ -154,6 +155,10 @@ async function main(): Promise<void> {
     process.env.KYC_DELETION_RETRY_INTERVAL_MS ?? 5 * 60_000
   );
   startKycDeletionRetryJob(kycDeletionRetryIntervalMs);
+  // Delete expired idempotency keys and old read notifications in batches.
+  // Safe on several instances: the job takes an advisory lock and the rest skip.
+  const retentionIntervalMs = Number(process.env.RETENTION_INTERVAL_MS ?? 3_600_000);
+  startRetentionJob(retentionIntervalMs);
 
   // Blue/green deploys retire the old container with SIGTERM after traffic has
   // moved. Stop accepting connections but let in-flight requests finish, so the
@@ -167,6 +172,7 @@ async function main(): Promise<void> {
     logger.info(`${signal} received, starting graceful shutdown`);
     stopLoanExpiryJob();
     stopKycDeletionRetryJob();
+    stopRetentionJob();
     const forceExit = setTimeout(() => {
       logger.warn('Drain timed out; exiting');
       process.exit(1);
