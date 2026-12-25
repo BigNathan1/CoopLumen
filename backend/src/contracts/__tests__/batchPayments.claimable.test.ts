@@ -80,4 +80,51 @@ describe('buildBatchPayment with claimable balance fallback', () => {
     expect(claimOp.claimants[0].destination).toBe(withoutTrust);
     expect(tx.operations[2].type).toBe('payment');
   });
+
+  it('sends a claimable balance to a recipient account that does not exist yet', async () => {
+    mockLoadAccount.mockImplementation((pk: string) => {
+      if (pk === sender.publicKey()) return Promise.resolve(new Account(sender.publicKey(), '10'));
+      return Promise.reject(Object.assign(new Error('Not Found'), { response: { status: 404 } }));
+    });
+
+    const xdr = await buildBatchPayment({
+      senderPublicKey: sender.publicKey(),
+      useClaimableBalanceFallback: true,
+      payments: [
+        {
+          destinationPublicKey: withoutTrust,
+          assetCode: 'COOP',
+          assetIssuer: issuer,
+          amount: '15',
+        },
+      ],
+    });
+
+    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction;
+    expect(tx.operations[0].type).toBe('createClaimableBalance');
+  });
+
+  it('fails instead of falling back when Horizon errors for another reason', async () => {
+    mockLoadAccount.mockImplementation((pk: string) => {
+      if (pk === sender.publicKey()) return Promise.resolve(new Account(sender.publicKey(), '10'));
+      return Promise.reject(
+        Object.assign(new Error('Service Unavailable'), { response: { status: 503 } })
+      );
+    });
+
+    await expect(
+      buildBatchPayment({
+        senderPublicKey: sender.publicKey(),
+        useClaimableBalanceFallback: true,
+        payments: [
+          {
+            destinationPublicKey: withoutTrust,
+            assetCode: 'COOP',
+            assetIssuer: issuer,
+            amount: '15',
+          },
+        ],
+      })
+    ).rejects.toBeDefined();
+  });
 });

@@ -1675,6 +1675,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/balances/{publicKey}/claimable:
+    parameters:
+      - name: publicKey
+        in: path
+        required: true
+        description: Stellar public key of the claimant.
+        schema:
+          $ref: '#/components/schemas/StellarKey'
+    get:
+      tags: [Balances]
+      summary: List claimable balances addressed to an account
+      description: >
+        Returns the pending claimable balances the account can claim, such as payouts sent before it had a trustline for the asset.
+      responses:
+        '200':
+          description: Claimable balances
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        assetCode: { type: string }
+                        assetIssuer: { type: string, nullable: true }
+                        amount: { type: string }
+                        sponsor: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/balances/claimable/build-claim:
+    post:
+      tags: [Balances]
+      summary: Build an unsigned claim for a claimable balance
+      description: >
+        Builds an unsigned XDR that adds the asset's trustline when the claimant lacks it and claims the balance. Sign it with the claimant's wallet and submit it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claimantPublicKey, balanceId, assetCode]
+              properties:
+                claimantPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                balanceId: { type: string, maxLength: 128 }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                assetIssuer: { $ref: '#/components/schemas/StellarKey' }
+      responses:
+        '200':
+          description: Unsigned claim transaction built
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { xdr: { type: string } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/balances/{publicKey}/history:
     parameters:
       - name: publicKey

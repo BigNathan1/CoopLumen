@@ -117,8 +117,13 @@ async function recipientHasTrustline(entry: BatchPaymentEntry): Promise<boolean>
         b.asset_code === entry.assetCode &&
         b.asset_issuer === entry.assetIssuer
     );
-  } catch {
-    return false;
+  } catch (error) {
+    // Only a missing account means "no trustline" (a claimable balance can
+    // still reach it). Any other Horizon failure is rethrown, so an outage
+    // never silently turns normal payments into claimable balances.
+    const status = (error as { response?: { status?: number } }).response?.status;
+    if (status === 404 || (error as { name?: string }).name === 'NotFoundError') return false;
+    throw error;
   }
 }
 

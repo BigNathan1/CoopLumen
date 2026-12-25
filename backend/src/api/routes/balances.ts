@@ -71,26 +71,6 @@ function respondValidationError(res: Response, error: z.ZodError): void {
 }
 
 /**
- * GET /api/v1/balances/:publicKey
- *
- * Returns all on-chain asset balances for a Stellar account.
- *
- * Successful responses are cached in Redis for up to 5 seconds (BALANCE_CACHE_TTL_SECONDS).
- * A cache hit skips the Horizon call entirely. On a cache miss the account is fetched from
- * Horizon and the result is written to cache before responding.
- *
- * Horizon 429 and 503 errors are retried with exponential backoff (up to 4 attempts).
- * All other Horizon errors are mapped to actionable HTTP responses via mapHorizonError.
- *
- * @route   GET /api/v1/balances/:publicKey
- * @param   {string} req.params.publicKey - 56-character Stellar ed25519 public key (StrKey G...)
- * @returns {200} BalanceResponse - Array of balance lines (native XLM + any custom assets)
- * @returns {400} ValidationErrorResponse - publicKey failed Stellar key validation
- * @returns {404} ErrorResponse - Account does not exist on the configured Stellar network
- * @returns {502} ErrorResponse - Horizon is temporarily unavailable after retry exhaustion
- * @see     {@link https://developers.stellar.org/docs/data/horizon/api-reference/resources/retrieve-an-account} Horizon account endpoint
- */
-/**
  * POST /api/v1/balances/claimable/build-claim
  * Builds an unsigned XDR that establishes a trustline if missing and claims a claimable balance.
  */
@@ -149,6 +129,26 @@ balanceRouter.get(
   }
 );
 
+/**
+ * GET /api/v1/balances/:publicKey
+ *
+ * Returns all on-chain asset balances for a Stellar account.
+ *
+ * Successful responses are cached in Redis for up to 5 seconds (BALANCE_CACHE_TTL_SECONDS).
+ * A cache hit skips the Horizon call entirely. On a cache miss the account is fetched from
+ * Horizon and the result is written to cache before responding.
+ *
+ * Horizon 429 and 503 errors are retried with exponential backoff (up to 4 attempts).
+ * All other Horizon errors are mapped to actionable HTTP responses via mapHorizonError.
+ *
+ * @route   GET /api/v1/balances/:publicKey
+ * @param   {string} req.params.publicKey - 56-character Stellar ed25519 public key (StrKey G...)
+ * @returns {200} BalanceResponse - Array of balance lines (native XLM + any custom assets)
+ * @returns {400} ValidationErrorResponse - publicKey failed Stellar key validation
+ * @returns {404} ErrorResponse - Account does not exist on the configured Stellar network
+ * @returns {502} ErrorResponse - Horizon is temporarily unavailable after retry exhaustion
+ * @see     {@link https://developers.stellar.org/docs/data/horizon/api-reference/resources/retrieve-an-account} Horizon account endpoint
+ */
 balanceRouter.get('/:publicKey', async (req: Request, res: Response, next: NextFunction) => {
   const parsedParams = balanceParamsSchema.safeParse(req.params);
   if (!parsedParams.success) {
