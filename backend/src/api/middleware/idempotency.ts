@@ -164,7 +164,7 @@ function persistOutcome(
 export function idempotency(
   options: IdempotencyOptions = {}
 ): (req: Request, res: Response, next: NextFunction) => Promise<void> {
-  const resolveCaller = options.caller ?? ((req: Request) => req.auth?.address);
+  const resolveCaller = options.caller ?? ((req: Request): string | undefined => req.auth?.address);
 
   return async function idempotencyMiddleware(
     req: Request,
