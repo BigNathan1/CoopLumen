@@ -8,7 +8,8 @@ export type MultiSigAction =
   | 'trustline'
   | 'settings_update'
   | 'member_role_change'
-  | 'signer_update';
+  | 'signer_update'
+  | 'clawback_recovery';
 
 export type MultiSigStatus =
   | 'pending'
