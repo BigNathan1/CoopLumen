@@ -47,7 +47,7 @@ services:
 
   # Optional pgAdmin UI — start with: docker compose --profile tools up
   pgadmin:
-    image: dpage/pgadmin4:9.18.0
+    image: dpage/pgadmin4:9.20.0
     profiles:
       - tools
     restart: 'no'

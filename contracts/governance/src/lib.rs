@@ -53,6 +53,12 @@ pub enum GovernanceError {
     ProtocolPaused = 25,
     /// A pending upgrade already exists for this proposal id.
     UpgradeAlreadyPending = 26,
+    /// Proposer's voting power (including direct delegations) is below `proposal_threshold`.
+    BelowProposalThreshold = 27,
+    /// Delegatee has reached the maximum number of delegators allowed.
+    TooManyDelegators = 28,
+    /// A proposal with votes cast can no longer be cancelled.
+    ProposalHasVotes = 29,
 }
 
 /// Lifecycle status of an on-chain proposal.
@@ -63,6 +69,8 @@ pub enum ProposalStatus {
     Passed,
     Rejected,
     Executed,
+    /// Withdrawn by the proposer before any vote was cast. Terminal.
+    Cancelled,
 }
 
 /// Choice made by a voter when casting a vote.
@@ -85,6 +93,8 @@ pub struct Config {
     /// The standard token interface has no `total_supply` accessor, so this
     /// is supplied at initialization time and trusted from there.
     pub total_supply: i128,
+    /// Minimum token balance (including direct delegations) required to create a proposal.
+    pub proposal_threshold: i128,
 }
 
 /// On-chain proposal record.
@@ -122,6 +132,7 @@ pub struct GovernanceAnalytics {
     pub passed_proposals: u64,
     pub rejected_proposals: u64,
     pub executed_proposals: u64,
+    pub cancelled_proposals: u64,
     pub total_voting_power_cast: i128,
     /// Average participation across every proposal, in basis points.
     pub voter_turnout_bps: u32,
@@ -232,6 +243,18 @@ pub struct PendingAdminTransfer {
     pub expires_at: u64,
 }
 
+/// A governance config change carried by one proposal.
+///
+/// `None` leaves that setting unchanged. Applied by `execute_proposal` when
+/// the carrying proposal passes and is executed; proposals created afterwards
+/// pick up the new values, in-flight proposals keep their snapshots.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConfigChange {
+    pub new_quorum_bps: Option<u32>,
+    pub new_voting_period: Option<u64>,
+}
+
 /// Contract storage keys.
 #[contracttype]
 pub enum DataKey {
@@ -241,6 +264,8 @@ pub enum DataKey {
     VoteUsed(u64, Address),
     Delegation(Address),
     Delegators(Address),
+    /// Configurable cap on delegators per delegatee (defaults to `DEFAULT_MAX_DELEGATORS`).
+    MaxDelegators,
     ProposalCount,
     /// Role assignment of one account, addressed by account and role.
     GovernanceRole(Address, GovernanceRole),
@@ -262,6 +287,11 @@ pub enum DataKey {
     PendingUpgradeHashes,
     /// The accounts that approved one pending upgrade.
     UpgradeApprovals(String),
+    /// Config change carried by a proposal, addressed by proposal id.
+    ConfigChange(u64),
+    /// Quorum (bps) in force when a proposal was created, addressed by
+    /// proposal id. Absent for proposals created before snapshots existed.
+    ProposalQuorum(u64),
 }
 
 // Event topic symbols
@@ -275,6 +305,59 @@ const TOPIC_PROPOSAL_EXECUTED: Symbol = symbol_short!("prop_exec");
 /// `topics = ("execution_failed", proposal_id)`
 /// `data   = action: String`
 const TOPIC_EXECUTION_FAILED: Symbol = symbol_short!("exec_fail");
+
+/// Emitted when a new proposal is created.
+#[contractevent(topics = ["prop_new"])]
+pub struct ProposalCreatedEvent {
+    #[topic]
+    pub proposal_id: u64,
+    #[topic]
+    pub proposer: Address,
+    pub title: String,
+    pub created_at: u64,
+    pub voting_ends_at: u64,
+}
+
+/// Emitted when a vote is cast on an active proposal.
+#[contractevent(topics = ["vote_cast"])]
+pub struct VoteCastEvent {
+    #[topic]
+    pub proposal_id: u64,
+    #[topic]
+    pub voter: Address,
+    pub choice: VoteChoice,
+    pub weight: i128,
+}
+
+/// Emitted when a proposal is finalized after its voting window closes.
+#[contractevent(topics = ["prop_fin"])]
+pub struct ProposalFinalizedEvent {
+    #[topic]
+    pub proposal_id: u64,
+    pub status: ProposalStatus,
+    pub votes_for: i128,
+    pub votes_against: i128,
+}
+
+/// Emitted when a proposer cancels a proposal before any vote is cast.
+#[contractevent(topics = ["prop_cancelled"])]
+pub struct ProposalCancelledEvent {
+    #[topic]
+    pub proposal_id: u64,
+    pub proposer: Address,
+}
+
+/// Emitted when an executed proposal changes governance config.
+/// Carries old and new values for both settings, changed or not.
+#[contractevent(topics = ["config_changed"])]
+pub struct GovernanceConfigChangedEvent {
+    #[topic]
+    pub proposal_id: u64,
+    pub old_quorum_bps: u32,
+    pub new_quorum_bps: u32,
+    pub old_voting_period: u64,
+    pub new_voting_period: u64,
+}
 
 /// Emitted when an account delegates its voting power.
 #[contractevent(topics = ["delegated"])]
@@ -308,11 +391,24 @@ const REASON_CANCELLED: &str = "Cancelled";
 /// Terminal reason of an admin transfer that lapsed.
 const REASON_EXPIRED: &str = "Expired";
 
+/// Lowest quorum a config-change proposal may set (0.01%).
+const MIN_QUORUM_BPS: u32 = 1;
+/// Highest quorum a config-change proposal may set (100%).
+const MAX_QUORUM_BPS: u32 = 10_000;
+/// Shortest voting period a config-change proposal may set, in seconds.
+const MIN_VOTING_PERIOD: u64 = 60;
+/// Longest voting period a config-change proposal may set (90 days).
+const MAX_VOTING_PERIOD: u64 = 90 * 86_400;
+
 /// Number of rows a bounded query returns when no limit is given.
 const DEFAULT_QUERY_LIMIT: u32 = 50;
 
 /// Largest number of rows a bounded query returns.
 const MAX_QUERY_LIMIT: u32 = 200;
+
+/// Default maximum number of delegators a single delegatee may represent.
+/// Keeps `cast_vote` well within Soroban's per-transaction resource budget.
+pub const DEFAULT_MAX_DELEGATORS: u32 = 50;
 
 /// Emitted when an account is granted an operation-scoped governance role.
 #[contractevent(topics = ["role_granted"])]
@@ -381,6 +477,27 @@ pub struct UpgradeExpiredEvent {
     pub proposal_id: String,
 }
 
+/// Computes an account's current voting power: its own balance plus direct delegators.
+fn effective_voting_power(
+    env: &Env,
+    config: &Config,
+    account: &Address,
+) -> Result<i128, GovernanceError> {
+    let token_client = token::Client::new(env, &config.governance_token);
+    let mut weight = token_client.balance(account);
+    let delegators: Vec<Address> = env
+        .storage()
+        .instance()
+        .get(&DataKey::Delegators(account.clone()))
+        .unwrap_or(Vec::new(env));
+    for delegator in delegators.iter() {
+        weight = weight
+            .checked_add(token_client.balance(&delegator))
+            .ok_or(GovernanceError::Overflow)?;
+    }
+    Ok(weight)
+}
+
 /// On-chain Governance smart contract for CoopLumen.
 #[contract]
 pub struct GovernanceContract;
@@ -395,11 +512,13 @@ impl GovernanceContract {
         voting_period: u64,
         quorum_bps: u32,
         total_supply: i128,
+        proposal_threshold: i128,
     ) -> Result<(), GovernanceError> {
         if env.storage().instance().has(&DataKey::Config) {
             return Err(GovernanceError::AlreadyInitialized);
         }
-        if voting_period == 0 || quorum_bps > 10_000 || total_supply <= 0 {
+        if voting_period == 0 || quorum_bps > 10_000 || total_supply <= 0 || proposal_threshold < 0
+        {
             return Err(GovernanceError::InvalidInput);
         }
 
@@ -409,6 +528,7 @@ impl GovernanceContract {
             voting_period,
             quorum_bps,
             total_supply,
+            proposal_threshold,
         };
         env.storage().instance().set(&DataKey::Config, &config);
 
@@ -446,6 +566,13 @@ impl GovernanceContract {
             return Err(GovernanceError::InvalidInput);
         }
 
+        if config.proposal_threshold > 0 {
+            let weight = effective_voting_power(&env, &config, &proposer)?;
+            if weight < config.proposal_threshold {
+                return Err(GovernanceError::BelowProposalThreshold);
+            }
+        }
+
         let count: u64 = env
             .storage()
             .instance()
@@ -460,8 +587,8 @@ impl GovernanceContract {
 
         let proposal = Proposal {
             proposal_id,
-            proposer,
-            title,
+            proposer: proposer.clone(),
+            title: title.clone(),
             description,
             actions,
             votes_for: 0,
@@ -474,11 +601,75 @@ impl GovernanceContract {
         env.storage()
             .instance()
             .set(&DataKey::Proposal(proposal_id), &proposal);
+        // Snapshot the quorum in its own entry rather than on `Proposal`, so
+        // proposals stored before this field existed still decode after an
+        // upgrade.
+        env.storage()
+            .instance()
+            .set(&DataKey::ProposalQuorum(proposal_id), &config.quorum_bps);
         env.storage()
             .instance()
             .set(&DataKey::ProposalCount, &proposal_id);
 
+        ProposalCreatedEvent {
+            proposal_id,
+            proposer,
+            title,
+            created_at: now,
+            voting_ends_at,
+        }
+        .publish(&env);
+
         Ok(proposal_id)
+    }
+
+    /// Create a proposal that changes quorum and/or voting period if executed.
+    ///
+    /// At least one of `new_quorum_bps` / `new_voting_period` must be set, and
+    /// each set value must be within the safe bounds (`MIN_QUORUM_BPS..=
+    /// MAX_QUORUM_BPS`, `MIN_VOTING_PERIOD..=MAX_VOTING_PERIOD` seconds);
+    /// out-of-bounds values are rejected here rather than at execution, so
+    /// voters never ballot on a change that cannot apply. The change itself
+    /// is applied by `execute_proposal` and only affects proposals created
+    /// afterwards.
+    pub fn create_config_proposal(
+        env: Env,
+        proposer: Address,
+        title: String,
+        description: String,
+        new_quorum_bps: Option<u32>,
+        new_voting_period: Option<u64>,
+    ) -> Result<u64, GovernanceError> {
+        validate_config_change(new_quorum_bps, new_voting_period)?;
+
+        let proposal_id =
+            Self::create_proposal(env.clone(), proposer, title, description, Vec::new(&env))?;
+        env.storage().instance().set(
+            &DataKey::ConfigChange(proposal_id),
+            &ConfigChange {
+                new_quorum_bps,
+                new_voting_period,
+            },
+        );
+        Ok(proposal_id)
+    }
+
+    /// Quorum (bps) that applies to a proposal: the snapshot taken when it was
+    /// created, or the current config for proposals created before snapshots.
+    pub fn get_proposal_quorum(env: Env, proposal_id: u64) -> Result<u32, GovernanceError> {
+        let config: Config = env
+            .storage()
+            .instance()
+            .get(&DataKey::Config)
+            .ok_or(GovernanceError::NotInitialized)?;
+        Ok(proposal_quorum_bps(&env, proposal_id, &config))
+    }
+
+    /// Read the config change carried by a proposal, if any.
+    pub fn get_config_change(env: Env, proposal_id: u64) -> Option<ConfigChange> {
+        env.storage()
+            .instance()
+            .get(&DataKey::ConfigChange(proposal_id))
     }
 
     /// Delegate all current governance-token voting power to another account.
@@ -541,6 +732,14 @@ impl GovernanceContract {
             .instance()
             .get(&DataKey::Delegators(delegatee.clone()))
             .unwrap_or(Vec::new(&env));
+        let max_delegators: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MaxDelegators)
+            .unwrap_or(DEFAULT_MAX_DELEGATORS);
+        if delegators.len() >= max_delegators {
+            return Err(GovernanceError::TooManyDelegators);
+        }
         delegators.push_back(delegator.clone());
 
         env.storage()
@@ -555,6 +754,38 @@ impl GovernanceContract {
         }
         .publish(&env);
 
+        Ok(())
+    }
+
+    /// Returns the configured maximum number of delegators per delegatee.
+    pub fn get_max_delegators(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::MaxDelegators)
+            .unwrap_or(DEFAULT_MAX_DELEGATORS)
+    }
+
+    /// Updates the maximum number of delegators per delegatee (admin only).
+    pub fn set_max_delegators(
+        env: Env,
+        actor: Address,
+        max_delegators: u32,
+    ) -> Result<(), GovernanceError> {
+        actor.require_auth();
+        let config: Config = env
+            .storage()
+            .instance()
+            .get(&DataKey::Config)
+            .ok_or(GovernanceError::NotInitialized)?;
+        if actor != config.admin {
+            return Err(GovernanceError::Unauthorized);
+        }
+        if max_delegators == 0 {
+            return Err(GovernanceError::InvalidInput);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxDelegators, &max_delegators);
         Ok(())
     }
 
@@ -677,7 +908,7 @@ impl GovernanceContract {
 
         let vote_record = Vote {
             voter: voter.clone(),
-            choice,
+            choice: choice.clone(),
             weight,
         };
 
@@ -692,6 +923,62 @@ impl GovernanceContract {
         env.storage()
             .instance()
             .set(&DataKey::Proposal(proposal_id), &proposal);
+
+        VoteCastEvent {
+            proposal_id,
+            voter,
+            choice,
+            weight,
+        }
+        .publish(&env);
+
+        Ok(())
+    }
+
+    /// Cancel a proposal before any vote is cast.
+    ///
+    /// Only the proposer may cancel, only while the proposal is `Active`, and
+    /// only with zero votes for and against — once anyone has voted the
+    /// proposal must run its course. `Cancelled` is terminal: voting,
+    /// finalising and executing all reject it through their status gates, and
+    /// the backend read model and UI already treat `cancelled` as terminal.
+    pub fn cancel_proposal(
+        env: Env,
+        proposal_id: u64,
+        proposer: Address,
+    ) -> Result<(), GovernanceError> {
+        proposer.require_auth();
+
+        if !env.storage().instance().has(&DataKey::Config) {
+            return Err(GovernanceError::NotInitialized);
+        }
+
+        let mut proposal: Proposal = env
+            .storage()
+            .instance()
+            .get(&DataKey::Proposal(proposal_id))
+            .ok_or(GovernanceError::ProposalNotFound)?;
+
+        if proposal.proposer != proposer {
+            return Err(GovernanceError::Unauthorized);
+        }
+        if proposal.status != ProposalStatus::Active {
+            return Err(GovernanceError::ProposalNotActive);
+        }
+        if proposal.votes_for != 0 || proposal.votes_against != 0 {
+            return Err(GovernanceError::ProposalHasVotes);
+        }
+
+        proposal.status = ProposalStatus::Cancelled;
+        env.storage()
+            .instance()
+            .set(&DataKey::Proposal(proposal_id), &proposal);
+
+        ProposalCancelledEvent {
+            proposal_id,
+            proposer,
+        }
+        .publish(&env);
 
         Ok(())
     }
@@ -732,6 +1019,14 @@ impl GovernanceContract {
         env.storage()
             .instance()
             .set(&DataKey::Proposal(proposal_id), &proposal);
+
+        ProposalFinalizedEvent {
+            proposal_id,
+            status: proposal.status.clone(),
+            votes_for: proposal.votes_for,
+            votes_against: proposal.votes_against,
+        }
+        .publish(&env);
 
         Ok(proposal.status)
     }
@@ -807,7 +1102,7 @@ impl GovernanceContract {
 
         // required_participation = total_supply * quorum_bps / 10_000
         // Cast quorum_bps to i128 for the multiplication.
-        let quorum_bps_i128 = i128::from(config.quorum_bps);
+        let quorum_bps_i128 = i128::from(proposal_quorum_bps(&env, proposal_id, &config));
         let required = total_supply
             .checked_mul(quorum_bps_i128)
             .ok_or(GovernanceError::Overflow)?
@@ -850,6 +1145,38 @@ impl GovernanceContract {
                 .publish((TOPIC_PROPOSAL_EXECUTED, proposal_id), action.clone());
         }
 
+        // 5. Governance config change, if this proposal carries one. Bounds
+        // were validated at creation; re-validating here keeps execution safe
+        // even if the bounds constants ever change between the two. The new
+        // values apply to proposals created from now on — in-flight proposals
+        // keep their quorum snapshot and voting window.
+        let change: Option<ConfigChange> = env
+            .storage()
+            .instance()
+            .get(&DataKey::ConfigChange(proposal_id));
+        if let Some(change) = change {
+            validate_config_change(change.new_quorum_bps, change.new_voting_period)?;
+            let mut updated = config.clone();
+            if let Some(quorum_bps) = change.new_quorum_bps {
+                updated.quorum_bps = quorum_bps;
+            }
+            if let Some(voting_period) = change.new_voting_period {
+                updated.voting_period = voting_period;
+            }
+            env.storage().instance().set(&DataKey::Config, &updated);
+            env.storage()
+                .instance()
+                .remove(&DataKey::ConfigChange(proposal_id));
+            GovernanceConfigChangedEvent {
+                proposal_id,
+                old_quorum_bps: config.quorum_bps,
+                new_quorum_bps: updated.quorum_bps,
+                old_voting_period: config.voting_period,
+                new_voting_period: updated.voting_period,
+            }
+            .publish(&env);
+        }
+
         Ok(())
     }
 
@@ -884,6 +1211,7 @@ impl GovernanceContract {
         let mut passed_proposals = 0_u64;
         let mut rejected_proposals = 0_u64;
         let mut executed_proposals = 0_u64;
+        let mut cancelled_proposals = 0_u64;
         let mut total_voting_power_cast = 0_i128;
         let mut turnout_bps_total = 0_u64;
         let mut finalized_quorum_bps_total = 0_u64;
@@ -926,6 +1254,9 @@ impl GovernanceContract {
                     executed_proposals += 1;
                     finalized_quorum_bps_total += u64::from(participation_bps);
                 }
+                // Terminal, but never put to a vote: counted on its own and
+                // kept out of the finalized/quorum/pass-rate denominators.
+                ProposalStatus::Cancelled => cancelled_proposals += 1,
             }
 
             proposal_id = proposal_id
@@ -954,6 +1285,7 @@ impl GovernanceContract {
             passed_proposals,
             rejected_proposals,
             executed_proposals,
+            cancelled_proposals,
             total_voting_power_cast,
             voter_turnout_bps,
             average_quorum_bps,
@@ -1708,6 +2040,35 @@ impl GovernanceContract {
     }
 }
 
+/// Bounds check shared by config-proposal creation and execution.
+/// Quorum snapshot for a proposal, falling back to the current config.
+fn proposal_quorum_bps(env: &Env, proposal_id: u64, config: &Config) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::ProposalQuorum(proposal_id))
+        .unwrap_or(config.quorum_bps)
+}
+
+fn validate_config_change(
+    new_quorum_bps: Option<u32>,
+    new_voting_period: Option<u64>,
+) -> Result<(), GovernanceError> {
+    if new_quorum_bps.is_none() && new_voting_period.is_none() {
+        return Err(GovernanceError::InvalidInput);
+    }
+    if let Some(quorum_bps) = new_quorum_bps {
+        if !(MIN_QUORUM_BPS..=MAX_QUORUM_BPS).contains(&quorum_bps) {
+            return Err(GovernanceError::InvalidInput);
+        }
+    }
+    if let Some(voting_period) = new_voting_period {
+        if !(MIN_VOTING_PERIOD..=MAX_VOTING_PERIOD).contains(&voting_period) {
+            return Err(GovernanceError::InvalidInput);
+        }
+    }
+    Ok(())
+}
+
 fn remove_delegator(env: &Env, delegatee: &Address, delegator: &Address) {
     let mut delegators: Vec<Address> = env
         .storage()
@@ -1972,9 +2333,9 @@ fn bounded_limit(limit: Option<u32>) -> u32 {
 #[cfg(test)]
 mod test {
     use super::*;
-    use soroban_sdk::testutils::{Address as _, Ledger as _};
+    use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
     use soroban_sdk::token::StellarAssetClient;
-    use soroban_sdk::{vec, Env};
+    use soroban_sdk::{vec, Env, IntoVal, Val};
 
     fn setup_test() -> (
         Env,
@@ -1995,7 +2356,7 @@ mod test {
         let contract_id = env.register(GovernanceContract, ());
         let client = GovernanceContractClient::new(&env, &contract_id);
 
-        client.initialize(&admin, &token, &86400, &5000, &10_000);
+        client.initialize(&admin, &token, &86400, &5000, &10_000, &0);
 
         (env, admin, token_admin, token, client)
     }
@@ -2516,7 +2877,7 @@ mod test {
         let client = GovernanceContractClient::new(&env, &contract_id);
 
         // quorum_bps = 0 → required = 0
-        client.initialize(&admin, &token, &86400, &0, &1_000_000);
+        client.initialize(&admin, &token, &86400, &0, &1_000_000, &0);
 
         let proposer = Address::generate(&env);
         let voter = Address::generate(&env);
@@ -2676,6 +3037,7 @@ mod test {
                 passed_proposals: 0,
                 rejected_proposals: 0,
                 executed_proposals: 0,
+                cancelled_proposals: 0,
                 total_voting_power_cast: 0,
                 voter_turnout_bps: 0,
                 average_quorum_bps: 0,
@@ -3118,5 +3480,484 @@ mod test {
 
         let limited = client.get_pending_upgrades(&None, &Some(2));
         assert_eq!(limited.len(), 2);
+    }
+
+    #[test]
+    fn test_proposal_threshold_below_at_above_and_delegated() {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(1_000_000);
+
+        let admin = Address::generate(&env);
+        let token_admin = Address::generate(&env);
+        let token = env
+            .register_stellar_asset_contract_v2(token_admin)
+            .address();
+        let contract_id = env.register(GovernanceContract, ());
+        let client = GovernanceContractClient::new(&env, &contract_id);
+        let token_client = StellarAssetClient::new(&env, &token);
+
+        client.initialize(&admin, &token, &86400, &5000, &10_000, &100);
+
+        let below = Address::generate(&env);
+        let exact = Address::generate(&env);
+        let above = Address::generate(&env);
+        let delegatee = Address::generate(&env);
+        let delegator = Address::generate(&env);
+
+        token_client.mint(&below, &99);
+        token_client.mint(&exact, &100);
+        token_client.mint(&above, &150);
+        token_client.mint(&delegatee, &60);
+        token_client.mint(&delegator, &40);
+
+        let title = String::from_str(&env, "Threshold check");
+        let desc = String::from_str(&env, "Ensure spam proposals are blocked");
+        let actions = vec![&env, String::from_str(&env, "noop")];
+
+        // Below threshold fails
+        assert_eq!(
+            client
+                .try_create_proposal(&below, &title, &desc, &actions)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::BelowProposalThreshold
+        );
+
+        // Exactly at threshold succeeds
+        assert_eq!(client.create_proposal(&exact, &title, &desc, &actions), 1);
+
+        // Above threshold succeeds
+        assert_eq!(client.create_proposal(&above, &title, &desc, &actions), 2);
+
+        // Delegated power counts toward the threshold
+        client.delegate(&delegator, &delegatee);
+        assert_eq!(
+            client.create_proposal(&delegatee, &title, &desc, &actions),
+            3
+        );
+    }
+
+    #[test]
+    fn test_initialize_rejects_negative_proposal_threshold() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        let token = env
+            .register_stellar_asset_contract_v2(Address::generate(&env))
+            .address();
+        let contract_id = env.register(GovernanceContract, ());
+        let client = GovernanceContractClient::new(&env, &contract_id);
+
+        assert_eq!(
+            client
+                .try_initialize(&admin, &token, &86400, &5000, &10_000, &-1)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::InvalidInput
+        );
+    }
+
+    // Lifecycle and delegation event tests
+
+    #[test]
+    fn test_create_proposal_emits_event() {
+        let (env, _admin, _token_admin, _token, client) = setup_test();
+        let proposer = Address::generate(&env);
+        let title = String::from_str(&env, "Community Treasury Grant");
+        let description = String::from_str(&env, "Allocate 500 tokens for local water project");
+        let actions = vec![&env, String::from_str(&env, "disburse_treasury:500")];
+
+        let proposal_id = client.create_proposal(&proposer, &title, &description, &actions);
+
+        let mut expected_data: Map<Symbol, Val> = Map::new(&env);
+        expected_data.set(
+            Symbol::new(&env, "created_at"),
+            1_000_000_u64.into_val(&env),
+        );
+        expected_data.set(symbol_short!("title"), title.into_val(&env));
+        expected_data.set(
+            Symbol::new(&env, "voting_ends_at"),
+            (1_000_000_u64 + 86_400).into_val(&env),
+        );
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (symbol_short!("prop_new"), proposal_id, proposer.clone()).into_val(&env),
+                    expected_data.into_val(&env),
+                ),
+            ]
+        );
+
+        // Failed creation (empty title) must not emit any event.
+        assert_eq!(
+            client
+                .try_create_proposal(
+                    &proposer,
+                    &String::from_str(&env, ""),
+                    &description,
+                    &actions
+                )
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::InvalidInput
+        );
+        assert!(env.events().all().events().is_empty());
+    }
+
+    #[test]
+    fn test_cast_vote_emits_event_for_direct_and_delegated_votes() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let proposer = Address::generate(&env);
+        let delegator = Address::generate(&env);
+        let delegatee = Address::generate(&env);
+        let voter_against = Address::generate(&env);
+
+        let sac = StellarAssetClient::new(&env, &token);
+        sac.mint(&delegator, &700);
+        sac.mint(&delegatee, &300);
+        sac.mint(&voter_against, &250);
+
+        client.delegate(&delegator, &delegatee);
+
+        let proposal_id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Upgrade Protocol"),
+            &String::from_str(&env, "Upgrade contract WASM"),
+            &vec![&env, String::from_str(&env, "upgrade")],
+        );
+
+        // Delegatee casts a FOR vote with combined weight (300 + 700 = 1000).
+        client.cast_vote(&proposal_id, &VoteChoice::For, &delegatee);
+
+        let mut expected_for: Map<Symbol, Val> = Map::new(&env);
+        expected_for.set(symbol_short!("choice"), VoteChoice::For.into_val(&env));
+        expected_for.set(symbol_short!("weight"), 1_000_i128.into_val(&env));
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (symbol_short!("vote_cast"), proposal_id, delegatee.clone()).into_val(&env),
+                    expected_for.into_val(&env),
+                ),
+            ]
+        );
+
+        // Direct voter casts an AGAINST vote with weight 250.
+        client.cast_vote(&proposal_id, &VoteChoice::Against, &voter_against);
+
+        let mut expected_against: Map<Symbol, Val> = Map::new(&env);
+        expected_against.set(symbol_short!("choice"), VoteChoice::Against.into_val(&env));
+        expected_against.set(symbol_short!("weight"), 250_i128.into_val(&env));
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (
+                        symbol_short!("vote_cast"),
+                        proposal_id,
+                        voter_against.clone()
+                    )
+                        .into_val(&env),
+                    expected_against.into_val(&env),
+                ),
+            ]
+        );
+
+        // Failed vote (double voting) must not emit any event.
+        assert_eq!(
+            client
+                .try_cast_vote(&proposal_id, &VoteChoice::For, &voter_against)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::AlreadyVoted
+        );
+        assert!(env.events().all().events().is_empty());
+    }
+
+    #[test]
+    fn test_finalize_proposal_emits_event_for_passed_and_rejected() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let proposer = Address::generate(&env);
+        let voter_for = Address::generate(&env);
+        let voter_against = Address::generate(&env);
+        let tie_voter = Address::generate(&env);
+
+        let sac = StellarAssetClient::new(&env, &token);
+        sac.mint(&voter_for, &750);
+        sac.mint(&voter_against, &250);
+        sac.mint(&tie_voter, &250);
+
+        let passed_id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Passed proposal"),
+            &String::from_str(&env, "More votes for than against"),
+            &vec![&env],
+        );
+        let rejected_id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Rejected proposal"),
+            &String::from_str(&env, "Tie rejects"),
+            &vec![&env],
+        );
+
+        client.cast_vote(&passed_id, &VoteChoice::For, &voter_for);
+        client.cast_vote(&passed_id, &VoteChoice::Against, &voter_against);
+
+        client.cast_vote(&rejected_id, &VoteChoice::For, &tie_voter);
+        client.cast_vote(&rejected_id, &VoteChoice::Against, &voter_against);
+
+        // Premature finalization fails and emits no event.
+        assert_eq!(
+            client
+                .try_finalize_proposal(&passed_id)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::VotingPeriodEnded
+        );
+        assert!(env.events().all().events().is_empty());
+
+        env.ledger().set_timestamp(1_086_401);
+
+        // Finalize passed proposal.
+        assert_eq!(client.finalize_proposal(&passed_id), ProposalStatus::Passed);
+
+        let mut expected_passed: Map<Symbol, Val> = Map::new(&env);
+        expected_passed.set(
+            symbol_short!("status"),
+            ProposalStatus::Passed.into_val(&env),
+        );
+        expected_passed.set(Symbol::new(&env, "votes_against"), 250_i128.into_val(&env));
+        expected_passed.set(Symbol::new(&env, "votes_for"), 750_i128.into_val(&env));
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (symbol_short!("prop_fin"), passed_id).into_val(&env),
+                    expected_passed.into_val(&env),
+                ),
+            ]
+        );
+
+        // Finalize tied proposal (ties resolve to Rejected).
+        assert_eq!(
+            client.finalize_proposal(&rejected_id),
+            ProposalStatus::Rejected
+        );
+
+        let mut expected_rejected: Map<Symbol, Val> = Map::new(&env);
+        expected_rejected.set(
+            symbol_short!("status"),
+            ProposalStatus::Rejected.into_val(&env),
+        );
+        expected_rejected.set(Symbol::new(&env, "votes_against"), 250_i128.into_val(&env));
+        expected_rejected.set(Symbol::new(&env, "votes_for"), 250_i128.into_val(&env));
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (symbol_short!("prop_fin"), rejected_id).into_val(&env),
+                    expected_rejected.into_val(&env),
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_delegate_and_undelegate_emit_events() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let delegator = Address::generate(&env);
+        let first_delegatee = Address::generate(&env);
+        let second_delegatee = Address::generate(&env);
+
+        StellarAssetClient::new(&env, &token).mint(&delegator, &500);
+
+        // Initial delegation emits ("delegated", delegator) with delegatee in data.
+        client.delegate(&delegator, &first_delegatee);
+
+        let mut expected_first: Map<Symbol, Val> = Map::new(&env);
+        expected_first.set(
+            symbol_short!("delegatee"),
+            first_delegatee.clone().into_val(&env),
+        );
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (symbol_short!("delegated"), delegator.clone()).into_val(&env),
+                    expected_first.into_val(&env),
+                ),
+            ]
+        );
+
+        // Re-delegating to the same delegatee is a no-op and emits no event.
+        client.delegate(&delegator, &first_delegatee);
+        assert!(env
+            .events()
+            .all()
+            .filter_by_contract(&client.address)
+            .events()
+            .is_empty());
+
+        // Re-delegating to a different delegatee emits a new delegation event.
+        client.delegate(&delegator, &second_delegatee);
+
+        let mut expected_second: Map<Symbol, Val> = Map::new(&env);
+        expected_second.set(
+            symbol_short!("delegatee"),
+            second_delegatee.clone().into_val(&env),
+        );
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (symbol_short!("delegated"), delegator.clone()).into_val(&env),
+                    expected_second.into_val(&env),
+                ),
+            ]
+        );
+
+        // Undelegating emits ("undel", delegator, former_delegatee) with empty map data.
+        client.undelegate(&delegator);
+
+        let expected_empty: Map<Symbol, Val> = Map::new(&env);
+
+        assert_eq!(
+            env.events().all().filter_by_contract(&client.address),
+            vec![
+                &env,
+                (
+                    client.address.clone(),
+                    (
+                        symbol_short!("undel"),
+                        delegator.clone(),
+                        second_delegatee.clone()
+                    )
+                        .into_val(&env),
+                    expected_empty.into_val(&env),
+                ),
+            ]
+        );
+
+        // Undelegating without an active delegation fails and emits no event.
+        assert_eq!(
+            client.try_undelegate(&delegator).unwrap_err().unwrap(),
+            GovernanceError::NoDelegation
+        );
+        assert!(env.events().all().events().is_empty());
+    }
+
+    #[test]
+    fn test_delegate_enforces_max_delegators_cap() {
+        let (env, admin, _token_admin, token, client) = setup_test();
+        let token_client = StellarAssetClient::new(&env, &token);
+        let delegatee = Address::generate(&env);
+
+        assert_eq!(client.get_max_delegators(), DEFAULT_MAX_DELEGATORS);
+        assert_eq!(
+            client
+                .try_set_max_delegators(&admin, &0)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::InvalidInput
+        );
+        let non_admin = Address::generate(&env);
+        assert_eq!(
+            client
+                .try_set_max_delegators(&non_admin, &5)
+                .unwrap_err()
+                .unwrap(),
+            GovernanceError::Unauthorized
+        );
+
+        client.set_max_delegators(&admin, &3);
+        assert_eq!(client.get_max_delegators(), 3);
+
+        let d1 = Address::generate(&env);
+        let d2 = Address::generate(&env);
+        let d3 = Address::generate(&env);
+        let d4 = Address::generate(&env);
+        for d in [&d1, &d2, &d3, &d4] {
+            token_client.mint(d, &10);
+        }
+
+        // At cap succeeds
+        client.delegate(&d1, &delegatee);
+        client.delegate(&d2, &delegatee);
+        client.delegate(&d3, &delegatee);
+
+        // One above cap fails
+        assert_eq!(
+            client.try_delegate(&d4, &delegatee).unwrap_err().unwrap(),
+            GovernanceError::TooManyDelegators
+        );
+
+        // Undelegating frees a slot
+        client.undelegate(&d1);
+        client.delegate(&d4, &delegatee);
+    }
+
+    #[test]
+    fn test_cast_vote_at_default_delegator_cap_stays_within_budget() {
+        let (env, _admin, _token_admin, token, client) = setup_test();
+        let token_client = StellarAssetClient::new(&env, &token);
+        let proposer = Address::generate(&env);
+        let delegatee = Address::generate(&env);
+
+        let proposal_id = client.create_proposal(
+            &proposer,
+            &String::from_str(&env, "Budget check"),
+            &String::from_str(&env, "Vote with maximum delegators"),
+            &vec![&env, String::from_str(&env, "noop")],
+        );
+
+        token_client.mint(&delegatee, &100);
+        // Reset unlimited for test setup so minting/delegating 50 accounts doesn't exhaust budget.
+        env.cost_estimate().budget().reset_unlimited();
+        for _ in 0..DEFAULT_MAX_DELEGATORS {
+            let delegator = Address::generate(&env);
+            token_client.mint(&delegator, &10);
+            client.delegate(&delegator, &delegatee);
+        }
+
+        // Measure only the cast_vote invocation (reset_unlimited avoids mock_all_auths
+        // setup history tripping the default budget inside the test host).
+        // Measured at DEFAULT_MAX_DELEGATORS=50: ~11.1M CPU instructions, ~2.74 MB memory.
+        env.cost_estimate().budget().reset_unlimited();
+        client.cast_vote(&proposal_id, &VoteChoice::For, &delegatee);
+
+        let cpu = env.cost_estimate().budget().cpu_instruction_cost();
+        let mem = env.cost_estimate().budget().memory_bytes_cost();
+
+        assert!(cpu < 100_000_000, "CPU budget exceeded: {}", cpu);
+        assert!(mem < 41_943_040, "Memory budget exceeded: {}", mem);
+
+        let proposal = client.get_proposal(&proposal_id);
+        assert_eq!(
+            proposal.votes_for,
+            100 + (DEFAULT_MAX_DELEGATORS as i128) * 10
+        );
     }
 }

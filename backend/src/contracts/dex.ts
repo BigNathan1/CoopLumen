@@ -89,6 +89,46 @@ export async function getOrderBook(
   });
 }
 
+export interface LastTrade {
+  price: string;
+  baseAmount: string;
+  counterAmount: string;
+  timestamp: string;
+}
+
+/**
+ * Fetches the most recent DEX trade for the given asset pair from Horizon, or
+ * `null` when no trades have occurred yet.
+ */
+export async function getLastTrade(
+  selling: AssetInput,
+  buying: AssetInput
+): Promise<LastTrade | null> {
+  return withStellarErrors('getLastTrade', async () => {
+    const server = StellarService.getServer();
+    const sellingAsset = toStellarAsset(selling);
+    const buyingAsset = toStellarAsset(buying);
+
+    const page = await StellarService.call('trades.forAssetPair', () =>
+      server.trades().forAssetPair(sellingAsset, buyingAsset).order('desc').limit(1).call()
+    );
+
+    const record = page.records[0];
+    if (!record) return null;
+
+    const n = Number(record.price?.n ?? 0);
+    const d = Number(record.price?.d ?? 0);
+    const price = d > 0 ? (n / d).toFixed(7) : '0.0000000';
+
+    return {
+      price,
+      baseAmount: record.base_amount,
+      counterAmount: record.counter_amount,
+      timestamp: record.ledger_close_time,
+    };
+  });
+}
+
 /**
  * Lists all open DEX offers for a given Stellar account public key.
  */

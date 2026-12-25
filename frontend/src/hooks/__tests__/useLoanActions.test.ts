@@ -68,6 +68,56 @@ describe('useLoanActions', () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE' });
   });
 
+  it('marks a loan defaulted with an optional note and revalidates', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: { id: loanId, status: 'defaulted' } }));
+    const { result } = renderHook(() => useLoanActions(loanId));
+
+    await act(async () => {
+      await result.current.markDefaulted('  Borrower missed payment  ');
+    });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain(`/api/v1/loans/${loanId}/default`);
+    expect(options).toMatchObject({ method: 'POST' });
+    expect(JSON.parse((options as RequestInit).body as string)).toEqual({
+      note: 'Borrower missed payment',
+    });
+    expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a loan defaulted with an empty object when note is omitted or blank', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: { id: loanId, status: 'defaulted' } }));
+    const { result } = renderHook(() => useLoanActions(loanId));
+
+    await act(async () => {
+      await result.current.markDefaulted('   ');
+    });
+
+    const [, options] = fetchMock.mock.calls[0];
+    expect(JSON.parse((options as RequestInit).body as string)).toEqual({});
+  });
+
+  it('surfaces 403 errors when marking a loan defaulted fails', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(403, { error: 'Only the lender can default this loan' })
+    );
+    const { result } = renderHook(() => useLoanActions(loanId));
+
+    let response: unknown;
+    await act(async () => {
+      response = await result.current.markDefaulted('overdue');
+    });
+
+    expect(response).toBeNull();
+    expect(result.current.error).toBe('Only the lender can default this loan');
+    expect(mutate).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.clearError();
+    });
+    expect(result.current.error).toBeNull();
+  });
+
   it('surfaces an error and does not revalidate on failure', async () => {
     fetchMock.mockResolvedValue(jsonResponse(409, { error: 'Cannot disburse' }));
     const { result } = renderHook(() => useLoanActions(loanId));

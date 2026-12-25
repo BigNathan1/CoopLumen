@@ -12,6 +12,8 @@ import styles from './LocaleSwitcher.module.css';
 const LOCALE_LABELS: Record<Locale, string> = {
   en: 'English',
   sw: 'Kiswahili',
+  es: 'Español',
+  fr: 'Français',
 };
 
 export interface LocaleSwitcherProps {
