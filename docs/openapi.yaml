@@ -1675,6 +1675,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/balances/{publicKey}/claimable:
+    parameters:
+      - name: publicKey
+        in: path
+        required: true
+        description: Stellar public key of the claimant.
+        schema:
+          $ref: '#/components/schemas/StellarKey'
+    get:
+      tags: [Balances]
+      summary: List claimable balances addressed to an account
+      description: >
+        Returns the pending claimable balances the account can claim, such as payouts sent before it had a trustline for the asset.
+      responses:
+        '200':
+          description: Claimable balances
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        assetCode: { type: string }
+                        assetIssuer: { type: string, nullable: true }
+                        amount: { type: string }
+                        sponsor: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/balances/claimable/build-claim:
+    post:
+      tags: [Balances]
+      summary: Build an unsigned claim for a claimable balance
+      description: >
+        Builds an unsigned XDR that adds the asset's trustline when the claimant lacks it and claims the balance. Sign it with the claimant's wallet and submit it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claimantPublicKey, balanceId, assetCode]
+              properties:
+                claimantPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                balanceId: { type: string, maxLength: 128 }
+                assetCode: { type: string, minLength: 1, maxLength: 12 }
+                assetIssuer: { $ref: '#/components/schemas/StellarKey' }
+      responses:
+        '200':
+          description: Unsigned claim transaction built
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { xdr: { type: string } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/balances/{publicKey}/history:
     parameters:
       - name: publicKey
@@ -1894,7 +1956,9 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar payment transaction
       description: >
-        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields. A payment the network accepts is recorded in `transactions_log` as `payment_sent`.
+        Validates and submits a signed single-payment transaction. Community-token transfers from accounts without a verified KYC record are limited to a cumulative 100 tokens per UTC day. The source, asset, and amount are read from the signed XDR rather than trusted from separate request fields. A payment the network accepts is recorded in `transactions_log` as `payment_sent`. Send an `Idempotency-Key` to make retries safe; the key is scoped to the account that signed the XDR.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -1921,8 +1985,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DailyTransactionLimitResponse'
+        '409': { $ref: '#/components/responses/IdempotentRequestInProgress' }
         '422':
-          description: The Stellar network rejected the signed transaction
+          description: >
+            The Stellar network rejected the signed transaction, or the
+            `Idempotency-Key` was reused with a different request body
+            (error code `IDEMPOTENCY_KEY_REUSE`)
           content:
             application/json:
               schema:
@@ -2099,6 +2167,38 @@ paths:
       tags: [Transactions]
       summary: Submit a signed Stellar transaction
       description: Accepts a base64-encoded signed XDR string (typically from Freighter) and submits it to Horizon. Maps Horizon errors to actionable client messages.
+  /api/v1/transactions/decode:
+    post:
+      tags: [Transactions]
+      summary: Decode a Stellar transaction XDR envelope for review before signing
+      description: Parses a base64-encoded transaction or fee-bump envelope offline and returns source, operations, memo, fee, time bounds, and network passphrase.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [xdr]
+              properties:
+                xdr:
+                  type: string
+                  minLength: 1
+                  maxLength: 100000
+                networkPassphrase:
+                  type: string
+      responses:
+        '200':
+          description: Decoded transaction details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: true
+        '400': { $ref: '#/components/responses/ValidationError' }
   /api/v1/trustlines/build:
     post:
       tags: [Transactions, Tokens]
@@ -2461,7 +2561,10 @@ paths:
     post:
       tags: [BatchPayments]
       summary: Execute atomic batch payment to multiple recipients
-      description: Submits a single transaction carrying up to 100 payment operations.
+      description: >
+        Submits a single transaction carrying up to 100 payment operations. Send an `Idempotency-Key` so a retry after a timeout replays the first result instead of paying every destination twice.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -2498,6 +2601,8 @@ paths:
                       totalAmount: { type: string }
                       memo: { type: string, nullable: true }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/IdempotentRequestInProgress' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/batch/preview:
     post:
@@ -2925,6 +3030,7 @@ paths:
   /api/v1/loans/{id}/fund:
     parameters:
       - $ref: '#/components/parameters/LoanId'
+      - $ref: '#/components/parameters/IdempotencyKey'
     post:
       tags: [Loans]
       summary: Fund a loan request
@@ -2952,11 +3058,13 @@ paths:
           description: Borrower cannot fund their own loan
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Loan is not in `pending` status
+          description: Loan is not in `pending` status, or an Idempotency-Key retry is still in flight
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/loans/{id}/disburse:
     parameters:
       - $ref: '#/components/parameters/LoanId'
+      - $ref: '#/components/parameters/IdempotencyKey'
     post:
       tags: [Loans]
       summary: Disburse a loan
@@ -2980,7 +3088,8 @@ paths:
                   data: { $ref: '#/components/schemas/Loan' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Loan is not in `pending` status
+          description: Loan is not in `pending` status, or an Idempotency-Key retry is still in flight
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/loans/borrower/{address}:
     parameters:
@@ -3013,6 +3122,7 @@ paths:
   /api/v1/loans/{id}/repay:
     parameters:
       - $ref: '#/components/parameters/LoanId'
+      - $ref: '#/components/parameters/IdempotencyKey'
     post:
       tags: [Loans]
       summary: Record a loan repayment
@@ -3058,10 +3168,11 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Loan is not in `active` status
+          description: Loan is not in `active` status, or an Idempotency-Key retry is still in flight
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReuse' }
 
   /api/v1/multisig/{id}/execute:
     parameters:
@@ -3458,6 +3569,133 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/tokens/swap/quote:
+    get:
+      tags: [Tokens]
+      summary: Quote a strict-send DEX swap between two Stellar assets
+      description: >-
+        Finds a Horizon strict-send path from `amount` of the source asset to the destination asset and applies `slippageBps` to the minimum received. Omit an issuer for XLM. Returns `data: null` with `meta.emptyReason: no_path` when no market path exists.
+      parameters:
+        - {
+            name: sourceCode,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^[A-Za-z0-9]{1,12}$' },
+          }
+        - {
+            name: sourceIssuer,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/StellarKey' },
+          }
+        - {
+            name: destCode,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^[A-Za-z0-9]{1,12}$' },
+          }
+        - {
+            name: destIssuer,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/StellarKey' },
+          }
+        - {
+            name: amount,
+            in: query,
+            required: true,
+            schema:
+              { type: string, description: Decimal source amount with up to 7 decimal places },
+          }
+        - {
+            name: slippageBps,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 0, maximum: 5000, default: 50 },
+          }
+      responses:
+        '200':
+          description: The best path quote, or null when no path exists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    nullable: true
+                    properties:
+                      sourceAsset:
+                        {
+                          type: object,
+                          properties: { code: { type: string }, issuer: { type: string } },
+                        }
+                      destAsset:
+                        {
+                          type: object,
+                          properties: { code: { type: string }, issuer: { type: string } },
+                        }
+                      sourceAmount: { type: string }
+                      destinationAmount: { type: string }
+                      minDestinationAmount: { type: string }
+                      slippageBps: { type: integer }
+                      path:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            assetType: { type: string }
+                            assetCode: { type: string }
+                            assetIssuer: { type: string }
+                  meta:
+                    type: object
+                    properties:
+                      emptyReason: { type: string, enum: [no_path] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/tokens/swap/build:
+    post:
+      tags: [Tokens]
+      summary: Build an unsigned pathPaymentStrictSend swap transaction
+      description: >-
+        Builds an unsigned `pathPaymentStrictSend` XDR that swaps `amount` of the source asset for at least `destMin` of the destination asset, back to the sender. Sign it with the sender's wallet and submit it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [senderPublicKey, sourceCode, destCode, amount, destMin]
+              properties:
+                senderPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                sourceCode: { type: string, minLength: 1, maxLength: 12 }
+                sourceIssuer: { $ref: '#/components/schemas/StellarKey' }
+                destCode: { type: string, minLength: 1, maxLength: 12 }
+                destIssuer: { $ref: '#/components/schemas/StellarKey' }
+                amount:
+                  { type: string, description: Decimal source amount with up to 7 decimal places }
+                destMin: { type: string, description: Minimum destination amount to receive }
+                path:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [assetType]
+                    properties:
+                      assetType: { type: string }
+                      assetCode: { type: string }
+                      assetIssuer: { $ref: '#/components/schemas/StellarKey' }
+      responses:
+        '200':
+          description: Unsigned swap transaction built
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { xdr: { type: string } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/orderbook/{assetCode}/{issuer}:
     get:
       tags: [Tokens]
@@ -3622,7 +3860,36 @@ components:
       in: query
       description: Page size, capped at 100.
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >
+        Client-generated key (max 255 characters) that makes this write safe to
+        retry. A repeat with the same body replays the first response without
+        repeating the side effect, a repeat with a different body answers 422,
+        and a duplicate while the original is still running answers 409. Keys
+        are scoped to the authenticated address, so one member can never replay
+        another member's response. Omit the header for a plain, non-idempotent
+        request.
+      schema: { type: string, maxLength: 255 }
   responses:
+    IdempotencyKeyReuse:
+      description: >
+        The Idempotency-Key was already used with a different request body.
+        Send a fresh key for a genuinely new action.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    IdempotentRequestInProgress:
+      description: >
+        A request carrying this Idempotency-Key is still running. Retry shortly
+        to receive the stored response instead of repeating the side effect.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     ValidationError:
       description: Request validation failed
       content:

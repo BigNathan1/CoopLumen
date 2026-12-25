@@ -18,16 +18,34 @@ PgBouncer's transaction pooling does not support.
 
 The backend's own pool (`backend/src/db/index.ts`) is configured with:
 
-| Variable                    | Default | Meaning                                       |
-| --------------------------- | ------- | --------------------------------------------- |
-| `PGPOOL_MAX`                | `10`    | Maximum connections in the pool               |
-| `PGPOOL_IDLE_TIMEOUT`       | `30000` | Milliseconds before an idle connection closes |
-| `PGPOOL_CONNECTION_TIMEOUT` | `2000`  | Milliseconds to wait for a connection         |
+| Variable                             | Default | Meaning                                                                            |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `PGPOOL_MAX`                         | `10`    | Maximum connections in the pool                                                    |
+| `PGPOOL_IDLE_TIMEOUT`                | `30000` | Milliseconds before an idle connection closes                                      |
+| `PGPOOL_CONNECTION_TIMEOUT`          | `2000`  | Milliseconds to wait for a connection                                              |
+| `PGPOOL_STATEMENT_TIMEOUT`           | `30000` | Milliseconds before a statement is cancelled (error `57014`)                       |
+| `PGPOOL_IDLE_IN_TRANSACTION_TIMEOUT` | `60000` | Milliseconds a session may sit idle inside a transaction before PostgreSQL ends it |
 
 The pool logs its settings on startup:
 
 ```
 Database pool initialised { maxConnections: 10, idleTimeoutMs: 30000, connectionTimeoutMs: 2000, environment: 'development' }
+```
+
+The two timeouts are sent as connection startup parameters, so they apply to
+every pooled connection with no extra queries. Migrations use their own pool in
+`backend/src/db/migrate.ts` and are not limited.
+
+Behind PgBouncer in transaction pooling, session settings cannot follow a
+client from one server connection to the next, so PgBouncer is configured to
+ignore these startup parameters (`PGBOUNCER_IGNORE_STARTUP_PARAMETERS`) rather
+than refuse the connection. To enforce the timeouts there, set them on the
+application role in PostgreSQL, and run migrations through
+`DATABASE_DIRECT_URL`:
+
+```sql
+ALTER ROLE cooplumen SET statement_timeout = '30s';
+ALTER ROLE cooplumen SET idle_in_transaction_session_timeout = '60s';
 ```
 
 ## Foreign keys

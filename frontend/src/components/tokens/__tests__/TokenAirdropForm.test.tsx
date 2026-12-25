@@ -96,6 +96,10 @@ describe('TokenAirdropForm', () => {
     signMock.mockResolvedValue('signed-airdrop-xdr');
     mockUseFreighterSign.mockReturnValue({
       sign: signMock,
+      requestSign: jest.fn(),
+      confirmSign: jest.fn(),
+      cancelSign: jest.fn(),
+      pendingReview: null,
       isSigning: false,
       error: null,
     });
@@ -150,6 +154,10 @@ describe('TokenAirdropForm', () => {
   it('shows a loading state while Freighter is signing', () => {
     mockUseFreighterSign.mockReturnValue({
       sign: signMock,
+      requestSign: jest.fn(),
+      confirmSign: jest.fn(),
+      cancelSign: jest.fn(),
+      pendingReview: null,
       isSigning: true,
       error: null,
     });

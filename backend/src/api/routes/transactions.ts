@@ -1,10 +1,16 @@
 import { Request, Response, NextFunction, Router } from 'express';
 import { z } from 'zod';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
+import {
+  deserializeXdr,
+  XdrDecodeError,
+  type XdrTransactionDetails,
+} from '../../contracts/xdrDetails';
 import { StellarService } from '../../contracts/stellar';
 import {
   unsignedPaymentSchema,
   submitTransactionSchema,
+  decodeTransactionSchema,
   transactionHashSchema,
   communityTransactionsQuerySchema,
 } from '../schemas/transaction';
@@ -115,6 +121,46 @@ transactionRouter.post('/submit', async (req: Request, res: Response): Promise<v
   } catch (error) {
     const mapped = mapHorizonError(error);
     res.status(mapped.status).json({ data: null, error: mapped.message });
+  }
+});
+
+/**
+ * POST /api/v1/transactions/decode
+ *
+ * Decodes a base64-encoded Stellar transaction (or fee-bump) envelope into
+ * human-readable details so wallets can show a confirmation summary before signing.
+ */
+transactionRouter.post('/decode', (req: Request, res: Response): void => {
+  const parsed = decodeTransactionSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      data: null,
+      meta: {
+        errors: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      },
+      error: 'Validation failed',
+    });
+    return;
+  }
+
+  try {
+    const details = deserializeXdr(
+      parsed.data.xdr,
+      parsed.data.networkPassphrase
+        ? { networkPassphrase: parsed.data.networkPassphrase }
+        : undefined
+    );
+    res.status(200).json({ data: details });
+  } catch (error) {
+    if (error instanceof XdrDecodeError) {
+      res.status(400).json({ data: null, error: error.message });
+      return;
+    }
+    res.status(400).json({ data: null, error: 'XDR could not be decoded.' });
   }
 });
 /**
@@ -295,6 +341,59 @@ transactionRouter.get(
     try {
       const { hash } = req.params;
       const transaction = await StellarService.getTransaction(hash);
+
+      let decoded: XdrTransactionDetails | undefined;
+      if (typeof transaction.envelope_xdr === 'string' && transaction.envelope_xdr.trim()) {
+        try {
+          decoded = deserializeXdr(transaction.envelope_xdr);
+        } catch {
+          // Return the Horizon record even when XDR decoding is unavailable.
+        }
+      }
+
+      const [loans, proposals] = await Promise.all([
+        db
+          .query<{ loan_id: string; community_id: string | null }>(
+            `SELECT lr.loan_id, l.community_id
+             FROM loan_repayments lr
+             LEFT JOIN loans l ON l.id = lr.loan_id
+             WHERE lr.stellar_tx_hash = $1
+             LIMIT 5`,
+            [hash]
+          )
+          .catch(() => []),
+        db
+          .query<{ id: string; title: string; community_id: string }>(
+            `SELECT id, title, community_id
+             FROM proposals
+             WHERE stellar_tx_hash = $1
+             LIMIT 5`,
+            [hash]
+          )
+          .catch(() => []),
+      ]);
+
+      const related = {
+        loans: loans.map((row) => ({ id: row.loan_id, communityId: row.community_id })),
+        proposals: proposals.map((row) => ({
+          id: row.id,
+          title: row.title,
+          communityId: row.community_id,
+        })),
+      };
+      const hasRelated = related.loans.length > 0 || related.proposals.length > 0;
+
+      if (decoded || hasRelated) {
+        res.status(200).json({
+          data: transaction,
+          meta: {
+            ...(decoded ? { decoded } : {}),
+            ...(hasRelated ? { related } : {}),
+          },
+        });
+        return;
+      }
+
       res.status(200).json({ data: transaction });
     } catch (error) {
       const mapped = mapHorizonError(error);

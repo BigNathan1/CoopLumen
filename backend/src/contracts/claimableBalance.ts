@@ -243,4 +243,88 @@ export async function claim(params: ClaimClaimableBalanceParams): Promise<Claima
   });
 }
 
-export const claimableBalance = { create, createLoanEscrow, claim };
+export interface ClaimableBalanceSummary {
+  id: string;
+  assetCode: string;
+  assetIssuer: string | null;
+  amount: string;
+  sponsor?: string;
+}
+
+/** Lists claimable balances currently claimable by `claimantPublicKey`. */
+export async function listClaimableBalances(
+  claimantPublicKey: string
+): Promise<ClaimableBalanceSummary[]> {
+  const server = StellarService.getServer();
+  const page = await StellarService.call('claimableBalances.claimant', () =>
+    server.claimableBalances().claimant(claimantPublicKey).limit(50).call()
+  );
+
+  return page.records.map((record) => {
+    if (record.asset === 'native') {
+      return {
+        id: record.id,
+        assetCode: 'XLM',
+        assetIssuer: null,
+        amount: record.amount,
+        sponsor: record.sponsor,
+      };
+    }
+    const [assetCode, assetIssuer = null] = record.asset.split(':');
+    return {
+      id: record.id,
+      assetCode,
+      assetIssuer,
+      amount: record.amount,
+      sponsor: record.sponsor,
+    };
+  });
+}
+
+export interface BuildUnsignedClaimWithTrustlineParams {
+  claimantPublicKey: string;
+  balanceId: string;
+  assetCode: string;
+  assetIssuer: string | null;
+}
+
+/**
+ * Builds an unsigned transaction that adds the asset trustline (when needed)
+ * and claims the claimable balance in a single atomic transaction.
+ */
+export async function buildUnsignedClaimWithTrustline(
+  params: BuildUnsignedClaimWithTrustlineParams
+): Promise<string> {
+  const { claimantPublicKey, balanceId, assetCode, assetIssuer } = params;
+  const network = StellarService.getNetwork();
+  const account = await StellarService.loadAccount(claimantPublicKey);
+
+  const builder = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: network,
+  });
+
+  if (assetCode !== 'XLM' && assetIssuer) {
+    const hasLine = account.balances.some(
+      (b) =>
+        b.asset_type !== 'native' &&
+        'asset_code' in b &&
+        b.asset_code === assetCode &&
+        b.asset_issuer === assetIssuer
+    );
+    if (!hasLine) {
+      builder.addOperation(Operation.changeTrust({ asset: new Asset(assetCode, assetIssuer) }));
+    }
+  }
+
+  builder.addOperation(Operation.claimClaimableBalance({ balanceId }));
+  return builder.setTimeout(30).build().toXDR();
+}
+
+export const claimableBalance = {
+  create,
+  createLoanEscrow,
+  claim,
+  listClaimableBalances,
+  buildUnsignedClaimWithTrustline,
+};

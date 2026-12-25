@@ -1,7 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { z } from 'zod';
-import { getLastTrade, getOrderBook } from '../../contracts/dex';
+import {
+  buildUnsignedSwapTransaction,
+  findStrictSendSwapQuote,
+  getLastTrade,
+  getOrderBook,
+  type SwapPathAsset,
+} from '../../contracts/dex';
 import {
   buildUnsignedClawbackRecovery,
   buildUnsignedIssueAsset,
@@ -18,6 +24,7 @@ import { invalidateBalanceCache } from '../../cache/balances';
 import { StellarService } from '../../contracts/stellar';
 import { validateBody } from '../middleware/validate';
 import { requireAdmin, requireAuth, requireRole } from '../middleware/auth';
+import { idempotency } from '../middleware/idempotency';
 import {
   buildAirdropSchema,
   buildBurnTokenSchema,
@@ -26,6 +33,8 @@ import {
   buildSetHomeDomainSchema,
   buildTrustlineTokenSchema,
   submitTokenXdrSchema,
+  swapBuildSchema,
+  swapQuoteQuerySchema,
   adminTokensQuerySchema,
 } from '../schemas/token';
 import { isValidStellarPublicKey } from '../utils/stellar';
@@ -421,6 +430,7 @@ tokenRouter.post(
           amount,
         })),
         memo,
+        useClaimableBalanceFallback: true,
       });
 
       await recordAudit(req, {
@@ -497,147 +507,174 @@ tokenRouter.post('/submit', async (req: Request, res: Response): Promise<void> =
  * POST /api/v1/tokens/transfer
  * Submits a client-signed payment transaction on behalf of a user.
  */
-tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void> => {
-  const parsed = transferSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({
-      data: null,
-      meta: {
-        errors: parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })),
-      },
-      error: 'Invalid request body',
-    });
-    return;
-  }
-
-  let transaction: ReturnType<typeof TransactionBuilder.fromXDR>;
+/**
+ * Caller an idempotency key is scoped to on `/tokens/transfer` (#1086). The
+ * route has no session — the signed XDR is the credential — so the key belongs
+ * to the account that signed it. Payloads that cannot be parsed return null
+ * and skip idempotency; the handler rejects them before any side effect.
+ */
+function transferIdempotencyCaller(req: Request): string | null {
+  if (req.auth?.address) return req.auth.address;
+  const signedXdr = (req.body as { signedXdr?: unknown } | undefined)?.signedXdr;
+  if (typeof signedXdr !== 'string' || signedXdr.length === 0) return null;
   try {
-    transaction = TransactionBuilder.fromXDR(parsed.data.signedXdr, StellarService.getNetwork());
+    const transaction = TransactionBuilder.fromXDR(signedXdr, StellarService.getNetwork());
+    return getTransactionSource(transaction) ?? null;
   } catch {
-    res.status(400).json({
-      data: null,
-      error: 'The signedXdr is not a valid transaction for the configured Stellar network.',
-    });
-    return;
+    return null;
   }
+}
 
-  if (transaction.operations.length !== 1 || transaction.operations[0]?.type !== 'payment') {
-    res.status(400).json({
-      data: null,
-      error: 'The signed transaction must contain exactly one payment operation.',
-    });
-    return;
-  }
-
-  const payment = transaction.operations[0];
-  const sourcePublicKey = getTransactionSource(transaction);
-  if (!sourcePublicKey) {
-    res
-      .status(400)
-      .json({ data: null, error: 'The signed transaction must have a source account.' });
-    return;
-  }
-
-  let reservation: TransferReservation | null = null;
-  if (!payment.asset.isNative()) {
-    try {
-      reservation = await reserveUnverifiedTransfer({
-        stellarAddress: sourcePublicKey,
-        assetCode: payment.asset.code,
-        assetIssuer: payment.asset.issuer,
-        amount: payment.amount,
+tokenRouter.post(
+  '/transfer',
+  idempotency({ caller: transferIdempotencyCaller }),
+  async (req: Request, res: Response): Promise<void> => {
+    const parsed = transferSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        data: null,
+        meta: {
+          errors: parsed.error.issues.map((issue) => ({
+            path: issue.path,
+            message: issue.message,
+          })),
+        },
+        error: 'Invalid request body',
       });
-    } catch (error) {
-      if (error instanceof DailyTransactionLimitError) {
-        res.status(403).json({
-          data: null,
-          error: {
-            code: error.code,
-            message: error.message,
-            limit: UNVERIFIED_DAILY_LIMIT,
-            dailyTotal: error.dailyTotal,
-            attemptedAmount: error.attemptedAmount,
-          },
-        });
-        return;
-      }
-      logger.error('Failed to evaluate compliance transfer limit', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      res.status(500).json({ data: null, error: 'Unable to evaluate transaction limits.' });
       return;
     }
-  }
 
-  try {
-    const result = await StellarService.submitTransaction(transaction);
-    if (reservation) {
+    let transaction: ReturnType<typeof TransactionBuilder.fromXDR>;
+    try {
+      transaction = TransactionBuilder.fromXDR(parsed.data.signedXdr, StellarService.getNetwork());
+    } catch {
+      res.status(400).json({
+        data: null,
+        error: 'The signedXdr is not a valid transaction for the configured Stellar network.',
+      });
+      return;
+    }
+
+    if (transaction.operations.length !== 1 || transaction.operations[0]?.type !== 'payment') {
+      res.status(400).json({
+        data: null,
+        error: 'The signed transaction must contain exactly one payment operation.',
+      });
+      return;
+    }
+
+    const payment = transaction.operations[0];
+    const sourcePublicKey = getTransactionSource(transaction);
+    if (!sourcePublicKey) {
+      res
+        .status(400)
+        .json({ data: null, error: 'The signed transaction must have a source account.' });
+      return;
+    }
+
+    let reservation: TransferReservation | null = null;
+    if (!payment.asset.isNative()) {
       try {
-        await markTransferSubmitted(reservation.id, result.hash);
+        reservation = await reserveUnverifiedTransfer({
+          stellarAddress: sourcePublicKey,
+          assetCode: payment.asset.code,
+          assetIssuer: payment.asset.issuer,
+          amount: payment.amount,
+        });
       } catch (error) {
-        logger.error('Failed to finalize compliance transfer reservation', {
-          reservationId: reservation.id,
+        if (error instanceof DailyTransactionLimitError) {
+          res.status(403).json({
+            data: null,
+            error: {
+              code: error.code,
+              message: error.message,
+              limit: UNVERIFIED_DAILY_LIMIT,
+              dailyTotal: error.dailyTotal,
+              attemptedAmount: error.attemptedAmount,
+            },
+          });
+          return;
+        }
+        logger.error('Failed to evaluate compliance transfer limit', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        res.status(500).json({ data: null, error: 'Unable to evaluate transaction limits.' });
+        return;
+      }
+    }
+
+    try {
+      const result = await StellarService.submitTransaction(transaction);
+      if (reservation) {
+        try {
+          await markTransferSubmitted(reservation.id, result.hash);
+        } catch (error) {
+          logger.error('Failed to finalize compliance transfer reservation', {
+            reservationId: reservation.id,
+            txHash: result.hash,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      // The payment is already on the ledger, so a failed audit write must not
+      // turn the response into an error the client would retry.
+      try {
+        await logPaymentSent({
+          txHash: result.hash,
+          senderAddress: sourcePublicKey,
+          destinationAddress: payment.destination,
+          assetCode: payment.asset.isNative() ? 'XLM' : payment.asset.code,
+          assetIssuer: payment.asset.isNative() ? null : payment.asset.issuer,
+          amount: payment.amount,
+        });
+      } catch (error) {
+        logger.error('Failed to log payment_sent event', {
           txHash: result.hash,
           error: error instanceof Error ? error.message : String(error),
         });
       }
-    }
-    // The payment is already on the ledger, so a failed audit write must not
-    // turn the response into an error the client would retry.
-    try {
-      await logPaymentSent({
-        txHash: result.hash,
-        senderAddress: sourcePublicKey,
-        destinationAddress: payment.destination,
-        assetCode: payment.asset.isNative() ? 'XLM' : payment.asset.code,
-        assetIssuer: payment.asset.isNative() ? null : payment.asset.issuer,
-        amount: payment.amount,
-      });
+      await invalidateBalanceCache([sourcePublicKey, getTransactionDestination(transaction)]);
+      res.status(200).json({ data: { txHash: result.hash } });
     } catch (error) {
-      logger.error('Failed to log payment_sent event', {
-        txHash: result.hash,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-    await invalidateBalanceCache([sourcePublicKey, getTransactionDestination(transaction)]);
-    res.status(200).json({ data: { txHash: result.hash } });
-  } catch (error) {
-    if (reservation) {
-      try {
-        await markTransferFailed(reservation.id);
-      } catch (reservationError) {
-        logger.error('Failed to release compliance transfer reservation', {
-          reservationId: reservation.id,
-          error:
-            reservationError instanceof Error ? reservationError.message : String(reservationError),
-        });
+      if (reservation) {
+        try {
+          await markTransferFailed(reservation.id);
+        } catch (reservationError) {
+          logger.error('Failed to release compliance transfer reservation', {
+            reservationId: reservation.id,
+            error:
+              reservationError instanceof Error
+                ? reservationError.message
+                : String(reservationError),
+          });
+        }
       }
-    }
-    const account =
-      sourcePublicKey !== undefined
-        ? await StellarService.loadAccount(sourcePublicKey).catch(() => null)
-        : null;
-    const mapped = mapHorizonError(error, {
-      requiredXlm: getRequiredXlmForTransaction(transaction),
-      currentBalance: account ? getNativeBalance(account) : undefined,
-    });
-
-    if (mapped.code === 'INSUFFICIENT_BALANCE') {
-      res.status(mapped.status).json({
-        data: null,
-        error: {
-          code: mapped.code,
-          message: mapped.message,
-          requiredXlm: mapped.requiredXlm,
-          currentBalance: mapped.currentBalance,
-        },
+      const account =
+        sourcePublicKey !== undefined
+          ? await StellarService.loadAccount(sourcePublicKey).catch(() => null)
+          : null;
+      const mapped = mapHorizonError(error, {
+        requiredXlm: getRequiredXlmForTransaction(transaction),
+        currentBalance: account ? getNativeBalance(account) : undefined,
       });
-      return;
-    }
 
-    res.status(mapped.status).json({ data: null, error: mapped.message });
+      if (mapped.code === 'INSUFFICIENT_BALANCE') {
+        res.status(mapped.status).json({
+          data: null,
+          error: {
+            code: mapped.code,
+            message: mapped.message,
+            requiredXlm: mapped.requiredXlm,
+            currentBalance: mapped.currentBalance,
+          },
+        });
+        return;
+      }
+
+      res.status(mapped.status).json({ data: null, error: mapped.message });
+    }
   }
-});
+);
 
 /** Converts a decimal amount string to stroops, or null if it is not one. */
 function amountToStroops(value: unknown): bigint | null {
@@ -837,6 +874,109 @@ tokenRouter.post(
       if ((err as { response?: unknown }).response) {
         const mapped = mapHorizonError(err);
         res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/tokens/swap/quote
+ * Quotes a strict-send DEX swap between two Stellar assets using Horizon paths.
+ * Returns `{ data: null, meta: { emptyReason: 'no_path' } }` when no market path exists.
+ */
+tokenRouter.get('/swap/quote', async (req: Request, res: Response, next: NextFunction) => {
+  const parsed = swapQuoteQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({
+      data: null,
+      error: 'Invalid query parameters',
+      meta: {
+        errors: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      },
+    });
+    return;
+  }
+
+  const { sourceCode, sourceIssuer, destCode, destIssuer, amount, slippageBps } = parsed.data;
+  try {
+    const quote = await findStrictSendSwapQuote({
+      sourceAsset: { code: sourceCode, issuer: sourceIssuer },
+      destAsset: { code: destCode, issuer: destIssuer },
+      sourceAmount: amount,
+      slippageBps,
+    });
+
+    if (!quote) {
+      res.status(200).json({ data: null, meta: { emptyReason: 'no_path' } });
+      return;
+    }
+
+    res.status(200).json({ data: quote });
+  } catch (err) {
+    if ((err as { response?: unknown }).response) {
+      const mapped = mapHorizonError(err);
+      res.status(mapped.status).json({ data: null, error: mapped.message });
+      return;
+    }
+    if ((err as { status?: number }).status === 400) {
+      res.status(400).json({ data: null, error: (err as Error).message });
+      return;
+    }
+    next(err);
+  }
+});
+
+/**
+ * POST /api/v1/tokens/swap/build
+ * Builds an unsigned `pathPaymentStrictSend` XDR transaction for wallet signing.
+ */
+tokenRouter.post(
+  '/swap/build',
+  validateBody(swapBuildSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    const {
+      senderPublicKey,
+      sourceCode,
+      sourceIssuer,
+      destCode,
+      destIssuer,
+      amount,
+      destMin,
+      path,
+    } = req.body as {
+      senderPublicKey: string;
+      sourceCode: string;
+      sourceIssuer?: string;
+      destCode: string;
+      destIssuer?: string;
+      amount: string;
+      destMin: string;
+      path?: SwapPathAsset[];
+    };
+
+    try {
+      const xdr = await buildUnsignedSwapTransaction({
+        senderPublicKey,
+        sourceAsset: { code: sourceCode, issuer: sourceIssuer },
+        destAsset: { code: destCode, issuer: destIssuer },
+        sourceAmount: amount,
+        destMin,
+        path,
+      });
+      res.status(200).json({ data: { xdr } });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      if ((err as { status?: number }).status === 400) {
+        res.status(400).json({ data: null, error: (err as Error).message });
         return;
       }
       next(err);
