@@ -22,7 +22,7 @@ services:
         condition: service_healthy
 
   horizon:
-    image: node:24-alpine
+    image: node:26-alpine
     command: node /fake-horizon/fake-horizon.mjs
     volumes:
       - ./frontend/e2e/support:/fake-horizon:ro
