@@ -53,6 +53,23 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -62,6 +79,8 @@ services:
       db:
         condition: service_healthy
       pgbouncer:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       NODE_ENV: development
@@ -74,6 +93,8 @@ services:
       PGPOOL_MAX: ${PGPOOL_MAX:-10}
       PGPOOL_IDLE_TIMEOUT: ${PGPOOL_IDLE_TIMEOUT:-30000}
       PGPOOL_CONNECTION_TIMEOUT: ${PGPOOL_CONNECTION_TIMEOUT:-2000}
+      # Rate limiting and caching (the redis service above)
+      REDIS_URL: redis://redis:6379
       STELLAR_NETWORK: testnet
       STELLAR_HORIZON_URL: https://horizon-testnet.stellar.org
       FRONTEND_URL: http://localhost:3000
@@ -115,3 +136,4 @@ services:
 
 volumes:
   pg18_data:
+  redis_data:

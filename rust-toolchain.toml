@@ -1,0 +1,8 @@
+# Pins the Rust toolchain for local builds and CI so contract output (WASM) and
+# lint results do not change because a new stable release shipped.
+# To bump it, see "Rust toolchain" in CONTRIBUTING.md.
+[toolchain]
+channel = "1.97.1"
+profile = "minimal"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
+targets = ["wasm32v1-none"]

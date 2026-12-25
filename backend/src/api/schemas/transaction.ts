@@ -90,6 +90,8 @@ export const TRANSACTION_LOG_ACTIONS = [
   'loan_repayment',
   'loan_closed',
   'loan_defaulted',
+  'transaction_succeeded',
+  'transaction_failed',
 ] as const;
 
 const isoDate = z

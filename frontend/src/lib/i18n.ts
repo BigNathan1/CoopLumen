@@ -13,6 +13,8 @@
 
 import en from '../../messages/en.json';
 import sw from '../../messages/sw.json';
+import es from '../../messages/es.json';
+import fr from '../../messages/fr.json';
 import { inlineJson } from './inlineJson';
 
 /** A leaf translation. */
@@ -27,7 +29,7 @@ export interface MessageCatalog {
 export type Direction = 'ltr' | 'rtl';
 
 /** Locales the app ships translations for. */
-export const SUPPORTED_LOCALES = ['en', 'sw'] as const;
+export const SUPPORTED_LOCALES = ['en', 'sw', 'es', 'fr'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
@@ -47,6 +49,8 @@ export const LOCALE_STORAGE_KEY = 'cooplumen-locale';
 const CATALOGS: Partial<Record<string, MessageCatalog>> = {
   en: en as MessageCatalog,
   sw: sw as MessageCatalog,
+  es: es as MessageCatalog,
+  fr: fr as MessageCatalog,
 };
 
 /** True when `value` is a locale the app has a catalog for. */

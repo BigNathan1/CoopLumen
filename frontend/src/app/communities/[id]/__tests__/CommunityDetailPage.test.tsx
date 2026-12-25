@@ -5,6 +5,10 @@ import { useCommunityMembers, type CommunityMember } from '@/hooks/useCommunityM
 
 jest.mock('@/hooks/useCommunities');
 jest.mock('@/hooks/useCommunityMembers');
+// The health score fetches its own data and has its own tests.
+jest.mock('@/components/community/CommunityHealthScore', () => ({
+  CommunityHealthScore: () => <div data-testid="community-health" />,
+}));
 // StellarAddress renders clipboard and external link buttons — stub so we
 // don't need to wire up the clipboard API in jsdom.
 jest.mock('@/components/ui/StellarAddress', () => ({

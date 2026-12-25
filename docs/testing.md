@@ -25,14 +25,19 @@ frontend/
 └── e2e/
     ├── global-setup.ts         # Waits for the stack, starts the gateway
     ├── support/
+    │   ├── accessibility.ts    # Fails a test on axe violations
     │   ├── api.ts              # Backend helpers used to arrange a test
     │   ├── auth.ts             # Signs the browser's API requests
     │   ├── fixtures.ts         # The shared `test` and `expect`
+    │   ├── freighter.ts        # Stands in for the Freighter wallet
     │   ├── gateway.ts          # Serves the app and the API from one origin
-    │   └── session.ts          # Mints session tokens
+    │   ├── session.ts          # Mints session tokens
+    │   └── transaction.ts      # Builds, signs and checks transactions
+    ├── accessibility.spec.ts   # The main pages, scanned in both themes
     ├── smoke.spec.ts           # The public pages
     ├── communities.spec.ts     # Registering a community
-    └── governance.spec.ts      # Proposals and votes
+    ├── governance.spec.ts      # Proposals and votes
+    └── multisig-lifecycle.spec.ts # Treasury payments with two signers
 ```
 
 ### Running them
@@ -86,6 +91,14 @@ control endpoints:
 The backend signs loan escrows with `ESCROW_SOURCE_SECRET`. `escrow-key.mjs`
 generates a fresh keypair for each run and the Compose file registers its
 address with the fake Horizon, so no secret seed is committed.
+
+### Signing with more than one wallet
+
+`installFreighter(page)` gives a page the suite's wallet. A flow with several
+signers opens one browser context per person and passes each its own wallet,
+for example `installFreighter(page, E2E_COSIGNER_WALLET)`. The wallet signs
+sign-in challenges and transactions with a real key, so the backend verifies
+real signatures. See `multisig-lifecycle.spec.ts`.
 
 ### Why the suite has its own origin
 
@@ -148,6 +161,34 @@ A few conventions keep the suite honest:
   derived from `Date.now()` keeps reruns from colliding.
 - **Never mock the app.** The suite is the last line of defence before a
   change reaches a person; a mocked API would test the mock.
+
+### Checking accessibility
+
+`accessibility.spec.ts` scans the main pages with
+[axe](https://github.com/dequelabs/axe-core) in the light and the dark theme.
+A serious or critical violation fails the test, and the message names the rule,
+links to its documentation and lists the elements. Any spec can run the same
+check once the page shows its real content:
+
+```ts
+import { expectNoAccessibilityViolations } from './support/accessibility';
+
+await expectNoAccessibilityViolations(page);
+```
+
+Fix a violation rather than skipping it. When a rule cannot apply, disable that
+one rule and say why. A rule without a reason fails the test:
+
+```ts
+await expectNoAccessibilityViolations(page, {
+  disabledRules: { 'color-contrast': 'The chart is a third-party image.' },
+});
+```
+
+Axe finds only part of all accessibility problems, and only in the state the
+page is in when it is scanned. For coloured text, use the `--color-*-text`
+tokens: the base brand and status colours are too light or too dark for small
+text on a tinted background.
 
 ### Environment variables
 
