@@ -1,9 +1,11 @@
 'use client';
 
+import { useState } from 'react';
 import { useWallet } from '@/hooks/useWallet';
 import { Button } from '@/components/ui/Button';
 import { useBalances } from '@/hooks/useBalances';
 import { NetworkWarning } from './NetworkWarning';
+import { WalletPicker } from './WalletPicker';
 import styles from './WalletConnect.module.css';
 
 function formatXlm(balances: ReturnType<typeof useBalances>['data']): string | null {
@@ -24,9 +26,12 @@ export function WalletConnect() {
     network,
     expectedNetwork,
     networkMismatch,
+    selectedWalletId,
     connect,
+    connectWithWallet,
     disconnect,
   } = useWallet();
+  const [showPicker, setShowPicker] = useState(false);
   const { data: balances, isLoading: balancesLoading } = useBalances(connected ? publicKey : null);
 
   const shortKey = publicKey ? `${publicKey.slice(0, 6)}…${publicKey.slice(-4)}` : null;
@@ -54,14 +59,34 @@ export function WalletConnect() {
           )}
         </div>
       ) : (
-        <Button
-          size="sm"
-          onClick={() => void connect()}
-          isLoading={connecting}
-          loadingLabel="Connecting to Freighter"
-        >
-          Connect Freighter
-        </Button>
+        <div className={styles.row}>
+          <Button
+            size="sm"
+            onClick={() => void connect()}
+            isLoading={connecting}
+            loadingLabel="Connecting to Freighter"
+          >
+            Connect Freighter
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={showPicker}
+            onClick={() => setShowPicker((prev) => !prev)}
+          >
+            Other wallets
+          </Button>
+        </div>
+      )}
+      {!connected && showPicker && (
+        <WalletPicker
+          selectedWalletId={selectedWalletId}
+          disabled={connecting}
+          onSelect={(walletId) => {
+            setShowPicker(false);
+            void connectWithWallet(walletId);
+          }}
+        />
       )}
       {error && (
         <p className={styles.error} role="alert">

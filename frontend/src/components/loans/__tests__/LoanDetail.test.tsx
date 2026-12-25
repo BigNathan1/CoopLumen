@@ -335,6 +335,9 @@ describe('LoanDetail', () => {
       connect: jest.fn(),
       disconnect: jest.fn(),
       authenticate: jest.fn(),
+      selectedWalletId: 'freighter',
+      selectWallet: jest.fn(),
+      connectWithWallet: jest.fn(),
     });
     jest.spyOn(loansHook, 'useLoan').mockReturnValue({
       data: { ...baseLoan, status: 'active', due_at: '2020-01-01T00:00:00.000Z' },

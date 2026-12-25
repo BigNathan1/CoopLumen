@@ -44,7 +44,10 @@ describe('useAuth & AuthProvider', () => {
       expectedNetwork: 'TESTNET',
       isCorrectNetwork: true,
       networkMismatch: false,
+      selectedWalletId: 'freighter',
+      selectWallet: jest.fn(),
       connect: mockConnect,
+      connectWithWallet: jest.fn(),
       disconnect: mockDisconnect,
       authenticate: mockAuthenticate,
     });
@@ -103,7 +106,10 @@ describe('useAuth & AuthProvider', () => {
         expectedNetwork: 'TESTNET',
         isCorrectNetwork: true,
         networkMismatch: false,
+        selectedWalletId: 'freighter',
+        selectWallet: jest.fn(),
         connect: mockConnect,
+        connectWithWallet: jest.fn(),
         disconnect: mockDisconnect,
         authenticate: mockAuthenticate,
       });
@@ -129,7 +135,10 @@ describe('useAuth & AuthProvider', () => {
         expectedNetwork: 'TESTNET',
         isCorrectNetwork: true,
         networkMismatch: false,
+        selectedWalletId: 'freighter',
+        selectWallet: jest.fn(),
         connect: mockConnect,
+        connectWithWallet: jest.fn(),
         disconnect: mockDisconnect,
         authenticate: mockAuthenticate,
       });
@@ -213,7 +222,10 @@ describe('useAuth & AuthProvider', () => {
         expectedNetwork: 'TESTNET',
         isCorrectNetwork: true,
         networkMismatch: false,
+        selectedWalletId: 'freighter',
+        selectWallet: jest.fn(),
         connect: mockConnect,
+        connectWithWallet: jest.fn(),
         disconnect: mockDisconnect,
         authenticate: mockAuthenticate.mockResolvedValue(undefined),
       });
@@ -258,7 +270,10 @@ describe('useAuth & AuthProvider', () => {
         expectedNetwork: 'TESTNET',
         isCorrectNetwork: true,
         networkMismatch: false,
+        selectedWalletId: 'freighter',
+        selectWallet: jest.fn(),
         connect: mockConnect,
+        connectWithWallet: jest.fn(),
         disconnect: mockDisconnect,
         authenticate: mockAuthenticate.mockRejectedValue(
           new Error('Freighter user declined signature')
@@ -327,7 +342,10 @@ describe('useAuth & AuthProvider', () => {
         expectedNetwork: 'TESTNET',
         isCorrectNetwork: true,
         networkMismatch: false,
+        selectedWalletId: 'freighter',
+        selectWallet: jest.fn(),
         connect: mockConnect,
+        connectWithWallet: jest.fn(),
         disconnect: mockDisconnect,
         authenticate: mockAuthenticate,
       });

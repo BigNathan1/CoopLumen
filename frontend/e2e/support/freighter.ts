@@ -71,6 +71,12 @@ export async function installFreighter(page: Page, wallet = E2E_WALLET): Promise
       // Freighter remembers a site's grant, so the app reconnects on the next
       // page load. Session storage is fresh for every test's browser context.
       const GRANT_KEY = 'e2e-freighter-allowed';
+      const WALLET_KEY = 'cooplumen-wallet-id';
+      try {
+        window.localStorage.setItem(WALLET_KEY, 'freighter');
+      } catch {
+        // Ignore restricted storage contexts.
+      }
       const isGranted = () => window.sessionStorage.getItem(GRANT_KEY) === 'true';
       const grant = () => window.sessionStorage.setItem(GRANT_KEY, 'true');
 

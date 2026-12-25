@@ -27,6 +27,7 @@
     "test:scripts": "node --test scripts/__tests__/generate-api-types.test.mjs"
   },
   "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@stellar/freighter-api": "^6.0.2",
     "@worldcoin/idkit": "^2.4.2",
     "isomorphic-dompurify": "^4.10.0",
@@ -71,6 +72,11 @@
         "minimatch": "^11.0.1"
       }
     },
-    "parse5": "^8.1.1"
+    "parse5": "^8.1.1",
+    "axios": "^1.23.0",
+    "es-toolkit": "^1.54.0",
+    "@reown/appkit-wallet": {
+      "zod": "^4.6.7"
+    }
   }
 }
