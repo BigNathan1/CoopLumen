@@ -89,7 +89,7 @@ describeIntegration('Loan lifecycle: request → fund → repay (integration)', 
   }
 
   it('completes full loan lifecycle: request → fund → repay → reputation updated', async () => {
-    // Step 1: Request a loan
+    // Request a loan
     const loanAmount = '1000';
     const dueAt = new Date(Date.now() + 86400000).toISOString(); // 1 day from now
 
@@ -128,7 +128,7 @@ describeIntegration('Loan lifecycle: request → fund → repay (integration)', 
     expect(eventsRes.body.data).toHaveLength(1);
     expect(eventsRes.body.data[0].event_type).toBe('created');
 
-    // Step 2: Fund/Disburse the loan (lender = community issuer)
+    // Fund and disburse the loan; the community issuer is the lender
     const disburseRes = await request(app)
       .post(`/api/v1/loans/${loanId}/disburse`)
       .set('Authorization', issuerAuthHeader()) // In pool loans, the lender is the community issuer
@@ -151,7 +151,7 @@ describeIntegration('Loan lifecycle: request → fund → repay (integration)', 
     expect(eventsAfterDisburse.body.data).toHaveLength(2);
     expect(eventsAfterDisburse.body.data[1].event_type).toBe('disbursed');
 
-    // Step 3: Repay the loan in full
+    // Repay the loan in full
     const totalDue = '1050.0000000'; // 1000 principal + 5% interest
 
     const repayRes = await request(app)
@@ -183,7 +183,7 @@ describeIntegration('Loan lifecycle: request → fund → repay (integration)', 
     expect(repaymentEvent.amount).toBe(totalDue);
     expect(closedEvent).toBeDefined();
 
-    // Step 4: Verify reputation score was updated
+    // Verify reputation score was updated
     const reputationRes = await request(app)
       .get(`/api/v1/reputation/${borrowerKeypair.publicKey()}`)
       .set('Authorization', authHeader(borrowerKeypair))

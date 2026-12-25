@@ -56,7 +56,7 @@ async function main() {
   );
 
   try {
-    // Step 1: Verify accounts are funded
+    // Verify accounts are funded
     logger.info('[1/5] Verifying issuer account is funded...');
     const issuerAccount = await StellarService.loadAccount(issuerKeypair.publicKey());
     const issuerXlmBalance = issuerAccount.balances.find((b) => b.asset_type === 'native');
@@ -67,7 +67,7 @@ async function main() {
     const holderXlmBalance = holderAccount.balances.find((b) => b.asset_type === 'native');
     logger.info(`Holder funded with ${holderXlmBalance?.balance} XLM`);
 
-    // Step 2: Establish trustline for holder
+    // Establish trustline for holder
     logger.info('[2/5] Establishing trustline for holder...');
     const trustlineTxHash = await establishTrustline({
       accountSecret: holderKeypair.secret(),
@@ -76,7 +76,7 @@ async function main() {
     });
     logger.info(`Trustline established: ${trustlineTxHash}`);
 
-    // Step 3: Verify balance is 0 before distribution
+    // Verify balance is 0 before distribution
     logger.info('[3/5] Verifying balance is 0 before distribution...');
     let balance = await getAssetBalance(
       holderKeypair.publicKey(),
@@ -88,7 +88,7 @@ async function main() {
       throw new Error(`Expected 0 balance before distribution, got ${balance}`);
     }
 
-    // Step 4: Issue and distribute asset
+    // Issue and distribute asset
     logger.info('[4/5] Issuing asset to holder...');
     const issueTxHash = await issueAsset({
       issuerSecret: issuerKeypair.secret(),
@@ -99,7 +99,7 @@ async function main() {
     });
     logger.info(`Asset issued: ${issueTxHash}`);
 
-    // Step 5: Verify balance matches distribution amount
+    // Verify balance matches distribution amount
     logger.info('[5/5] Verifying final balance...');
     balance = await getAssetBalance(
       holderKeypair.publicKey(),
