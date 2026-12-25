@@ -51,5 +51,3 @@ export function useProposals(
     },
   };
 }
-
-export default useProposals;

@@ -38,5 +38,3 @@ export function CommunitySettingsPageClient({
     </main>
   );
 }
-
-export default CommunitySettingsPageClient;

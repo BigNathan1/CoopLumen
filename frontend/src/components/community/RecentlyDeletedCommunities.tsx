@@ -100,5 +100,3 @@ export function RecentlyDeletedCommunities() {
     </section>
   );
 }
-
-export default RecentlyDeletedCommunities;

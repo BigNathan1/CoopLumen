@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { api } from '@/lib/api';
-import CreateProposalForm from '../CreateProposalForm';
+import { CreateProposalForm } from '../CreateProposalForm';
 
 jest.mock('@/lib/api', () => ({
   api: { post: jest.fn() },

@@ -219,5 +219,3 @@ export function CommunitySettingsForm({
     />
   );
 }
-
-export default CommunitySettingsForm;

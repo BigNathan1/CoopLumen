@@ -182,5 +182,3 @@ export function ProposalDetail({ proposalId }: ProposalDetailProps) {
     </article>
   );
 }
-
-export default ProposalDetail;

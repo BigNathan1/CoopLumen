@@ -177,5 +177,3 @@ export function ProposalList({ communityId }: ProposalListProps) {
     </section>
   );
 }
-
-export default ProposalList;

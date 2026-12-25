@@ -142,5 +142,3 @@ export function TreasuryOverview({ communityId }: TreasuryOverviewProps) {
     </main>
   );
 }
-
-export default TreasuryOverview;

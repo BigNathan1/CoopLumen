@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useProposals } from '@/hooks/useProposals';
-import ProposalList from '../ProposalList';
+import { ProposalList } from '../ProposalList';
 
 jest.mock('@/hooks/useProposals', () => ({ useProposals: jest.fn() }));
 

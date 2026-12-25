@@ -176,5 +176,3 @@ export function CreateProposalForm({ communityId, onCreated, onCancel }: CreateP
     </form>
   );
 }
-
-export default CreateProposalForm;
