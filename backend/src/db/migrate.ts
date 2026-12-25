@@ -10,6 +10,15 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const migrationsDirectory = path.join(__dirname, 'migrations');
 
 /**
+ * Disables statement and idle-in-transaction timeouts for a migration connection.
+ * This ensures long-running schema operations (like CREATE INDEX CONCURRENTLY) are not cut off.
+ */
+async function disableTimeouts(client: PoolClient): Promise<void> {
+  await client.query('SET statement_timeout TO 0');
+  await client.query('SET idle_in_transaction_session_timeout TO 0');
+}
+
+/**
  * Session-level advisory lock held for the duration of a migrate/rollback run.
  * Two runners starting at once (rolling deploy, `docker-compose up` with
  * replicas) would otherwise both read the same pending list and apply the same
@@ -71,6 +80,7 @@ export async function ensureSchemaMigrationsTable(client: PoolClient): Promise<v
     throw error;
   }
 
+  await disableTimeouts(client);
   await client.query('BEGIN');
   try {
     await client.query(sql);
@@ -168,6 +178,7 @@ export async function applyMigration(client: PoolClient, fileName: string): Prom
   const filePath = path.join(migrationsDirectory, fileName);
   const sql = await fs.readFile(filePath, 'utf8');
 
+  await disableTimeouts(client);
   await client.query('BEGIN');
   try {
     await client.query(sql);
@@ -281,6 +292,7 @@ export async function rollback(client: PoolClient, steps: number, dryRun: boolea
       throw err;
     }
 
+    await disableTimeouts(client);
     await client.query('BEGIN');
     try {
       // Delete the bookkeeping row first: the bootstrap migration's down file

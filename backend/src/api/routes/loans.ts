@@ -1,12 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { PoolClient } from 'pg';
 import { Horizon } from '@stellar/stellar-sdk';
 import { db } from '../../db';
 import { StellarService } from '../../contracts/stellar';
+import { calculateReputationScore } from '../../services/reputation';
 import { parsePagination, pageMeta, parseSort, queryString } from '../utils/http';
 import { validateBody } from '../middleware/validate';
 import { requireAuth } from '../middleware/auth';
 import { writeLimiter } from '../middleware/rateLimit';
+import { idempotency } from '../middleware/idempotency';
 import {
   createLoanSchema,
   fundLoanSchema,
@@ -112,40 +113,6 @@ function withTotals(loan: Loan): Loan & { total_due: string; outstanding: string
     total_due: due.toFixed(7),
     outstanding: (due - Number(loan.amount_repaid)).toFixed(7),
   };
-}
-
-/**
- * Upserts a borrower's reputation row and recomputes their score from their
- * on-time-repayment and default counts using a smoothed success ratio (so a
- * member with no history sits near the neutral midpoint rather than 0 or 100).
- */
-async function bumpReputation(
-  client: PoolClient,
-  communityId: string,
-  address: string,
-  field: 'total_loans' | 'on_time_repayments' | 'defaults'
-): Promise<void> {
-  const {
-    rows: [row],
-  } = await client.query<{ on_time_repayments: number; defaults: number }>(
-    `INSERT INTO reputation_scores (stellar_address, community_id, ${field})
-     VALUES ($1, $2, 1)
-     ON CONFLICT (stellar_address, community_id)
-     DO UPDATE SET ${field} = reputation_scores.${field} + 1
-     RETURNING on_time_repayments, defaults`,
-    [address, communityId]
-  );
-
-  const onTime = Number(row.on_time_repayments);
-  const defaults = Number(row.defaults);
-  const score = Math.round(((100 * (onTime + 1)) / (onTime + defaults + 2)) * 100) / 100;
-
-  await client.query(
-    `UPDATE reputation_scores
-     SET score = $1, last_calculated_at = NOW()
-     WHERE stellar_address = $2 AND community_id = $3`,
-    [score, address, communityId]
-  );
 }
 
 /**
@@ -520,7 +487,7 @@ loanRouter.post(
             JSON.stringify({ loan_id: created.id, borrower_address: borrowerAddress, amount }),
           ]
         );
-        await bumpReputation(client, communityId, borrowerAddress, 'total_loans');
+        await calculateReputationScore(client, communityId, borrowerAddress);
         return created;
       });
 
@@ -616,7 +583,7 @@ loanRouter.post(
             JSON.stringify({ loan_id: created.id, amount, asset_code: assetCode }),
           ]
         );
-        await bumpReputation(client, communityId, borrowerAddress, 'total_loans');
+        await calculateReputationScore(client, communityId, borrowerAddress);
         return created;
       });
 
@@ -637,6 +604,8 @@ loanRouter.post(
   writeLimiter,
   validateParams(loanParamsSchema),
   validateBody(fundLoanSchema),
+  // A retried fund must not fund the loan twice (#1086).
+  idempotency(),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const {
@@ -726,6 +695,9 @@ loanRouter.post(
             }),
           ]
         );
+        // The loan is funded now, so it enters the borrower's reputation
+        // counts — recompute with the single shared formula (#1085).
+        await calculateReputationScore(client, locked.community_id, locked.borrower_address);
         return row;
       });
 
@@ -758,6 +730,8 @@ loanRouter.post(
   writeLimiter,
   validateParams(loanParamsSchema),
   validateBody(disburseLoanSchema),
+  // A retried disbursement must not move the funds twice (#1086).
+  idempotency(),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { stellarTxHash, note } = req.body as { stellarTxHash?: string; note?: string };
@@ -840,6 +814,8 @@ loanRouter.post(
             JSON.stringify({ loan_id: loan.id, amount: loan.amount }),
           ]
         );
+        // Funding moves the loan into the borrower's reputation counts (#1085).
+        await calculateReputationScore(client, loan.community_id, loan.borrower_address);
         return row;
       });
 
@@ -873,6 +849,8 @@ loanRouter.post(
   writeLimiter,
   validateParams(loanParamsSchema),
   validateBody(repayLoanSchema),
+  // A retried repayment must not be recorded twice (#1086).
+  idempotency(),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { amount, paymentId, note } = req.body as {
@@ -975,12 +953,7 @@ loanRouter.post(
              VALUES ($1, $2, 'loan_closed', $3)`,
             [loan.community_id, loan.borrower_address, JSON.stringify({ loan_id: loan.id })]
           );
-          await bumpReputation(
-            client,
-            loan.community_id,
-            loan.borrower_address,
-            'on_time_repayments'
-          );
+          await calculateReputationScore(client, loan.community_id, loan.borrower_address);
         }
         return row;
       });
@@ -1096,7 +1069,7 @@ loanRouter.post(
            VALUES ($1, $2, 'loan_defaulted', $3)`,
           [loan.community_id, loan.lender_address, JSON.stringify({ loan_id: loan.id })]
         );
-        await bumpReputation(client, loan.community_id, loan.borrower_address, 'defaults');
+        await calculateReputationScore(client, loan.community_id, loan.borrower_address);
         await recordAudit(
           req,
           {

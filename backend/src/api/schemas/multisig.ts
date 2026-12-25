@@ -7,6 +7,7 @@ export const MULTISIG_ACTIONS = [
   'settings_update',
   'member_role_change',
   'signer_update',
+  'clawback_recovery',
 ] as const;
 
 export const MULTISIG_STATUSES = [

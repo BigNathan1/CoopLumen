@@ -1,11 +1,13 @@
 import { Request, Response, NextFunction, Router } from 'express';
 import { z } from 'zod';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
+import { deserializeXdr, XdrDecodeError } from '../../contracts/xdrDetails';
 import { StellarService } from '../../contracts/stellar';
 import { deserializeXdr, type XdrTransactionDetails } from '../../contracts/xdrDetails';
 import {
   unsignedPaymentSchema,
   submitTransactionSchema,
+  decodeTransactionSchema,
   transactionHashSchema,
   communityTransactionsQuerySchema,
 } from '../schemas/transaction';
@@ -116,6 +118,46 @@ transactionRouter.post('/submit', async (req: Request, res: Response): Promise<v
   } catch (error) {
     const mapped = mapHorizonError(error);
     res.status(mapped.status).json({ data: null, error: mapped.message });
+  }
+});
+
+/**
+ * POST /api/v1/transactions/decode
+ *
+ * Decodes a base64-encoded Stellar transaction (or fee-bump) envelope into
+ * human-readable details so wallets can show a confirmation summary before signing.
+ */
+transactionRouter.post('/decode', (req: Request, res: Response): void => {
+  const parsed = decodeTransactionSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      data: null,
+      meta: {
+        errors: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      },
+      error: 'Validation failed',
+    });
+    return;
+  }
+
+  try {
+    const details = deserializeXdr(
+      parsed.data.xdr,
+      parsed.data.networkPassphrase
+        ? { networkPassphrase: parsed.data.networkPassphrase }
+        : undefined
+    );
+    res.status(200).json({ data: details });
+  } catch (error) {
+    if (error instanceof XdrDecodeError) {
+      res.status(400).json({ data: null, error: error.message });
+      return;
+    }
+    res.status(400).json({ data: null, error: 'XDR could not be decoded.' });
   }
 });
 /**

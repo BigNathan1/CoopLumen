@@ -54,6 +54,7 @@ describe('POST /api/v1/tokens/build-airdrop', () => {
         amount: '10',
       })),
       memo: undefined,
+      useClaimableBalanceFallback: true,
     });
   });
 

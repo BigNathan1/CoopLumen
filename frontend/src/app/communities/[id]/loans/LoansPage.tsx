@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useId, FormEvent, ChangeEvent } from 'react';
+import { useState, useId, useRef, FormEvent, ChangeEvent } from 'react';
 import { useCommunity } from '@/hooks/useCommunities';
 import { useLoans, type Loan, type LoanStatus } from '@/hooks/useLoans';
 import { useWallet } from '@/hooks/useWallet';
@@ -14,7 +14,7 @@ import { Table, type TableColumn } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
-import { api, isApiError } from '@/lib/api';
+import { api, isApiError, createIdempotencyKey } from '@/lib/api';
 import { formatAmount, truncateAddress } from '@/lib/format';
 import { MemberName } from '@/components/ui/MemberName';
 import styles from './LoansPage.module.css';
@@ -78,6 +78,10 @@ export function LoansPage({ communityId }: { communityId: string }) {
 
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Idempotency-Keys for the repayment and disbursement being attempted (#1086),
+  // declared with the other hooks so they run before the early returns below.
+  const repayKeyRef = useRef<{ loanId: string; amount: string; key: string } | null>(null);
+  const actionKeyRef = useRef<{ id: string; key: string } | null>(null);
 
   const amountInputId = useId();
   const purposeInputId = useId();
@@ -284,6 +288,28 @@ export function LoansPage({ communityId }: { communityId: string }) {
     }
   };
 
+  /**
+   * Idempotency-Key for the repayment currently being attempted (#1086).
+   * Kept while the same loan and amount are retried, dropped on success; a
+   * different amount is a different request and gets a fresh key.
+   */
+  const repayKeyFor = (loanId: string, amount: string): string => {
+    const current = repayKeyRef.current;
+    if (current && current.loanId === loanId && current.amount === amount) return current.key;
+    const key = createIdempotencyKey();
+    repayKeyRef.current = { loanId, amount, key };
+    return key;
+  };
+
+  /** Idempotency-Key for the disbursement currently being confirmed (#1086). */
+  const actionKeyFor = (loanId: string): string => {
+    const current = actionKeyRef.current;
+    if (current && current.id === loanId) return current.key;
+    const key = createIdempotencyKey();
+    actionKeyRef.current = { id: loanId, key };
+    return key;
+  };
+
   const handleRepay = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setRepayError(null);
@@ -304,8 +330,18 @@ export function LoansPage({ communityId }: { communityId: string }) {
     }
 
     try {
-      await api.post<Loan>(`/api/v1/loans/${repayLoan.id}/repay`, { amount });
+      // One Idempotency-Key per repayment attempt (#1086): a retry after a
+      // network failure replays the first result instead of repaying twice,
+      // while changing the amount is a new attempt with a new key.
+      await api.post<Loan>(
+        `/api/v1/loans/${repayLoan.id}/repay`,
+        { amount },
+        {
+          idempotencyKey: repayKeyFor(repayLoan.id, amount),
+        }
+      );
 
+      repayKeyRef.current = null;
       setRepayLoan(null);
       setRepayAmount('');
       void refreshLoans();
@@ -330,8 +366,14 @@ export function LoansPage({ communityId }: { communityId: string }) {
     }
 
     try {
-      await api.request<Loan>(type === 'cancel' ? 'DELETE' : 'POST', `/api/v1/loans/${endpoint}`);
+      await api.request<Loan>(
+        type === 'cancel' ? 'DELETE' : 'POST',
+        `/api/v1/loans/${endpoint}`,
+        // A retried disbursement must not move the funds twice (#1086).
+        type === 'disburse' ? { idempotencyKey: actionKeyFor(loan.id) } : undefined
+      );
 
+      actionKeyRef.current = null;
       setConfirmAction(null);
       void refreshLoans();
     } catch (err) {

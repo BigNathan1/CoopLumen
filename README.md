@@ -27,27 +27,37 @@ Why Stellar specifically?
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                        Browser / PWA                         │
-│   Next.js 14 (App Router)  ·  Freighter Wallet Extension    │
-└───────────────────────────┬─────────────────────────────────┘
-                            │ REST (JSON)
-┌───────────────────────────▼─────────────────────────────────┐
-│              Node.js / Express API  (port 4000)              │
-│   /api/communities   /api/tokens   /api/balances             │
-│                                                              │
-│   ┌──────────────────┐   ┌──────────────────────────────┐   │
-│   │  /contracts      │   │  PostgreSQL (off-chain meta) │   │
-│   │  assets.ts       │   │  communities · members       │   │
-│   │  trustlines.ts   │   │  loans                       │   │
-│   │  transactions.ts │   └──────────────────────────────┘   │
-│   └────────┬─────────┘                                       │
-└────────────┼────────────────────────────────────────────────┘
-             │ Stellar SDK (Horizon REST)
-┌────────────▼────────────────────────────────────────────────┐
-│              Stellar Network (Testnet / Mainnet)              │
-│        Horizon API · Asset issuance · Trustlines             │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                            Browser / PWA                             │
+│        Next.js 14 (App Router)  ·  Freighter Wallet Extension        │
+└────────────────┬────────────────────────────────┬────────────────────┘
+                 │ REST (JSON)                    │ SSE (payment feed)
+┌────────────────▼────────────────────────────────▼────────────────────┐
+│                  Node.js / Express API  (port 4000)                  │
+│                                                                      │
+│   /api/v1/communities   /api/v1/tokens   /api/v1/balances            │
+│   /api/v1/loans   /api/v1/multisig   /api/v1/batch                   │
+│   /api/v1/proposals   /api/v1/stream (SSE payment feed)              │
+│                                                                      │
+│   ┌────────────────────┐   ┌────────────────────────────────┐        │
+│   │  /contracts        │   │  PostgreSQL (off-chain meta)   │        │
+│   │  assets.ts         │   │  communities · members · loans │        │
+│   │  trustlines.ts     │   │  proposals · votes · multisig  │        │
+│   │  transactions.ts   │   └────────────────────────────────┘        │
+│   └─────────┬──────────┘                                             │
+│             │  ┌────────────────────────────────────────────┐        │
+│             │  │  Redis cache — balances and prices         │        │
+│             │  └────────────────────────────────────────────┘        │
+│             │  ┌────────────────────────────────────────────┐        │
+│             │  │  Background jobs — loan default detection  │        │
+│             │  └────────────────────────────────────────────┘        │
+└─────────────┼───────────────────────────────────┼────────────────────┘
+              │ Stellar SDK (Horizon REST)        │ Soroban RPC
+┌─────────────▼───────────────────────────────────▼────────────────────┐
+│                 Stellar Network (Testnet / Mainnet)                  │
+│         Horizon API · Asset issuance · Trustlines · Payments         │
+│    Soroban governance contract (contracts/governance/src/lib.rs)     │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
