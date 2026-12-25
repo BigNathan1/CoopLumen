@@ -3393,6 +3393,133 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/tokens/swap/quote:
+    get:
+      tags: [Tokens]
+      summary: Quote a strict-send DEX swap between two Stellar assets
+      description: >-
+        Finds a Horizon strict-send path from `amount` of the source asset to the destination asset and applies `slippageBps` to the minimum received. Omit an issuer for XLM. Returns `data: null` with `meta.emptyReason: no_path` when no market path exists.
+      parameters:
+        - {
+            name: sourceCode,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^[A-Za-z0-9]{1,12}$' },
+          }
+        - {
+            name: sourceIssuer,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/StellarKey' },
+          }
+        - {
+            name: destCode,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^[A-Za-z0-9]{1,12}$' },
+          }
+        - {
+            name: destIssuer,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/StellarKey' },
+          }
+        - {
+            name: amount,
+            in: query,
+            required: true,
+            schema:
+              { type: string, description: Decimal source amount with up to 7 decimal places },
+          }
+        - {
+            name: slippageBps,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 0, maximum: 5000, default: 50 },
+          }
+      responses:
+        '200':
+          description: The best path quote, or null when no path exists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    nullable: true
+                    properties:
+                      sourceAsset:
+                        {
+                          type: object,
+                          properties: { code: { type: string }, issuer: { type: string } },
+                        }
+                      destAsset:
+                        {
+                          type: object,
+                          properties: { code: { type: string }, issuer: { type: string } },
+                        }
+                      sourceAmount: { type: string }
+                      destinationAmount: { type: string }
+                      minDestinationAmount: { type: string }
+                      slippageBps: { type: integer }
+                      path:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            assetType: { type: string }
+                            assetCode: { type: string }
+                            assetIssuer: { type: string }
+                  meta:
+                    type: object
+                    properties:
+                      emptyReason: { type: string, enum: [no_path] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/tokens/swap/build:
+    post:
+      tags: [Tokens]
+      summary: Build an unsigned pathPaymentStrictSend swap transaction
+      description: >-
+        Builds an unsigned `pathPaymentStrictSend` XDR that swaps `amount` of the source asset for at least `destMin` of the destination asset, back to the sender. Sign it with the sender's wallet and submit it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [senderPublicKey, sourceCode, destCode, amount, destMin]
+              properties:
+                senderPublicKey: { $ref: '#/components/schemas/StellarKey' }
+                sourceCode: { type: string, minLength: 1, maxLength: 12 }
+                sourceIssuer: { $ref: '#/components/schemas/StellarKey' }
+                destCode: { type: string, minLength: 1, maxLength: 12 }
+                destIssuer: { $ref: '#/components/schemas/StellarKey' }
+                amount:
+                  { type: string, description: Decimal source amount with up to 7 decimal places }
+                destMin: { type: string, description: Minimum destination amount to receive }
+                path:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [assetType]
+                    properties:
+                      assetType: { type: string }
+                      assetCode: { type: string }
+                      assetIssuer: { $ref: '#/components/schemas/StellarKey' }
+      responses:
+        '200':
+          description: Unsigned swap transaction built
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { xdr: { type: string } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/schemas/ErrorResponse' }
   /api/v1/tokens/orderbook/{assetCode}/{issuer}:
     get:
       tags: [Tokens]
