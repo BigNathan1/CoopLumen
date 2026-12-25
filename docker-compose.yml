@@ -41,6 +41,10 @@ services:
       PGBOUNCER_DEFAULT_POOL_SIZE: 20 # Default pool size per database
       PGBOUNCER_MAX_DB_CONNECTIONS: 50 # Maximum backend connections to PostgreSQL
       PGBOUNCER_MIN_POOL_SIZE: 5 # Minimum pool size
+      # The backend sends its query timeouts as startup parameters, which
+      # PgBouncer refuses unless told to ignore them. Transaction pooling cannot
+      # carry session settings, see docs/database-operations.md.
+      PGBOUNCER_IGNORE_STARTUP_PARAMETERS: extra_float_digits,statement_timeout,idle_in_transaction_session_timeout
     ports:
       - '6432:6432' # PgBouncer default port
     healthcheck:
