@@ -18,7 +18,7 @@
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .name {
@@ -65,4 +65,49 @@
 
 .metaRow dt {
   font-family: inherit;
+}
+
+.circulating {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.circulatingValue {
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-family: monospace;
+}
+
+.circulatingState {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.circulatingError {
+  font-size: 0.75rem;
+  color: var(--color-error, #b91c1c);
+}
+
+.holdersSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.holdersToggle {
+  align-self: flex-start;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  color: var(--color-primary-text);
+  cursor: pointer;
+}
+
+.holdersToggle:hover {
+  border-color: var(--color-primary);
 }

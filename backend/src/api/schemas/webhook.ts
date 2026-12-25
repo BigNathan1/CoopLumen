@@ -1,24 +1,84 @@
 import { z } from 'zod';
+import { isValidStellarPublicKey } from '../utils/stellar';
+
+export const TRANSACTION_EVENT_TYPES = ['transaction.succeeded', 'transaction.failed'] as const;
+
+function isPlainHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+/** Body of `POST /api/v1/webhooks`. Subscribes to every confirmation by default. */
+export const registerWebhookSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(isPlainHttpsUrl, 'url must be an https URL without embedded credentials'),
+  eventTypes: z
+    .array(z.enum(TRANSACTION_EVENT_TYPES))
+    .min(1, 'eventTypes must name at least one event')
+    .transform((eventTypes) => [...new Set(eventTypes)])
+    .default([...TRANSACTION_EVENT_TYPES]),
+});
+
+export type RegisterWebhookInput = z.infer<typeof registerWebhookSchema>;
+
+/** The part of a `transaction.*` event's `data` that identifies the transaction. */
+export const transactionEventDataSchema = z.object({
+  transactionHash: z
+    .string()
+    .trim()
+    .regex(/^[a-fA-F0-9]{64}$/, 'transactionHash must be a 64-character hex string')
+    .transform((hash) => hash.toLowerCase()),
+  sourceAccount: z
+    .string()
+    .trim()
+    .refine(isValidStellarPublicKey, 'sourceAccount must be a valid Stellar public key'),
+});
+
+export function isTransactionEventType(
+  eventType: string
+): eventType is (typeof TRANSACTION_EVENT_TYPES)[number] {
+  return (TRANSACTION_EVENT_TYPES as readonly string[]).includes(eventType);
+}
 
 /**
  * Payload shape for incoming Stellar webhook notifications (e.g. from a
  * Horizon-event forwarder or a custom notification relay watching an
  * account). `data` is intentionally loose — event-specific fields vary by
- * `eventType` and are not re-validated here.
+ * `eventType`. Only `transaction.*` events are checked further, because they are
+ * written to `transactions_log` and need the transaction they refer to.
  */
-export const stellarWebhookSchema = z.object({
-  eventId: z.string().trim().min(1, 'eventId is required'),
-  eventType: z.enum([
-    'transaction.succeeded',
-    'transaction.failed',
-    'account.created',
-    'trustline.created',
-    'trustline.removed',
-    'payment.received',
-  ]),
-  occurredAt: z.string().datetime({ message: 'occurredAt must be an ISO 8601 timestamp' }),
-  data: z.record(z.string(), z.unknown()),
-});
+export const stellarWebhookSchema = z
+  .object({
+    eventId: z.string().trim().min(1, 'eventId is required'),
+    eventType: z.enum([
+      ...TRANSACTION_EVENT_TYPES,
+      'account.created',
+      'trustline.created',
+      'trustline.removed',
+      'payment.received',
+    ]),
+    occurredAt: z.string().datetime({ message: 'occurredAt must be an ISO 8601 timestamp' }),
+    data: z.record(z.string(), z.unknown()),
+  })
+  .superRefine(({ eventType, data }, context) => {
+    if (!isTransactionEventType(eventType)) return;
+
+    const parsed = transactionEventDataSchema.safeParse(data);
+    for (const issue of parsed.error?.issues ?? []) {
+      context.addIssue({
+        code: 'custom',
+        path: ['data', ...issue.path],
+        message: issue.message,
+      });
+    }
+  });
 
 export type StellarWebhookPayload = z.infer<typeof stellarWebhookSchema>;
 

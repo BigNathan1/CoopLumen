@@ -16,6 +16,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { api, isApiError, createIdempotencyKey } from '@/lib/api';
 import { formatAmount, truncateAddress } from '@/lib/format';
+import { MemberName } from '@/components/ui/MemberName';
 import styles from './LoansPage.module.css';
 
 /** The table component needs an index signature that the Loan interface does not declare. */
@@ -125,7 +126,12 @@ export function LoansPage({ communityId }: { communityId: string }) {
       label: 'Borrower',
       render: (_value, row) => (
         <span className={styles.addressCell}>
-          <code title={row.borrower_address}>{truncateAddress(row.borrower_address)}</code>
+          <MemberName
+            address={row.borrower_address}
+            name={row.borrower_name as string | null | undefined}
+            startLength={6}
+            endLength={4}
+          />
         </span>
       ),
     },

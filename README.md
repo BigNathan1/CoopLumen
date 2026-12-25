@@ -309,6 +309,16 @@ The end-to-end suite drives a browser against the whole stack. See
 - [Staging](docs/staging.md) — the staging environment and its configuration
 - [Running PostgreSQL](docs/database-operations.md) — connections, pooling, backups and production sizing
 - [Design](docs/design.md) — the Figma file and the screens designed in it
+- [Contributor Onboarding](docs/onboarding.md) — step-by-step setup and first pull request guide
+
+| Guide                                                        | Description                                                          |
+| ------------------------------------------------------------ | -------------------------------------------------------------------- |
+| [Deployment Guide](docs/deployment.md)                       | Docker, bare-metal and Fly.io deployment instructions.               |
+| [API Specification](docs/openapi.yaml)                       | OpenAPI 3.0 specification for the backend API.                       |
+| [API Documentation Endpoint](http://localhost:4000/api/docs) | Open the API documentation page when the backend is running locally. |
+| [Load Testing](docs/load-testing.md)                         | k6 load testing instructions and performance reporting.              |
+| [Database Operations](docs/database-operations.md)           | PostgreSQL, PgBouncer, backups and database tuning.                  |
+| [CI/CD](docs/ci-cd.md)                                       | Continuous integration and deployment information.                   |
 
 ## Community
 

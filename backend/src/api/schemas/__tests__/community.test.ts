@@ -74,7 +74,9 @@ describe('updateCommunitySchema', () => {
   });
 
   it('accepts a settings-only update', () => {
-    expect(updateCommunitySchema.safeParse({ settings: { theme: 'dark' } }).success).toBe(true);
+    expect(updateCommunitySchema.safeParse({ settings: { inviteMode: 'open' } }).success).toBe(
+      true
+    );
   });
 
   it('rejects an empty update object', () => {
@@ -83,6 +85,59 @@ describe('updateCommunitySchema', () => {
 
   it('rejects a name shorter than 2 characters', () => {
     expect(updateCommunitySchema.safeParse({ name: 'X' }).success).toBe(false);
+  });
+});
+
+describe('community settings validation', () => {
+  const parse = (settings: unknown) => updateCommunitySchema.safeParse({ settings });
+  const messages = (settings: unknown): string[] => {
+    const result = parse(settings);
+    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+  };
+
+  it('accepts every supported key together', () => {
+    expect(
+      parse({
+        ltvLimit: 0.5,
+        inviteMode: 'request',
+        threshold: 3,
+        loanLimit: 1500,
+        quorum: 0.6,
+        votingPeriodDays: 7,
+      }).success
+    ).toBe(true);
+  });
+
+  it('accepts an empty settings object', () => {
+    expect(parse({}).success).toBe(true);
+  });
+
+  it('rejects an unknown key rather than storing it', () => {
+    const result = parse({ theme: 'dark' });
+    expect(result.success).toBe(false);
+    expect(messages({ theme: 'dark' }).join(' ')).toMatch(/theme/);
+  });
+
+  it('rejects an unknown key next to valid ones', () => {
+    expect(parse({ ltvLimit: 0.5, ltvLimt: 0.6 }).success).toBe(false);
+  });
+
+  it.each([
+    [{ ltvLimit: -0.1 }, 'ltvLimit must be greater than or equal to 0'],
+    [{ ltvLimit: 1.5 }, 'ltvLimit must be less than or equal to 1'],
+    [{ ltvLimit: '0.5' }, undefined],
+    [{ inviteMode: 'invite-only' }, 'inviteMode must be one of: open, request'],
+    [{ threshold: 0 }, 'threshold must be at least 1'],
+    [{ threshold: 21 }, 'threshold must be at most 20'],
+    [{ threshold: 2.5 }, 'threshold must be a whole number'],
+    [{ loanLimit: -5 }, 'loanLimit must be greater than or equal to 0'],
+    [{ quorum: 1.1 }, 'quorum must be less than or equal to 1'],
+    [{ votingPeriodDays: 0 }, 'votingPeriodDays must be at least 1'],
+    [{ votingPeriodDays: 366 }, 'votingPeriodDays must be at most 365'],
+    [{ votingPeriodDays: 1.5 }, 'votingPeriodDays must be a whole number'],
+  ])('rejects invalid value %j', (settings, message) => {
+    expect(parse(settings).success).toBe(false);
+    if (message) expect(messages(settings)).toContain(message);
   });
 });
 

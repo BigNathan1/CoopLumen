@@ -12,6 +12,7 @@ import { mapHorizonError } from '../utils/horizonError';
 import { requireAuth } from '../middleware/auth';
 import { writeLimiter } from '../middleware/rateLimit';
 import { idempotency } from '../middleware/idempotency';
+import { recordAudit } from '../utils/audit';
 
 export const batchRouter = Router();
 
@@ -77,6 +78,18 @@ batchRouter.post(
         .reduce((sum, p) => sum + Number(p.amount), 0)
         .toFixed(7)
         .replace(/\.?0+$/, '');
+
+      await recordAudit(req, {
+        action: 'batch.disbursed',
+        resourceType: 'batch',
+        resourceId: hash,
+        after: {
+          txHash: hash,
+          paymentsCount: payments.length,
+          totalAmount,
+          assetCodes: [...new Set(payments.map((p) => p.assetCode))],
+        },
+      });
 
       res.status(200).json({
         data: {

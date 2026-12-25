@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { mutate } from 'swr';
 import { api, createIdempotencyKey, getBaseUrl, isApiError } from '@/lib/api';
+import { notifyTransactionConfirmed } from '@/lib/webPush';
+import { assertWalletNetwork } from '@/lib/walletNetwork';
 
 export interface TransferTokenInput {
   senderPublicKey: string;
@@ -60,8 +62,9 @@ export function useTransferToken() {
           });
 
           onProgress?.('Approve the transfer in your wallet…');
-          const { signTransaction } = await import('@stellar/freighter-api');
-          const signed = await signTransaction(xdr);
+          const { signTransaction, getNetworkDetails } = await import('@stellar/freighter-api');
+          const networkPassphrase = await assertWalletNetwork(getNetworkDetails);
+          const signed = await signTransaction(xdr, { networkPassphrase });
           if (signed.error) {
             throw new Error(signed.error.message);
           }
@@ -86,6 +89,8 @@ export function useTransferToken() {
         await mutate((key) => typeof key === 'string' && balanceKeys.has(key), undefined, {
           revalidate: true,
         });
+
+        void notifyTransactionConfirmed(txHash);
 
         return txHash;
       } catch (caught) {

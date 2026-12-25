@@ -81,6 +81,14 @@ describe('design tokens', () => {
         expect(tokens.has(`--color-${status}-subtle`)).toBe(true);
       }
     });
+
+    it('derives a text shade from every brand and status color', () => {
+      for (const name of ['primary', 'secondary', 'error', 'success', 'info', 'warning']) {
+        expect(tokens.get(`--color-${name}-text`)).toBe(
+          `color-mix(in srgb, var(--color-${name}) 65%, var(--color-emphasis-mix))`
+        );
+      }
+    });
   });
 
   describe('spacing scale', () => {

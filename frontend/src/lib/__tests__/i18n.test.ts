@@ -1,5 +1,7 @@
 import en from '../../../messages/en.json';
 import sw from '../../../messages/sw.json';
+import es from '../../../messages/es.json';
+import fr from '../../../messages/fr.json';
 import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
@@ -37,7 +39,9 @@ describe('locale metadata', () => {
   it('accepts only supported locales', () => {
     expect(isLocale('en')).toBe(true);
     expect(isLocale('sw')).toBe(true);
-    expect(isLocale('fr')).toBe(false);
+    expect(isLocale('es')).toBe(true);
+    expect(isLocale('fr')).toBe(true);
+    expect(isLocale('de')).toBe(false);
     expect(isLocale(null)).toBe(false);
   });
 
@@ -100,7 +104,7 @@ describe('translation helpers', () => {
   });
 
   it('falls back to English for a locale without a catalog', () => {
-    const t = createTranslator('fr');
+    const t = createTranslator('de');
     expect(t('nav.profile')).toBe('Profile');
   });
 });
@@ -120,7 +124,7 @@ describe('persistence and DOM application', () => {
   });
 
   it('ignores an unrecognised stored value', () => {
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'fr');
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'de');
     expect(readStoredLocale()).toBeNull();
   });
 
@@ -131,5 +135,34 @@ describe('persistence and DOM application', () => {
 
     applyLocale('ar');
     expect(document.documentElement.dir).toBe('rtl');
+  });
+});
+
+describe('Spanish and French catalogs', () => {
+  const catalogs = [
+    { locale: 'es', catalog: es as MessageCatalog },
+    { locale: 'fr', catalog: fr as MessageCatalog },
+  ];
+
+  it.each(catalogs)('$locale mirrors the English catalog structure', ({ catalog }) => {
+    expect(keyPaths(catalog).sort()).toEqual(keyPaths(en as MessageCatalog).sort());
+  });
+
+  it.each(catalogs)('$locale preserves English interpolation placeholders', ({ catalog }) => {
+    for (const key of keyPaths(en as MessageCatalog)) {
+      const englishSlots = (lookup(en as MessageCatalog, key) as string).match(/\{(\w+)\}/g) ?? [];
+
+      const translatedSlots = (lookup(catalog, key) as string).match(/\{(\w+)\}/g) ?? [];
+
+      expect(translatedSlots).toEqual(englishSlots);
+    }
+  });
+
+  it('returns Spanish translations', () => {
+    expect(createTranslator('es')('nav.dashboard')).toBe('Panel');
+  });
+
+  it('returns French translations', () => {
+    expect(createTranslator('fr')('nav.dashboard')).toBe('Tableau de bord');
   });
 });

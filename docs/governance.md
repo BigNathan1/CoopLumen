@@ -11,7 +11,7 @@ they are not the authority for an on-chain outcome.
 
 ## Contract configuration
 
-`initialize(admin, governance_token, voting_period, quorum_bps, total_supply)`
+`initialize(admin, governance_token, voting_period, quorum_bps, total_supply, proposal_threshold)`
 can be called once. It stores:
 
 | Field              | Meaning                                                             |

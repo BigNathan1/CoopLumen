@@ -25,35 +25,40 @@ is the authoritative way to inspect the ABI embedded in a particular build.
 All integer types below are Soroban integers. Every function returns a Soroban
 `Result<ok, GovernanceError>`.
 
-| Function                       | Arguments                                                                                                    | Success value                    | Authorization and behavior                                                                                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `initialize`                   | `admin: Address`, `governance_token: Address`, `voting_period: u64`, `quorum_bps: u32`, `total_supply: i128` | `()`                             | One-time configuration. Rejects a zero voting period, quorum above 10,000 basis points, or non-positive supply. It does not require address authorization. |
-| `create_proposal`              | `proposer: Address`, `title: String`, `description: String`, `actions: Vec<String>`                          | `u64` proposal ID                | Requires `proposer` authorization. IDs start at 1. The title must be non-empty.                                                                            |
-| `cast_vote`                    | `proposal_id: u64`, `choice: VoteChoice`, `voter: Address`                                                   | `()`                             | Requires `voter` authorization. Reads the voter's current governance-token balance and permits one vote per proposal.                                      |
-| `finalize_proposal`            | `proposal_id: u64`                                                                                           | `ProposalStatus`                 | Permissionless after the voting window. `votes_for > votes_against` passes; a tie rejects.                                                                 |
-| `execute_proposal`             | `proposal_id: u64`, `executor: Address`                                                                      | `()`                             | Requires `executor` authorization. The proposal must be passed and participation must meet quorum.                                                         |
-| `get_config`                   | none                                                                                                         | `Config`                         | Read-only; returns the singleton configuration.                                                                                                            |
-| `get_proposal`                 | `proposal_id: u64`                                                                                           | `Proposal`                       | Read-only proposal and live tally lookup.                                                                                                                  |
-| `get_vote`                     | `proposal_id: u64`, `voter: Address`                                                                         | `Vote`                           | Read-only lookup for one recorded ballot.                                                                                                                  |
-| `grant_role`                   | `actor: Address`, `account: Address`, `role: GovernanceRole`                                                 | `()`                             | Requires `actor` authorization. The admin or an `Upgrade` holder manages operational roles; only the admin grants `Upgrade` or `Recovery`.                 |
-| `revoke_role`                  | `actor: Address`, `account: Address`, `role: GovernanceRole`                                                 | `()`                             | Requires `actor` authorization and the same authority as `grant_role`.                                                                                     |
-| `has_role`                     | `account: Address`, `role: GovernanceRole`                                                                   | `bool`                           | Read-only role lookup.                                                                                                                                     |
-| `propose_admin_transfer`       | `actor: Address`, `proposed_admin: Address`                                                                  | `()`                             | Requires `actor` authorization and the actor must be the current admin. Only one transfer may be in flight.                                                |
-| `accept_admin_transfer`        | `actor: Address`                                                                                             | `()`                             | Requires `actor` authorization; `actor` must be the proposed admin. Replaces `Config.admin`.                                                               |
-| `cancel_admin_transfer`        | `actor: Address`                                                                                             | `()`                             | Requires `actor` authorization and the actor must be the current admin.                                                                                    |
-| `sweep_expired_admin_transfer` | none                                                                                                         | `bool`                           | Permissionless. Records a lapsed transfer as `Expired`.                                                                                                    |
-| `recover_admin`                | `actor: Address`, `new_admin: Address`                                                                       | `()`                             | Requires `actor` authorization and the `Recovery` role. Restores admin control, moves the old admin's roles to the new admin, and records the takeover.    |
-| `execute_pause`                | `actor: Address`, `scope: String`, `incident_commitment: Option<String>`                                     | `u64` sequence                   | Requires `actor` authorization and the `Pause` role. Records the transition in the pause history.                                                          |
-| `execute_unpause`              | `actor: Address`, `scope: String`                                                                            | `u64` sequence                   | Requires `actor` authorization and the `Pause` role. Records the transition in the pause history.                                                          |
-| `is_paused`                    | `scope: String`                                                                                              | `bool`                           | Read-only scope check.                                                                                                                                     |
-| `propose_upgrade`              | `actor: Address`, `proposal_id: String`, `target_hash: String`, `version: String`, `ttl: u64`                | `()`                             | Requires `actor` authorization and the `Upgrade` role.                                                                                                     |
-| `approve_upgrade`              | `actor: Address`, `proposal_id: String`                                                                      | `u32` approvals                  | Requires `actor` authorization and the `Upgrade` role. One approval per account.                                                                           |
-| `sweep_expired_upgrades`       | none                                                                                                         | `u32` removed                    | Permissionless. Removes expired pending upgrades.                                                                                                          |
-| `get_pending_upgrade`          | `proposal_id: String`                                                                                        | `Option<PendingUpgradeApproval>` | Read-only lookup by proposal id.                                                                                                                           |
-| `get_pending_upgrade_by_hash`  | `target_hash: String`                                                                                        | `Option<PendingUpgradeApproval>` | Read-only lookup by target hash.                                                                                                                           |
-| `get_admin_transfer_history`   | `start_after: Option<u64>`, `limit: Option<u32>`                                                             | `Vec<AdminTransferRecord>`       | Bounded history query, oldest sequence first.                                                                                                              |
-| `get_pause_history`            | `scope: Option<String>`, `start_after: Option<u64>`, `limit: Option<u32>`                                    | `Vec<PauseTransitionRecord>`     | Bounded history query, optionally narrowed to one scope.                                                                                                   |
-| `get_pending_upgrades`         | `start_after: Option<String>`, `limit: Option<u32>`                                                          | `Vec<PendingUpgradeApproval>`    | Bounded query over the pending upgrades that have not expired.                                                                                             |
+| Function                       | Arguments                                                                                                                                | Success value                    | Authorization and behavior                                                                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialize`                   | `admin: Address`, `governance_token: Address`, `voting_period: u64`, `quorum_bps: u32`, `total_supply: i128`, `proposal_threshold: i128` | `()`                             | One-time configuration. Rejects a zero voting period, quorum above 10,000 basis points, non-positive supply, or negative proposal threshold. It does not require address authorization.         |
+| `create_proposal`              | `proposer: Address`, `title: String`, `description: String`, `actions: Vec<String>`                                                      | `u64` proposal ID                | Requires `proposer` authorization and voting power (own balance plus direct delegations) `>= proposal_threshold` when non-zero. IDs start at 1. The title must be non-empty.                    |
+| `create_config_proposal`       | `proposer: Address`, `title: String`, `description: String`, `new_quorum_bps: Option<u32>`, `new_voting_period: Option<u64>`             | `u64` proposal ID                | Rule-change proposal. At least one value set; quorum 1–10,000 bps, period 60s–90 days. Applied on execution to later proposals only; in-flight proposals keep their quorum snapshot and window. |
+| `cast_vote`                    | `proposal_id: u64`, `choice: VoteChoice`, `voter: Address`                                                                               | `()`                             | Requires `voter` authorization. Reads the voter's current governance-token balance and permits one vote per proposal.                                                                           |
+| `cancel_proposal`              | `proposal_id: u64`, `proposer: Address`                                                                                                  | `()`                             | Requires `proposer` authorization. Proposer only, while `Active` and with zero votes; `Cancelled` is terminal.                                                                                  |
+| `get_proposal_quorum`          | `proposal_id: u64`                                                                                                                       | `u32` basis points               | Quorum that applies to the proposal: the snapshot taken when it was created, or the current config for proposals created before snapshots were stored.                                          |
+| `finalize_proposal`            | `proposal_id: u64`                                                                                                                       | `ProposalStatus`                 | Permissionless after the voting window. `votes_for > votes_against` passes; a tie rejects.                                                                                                      |
+| `execute_proposal`             | `proposal_id: u64`, `executor: Address`                                                                                                  | `()`                             | Requires `executor` authorization. The proposal must be passed and participation must meet quorum.                                                                                              |
+| `get_config`                   | none                                                                                                                                     | `Config`                         | Read-only; returns the singleton configuration.                                                                                                                                                 |
+| `get_proposal`                 | `proposal_id: u64`                                                                                                                       | `Proposal`                       | Read-only proposal and live tally lookup.                                                                                                                                                       |
+| `get_vote`                     | `proposal_id: u64`, `voter: Address`                                                                                                     | `Vote`                           | Read-only lookup for one recorded ballot.                                                                                                                                                       |
+| `grant_role`                   | `actor: Address`, `account: Address`, `role: GovernanceRole`                                                                             | `()`                             | Requires `actor` authorization. The admin or an `Upgrade` holder manages operational roles; only the admin grants `Upgrade` or `Recovery`.                                                      |
+| `revoke_role`                  | `actor: Address`, `account: Address`, `role: GovernanceRole`                                                                             | `()`                             | Requires `actor` authorization and the same authority as `grant_role`.                                                                                                                          |
+| `has_role`                     | `account: Address`, `role: GovernanceRole`                                                                                               | `bool`                           | Read-only role lookup.                                                                                                                                                                          |
+| `propose_admin_transfer`       | `actor: Address`, `proposed_admin: Address`                                                                                              | `()`                             | Requires `actor` authorization and the actor must be the current admin. Only one transfer may be in flight.                                                                                     |
+| `accept_admin_transfer`        | `actor: Address`                                                                                                                         | `()`                             | Requires `actor` authorization; `actor` must be the proposed admin. Replaces `Config.admin`.                                                                                                    |
+| `cancel_admin_transfer`        | `actor: Address`                                                                                                                         | `()`                             | Requires `actor` authorization and the actor must be the current admin.                                                                                                                         |
+| `sweep_expired_admin_transfer` | none                                                                                                                                     | `bool`                           | Permissionless. Records a lapsed transfer as `Expired`.                                                                                                                                         |
+| `recover_admin`                | `actor: Address`, `new_admin: Address`                                                                                                   | `()`                             | Requires `actor` authorization and the `Recovery` role. Restores admin control, moves the old admin's roles to the new admin, and records the takeover.                                         |
+| `execute_pause`                | `actor: Address`, `scope: String`, `incident_commitment: Option<String>`                                                                 | `u64` sequence                   | Requires `actor` authorization and the `Pause` role. Records the transition in the pause history.                                                                                               |
+| `execute_unpause`              | `actor: Address`, `scope: String`                                                                                                        | `u64` sequence                   | Requires `actor` authorization and the `Pause` role. Records the transition in the pause history.                                                                                               |
+| `is_paused`                    | `scope: String`                                                                                                                          | `bool`                           | Read-only scope check.                                                                                                                                                                          |
+| `propose_upgrade`              | `actor: Address`, `proposal_id: String`, `target_hash: String`, `version: String`, `ttl: u64`                                            | `()`                             | Requires `actor` authorization and the `Upgrade` role.                                                                                                                                          |
+| `approve_upgrade`              | `actor: Address`, `proposal_id: String`                                                                                                  | `u32` approvals                  | Requires `actor` authorization and the `Upgrade` role. One approval per account.                                                                                                                |
+| `sweep_expired_upgrades`       | none                                                                                                                                     | `u32` removed                    | Permissionless. Removes expired pending upgrades.                                                                                                                                               |
+| `get_pending_upgrade`          | `proposal_id: String`                                                                                                                    | `Option<PendingUpgradeApproval>` | Read-only lookup by proposal id.                                                                                                                                                                |
+| `get_pending_upgrade_by_hash`  | `target_hash: String`                                                                                                                    | `Option<PendingUpgradeApproval>` | Read-only lookup by target hash.                                                                                                                                                                |
+| `get_admin_transfer_history`   | `start_after: Option<u64>`, `limit: Option<u32>`                                                                                         | `Vec<AdminTransferRecord>`       | Bounded history query, oldest sequence first.                                                                                                                                                   |
+| `get_pause_history`            | `scope: Option<String>`, `start_after: Option<u64>`, `limit: Option<u32>`                                                                | `Vec<PauseTransitionRecord>`     | Bounded history query, optionally narrowed to one scope.                                                                                                                                        |
+| `get_pending_upgrades`         | `start_after: Option<String>`, `limit: Option<u32>`                                                                                      | `Vec<PendingUpgradeApproval>`    | Bounded query over the pending upgrades that have not expired.                                                                                                                                  |
+| `get_max_delegators`           | none                                                                                                                                     | `u32`                            | Read-only; returns the per-delegatee delegator cap (defaults to `50`).                                                                                                                          |
+| `set_max_delegators`           | `actor: Address`, `max_delegators: u32`                                                                                                  | `()`                             | Requires admin authorization. Rejects `0` with `InvalidInput`.                                                                                                                                  |
 
 ### Contract types
 
@@ -63,7 +68,8 @@ Config {
   governance_token: Address,
   voting_period: u64,
   quorum_bps: u32,
-  total_supply: i128
+  total_supply: i128,
+  proposal_threshold: i128
 }
 
 Proposal {
@@ -131,34 +137,36 @@ automatically change when tokens are minted or burned.
 
 ### Errors
 
-| Code | Name                      | Meaning                                                             |
-| ---- | ------------------------- | ------------------------------------------------------------------- |
-| 1    | `AlreadyInitialized`      | Configuration already exists.                                       |
-| 2    | `NotInitialized`          | Configuration is required for the requested operation.              |
-| 3    | `InvalidInput`            | Initialization values or proposal title are invalid.                |
-| 4    | `ProposalNotFound`        | The proposal or requested vote does not exist.                      |
-| 5    | `ProposalNotActive`       | The proposal can no longer accept votes or be finalized.            |
-| 6    | `VotingPeriodEnded`       | Voting has closed, or finalization was attempted before it closed.  |
-| 7    | `AlreadyVoted`            | The address already voted on this proposal.                         |
-| 8    | `NoVotingPower`           | The voter's current token balance is not positive.                  |
-| 9    | `Overflow`                | Checked counter, timestamp, tally, or quorum arithmetic overflowed. |
-| 10   | `InsufficientQuorum`      | Participation is below the configured threshold.                    |
-| 11   | `ProposalExecutionFailed` | The proposal is not in `Passed` state.                              |
-| 12   | `CannotDelegateToSelf`    | An account tries to delegate to itself.                             |
-| 13   | `InvalidDelegation`       | A delegation would create a chain or cycle.                         |
-| 14   | `VotingPowerDelegated`    | A delegator tries to vote before revoking.                          |
-| 15   | `NoDelegation`            | An account tries to revoke when it has no delegation.               |
-| 16   | `Unauthorized`            | The account lacks the governance role the operation requires.       |
-| 17   | `RoleAlreadyAssigned`     | The account already holds the role.                                 |
-| 18   | `RoleNotAssigned`         | The account does not hold the role that was to be revoked.          |
-| 19   | `AdminTransferNotFound`   | No admin transfer is pending.                                       |
-| 20   | `AdminTransferPending`    | An admin transfer is already pending.                               |
-| 21   | `AdminTransferExpired`    | The pending admin transfer expired.                                 |
-| 22   | `UpgradeNotFound`         | The referenced pending upgrade does not exist.                      |
-| 23   | `UpgradeAlreadyApproved`  | The account already approved this pending upgrade.                  |
-| 24   | `UpgradeExpired`          | The pending upgrade expired.                                        |
-| 25   | `ProtocolPaused`          | The operation is blocked by an active scoped pause.                 |
-| 26   | `UpgradeAlreadyPending`   | A pending upgrade already exists for this proposal id.              |
+| Code | Name                      | Meaning                                                                             |
+| ---- | ------------------------- | ----------------------------------------------------------------------------------- |
+| 1    | `AlreadyInitialized`      | Configuration already exists.                                                       |
+| 2    | `NotInitialized`          | Configuration is required for the requested operation.                              |
+| 3    | `InvalidInput`            | Initialization values or proposal title are invalid.                                |
+| 4    | `ProposalNotFound`        | The proposal or requested vote does not exist.                                      |
+| 5    | `ProposalNotActive`       | The proposal can no longer accept votes or be finalized.                            |
+| 6    | `VotingPeriodEnded`       | Voting has closed, or finalization was attempted before it closed.                  |
+| 7    | `AlreadyVoted`            | The address already voted on this proposal.                                         |
+| 8    | `NoVotingPower`           | The voter's current token balance is not positive.                                  |
+| 9    | `Overflow`                | Checked counter, timestamp, tally, or quorum arithmetic overflowed.                 |
+| 10   | `InsufficientQuorum`      | Participation is below the configured threshold.                                    |
+| 11   | `ProposalExecutionFailed` | The proposal is not in `Passed` state.                                              |
+| 12   | `CannotDelegateToSelf`    | An account tries to delegate to itself.                                             |
+| 13   | `InvalidDelegation`       | A delegation would create a chain or cycle.                                         |
+| 14   | `VotingPowerDelegated`    | A delegator tries to vote before revoking.                                          |
+| 15   | `NoDelegation`            | An account tries to revoke when it has no delegation.                               |
+| 16   | `Unauthorized`            | The account lacks the governance role the operation requires.                       |
+| 17   | `RoleAlreadyAssigned`     | The account already holds the role.                                                 |
+| 18   | `RoleNotAssigned`         | The account does not hold the role that was to be revoked.                          |
+| 19   | `AdminTransferNotFound`   | No admin transfer is pending.                                                       |
+| 20   | `AdminTransferPending`    | An admin transfer is already pending.                                               |
+| 21   | `AdminTransferExpired`    | The pending admin transfer expired.                                                 |
+| 22   | `UpgradeNotFound`         | The referenced pending upgrade does not exist.                                      |
+| 23   | `UpgradeAlreadyApproved`  | The account already approved this pending upgrade.                                  |
+| 24   | `UpgradeExpired`          | The pending upgrade expired.                                                        |
+| 25   | `ProtocolPaused`          | The operation is blocked by an active scoped pause.                                 |
+| 26   | `UpgradeAlreadyPending`   | A pending upgrade already exists for this proposal id.                              |
+| 27   | `BelowProposalThreshold`  | Proposer voting power (including direct delegations) is below `proposal_threshold`. |
+| 28   | `TooManyDelegators`       | Delegatee has reached the configured maximum number of delegators.                  |
 
 ### Proposal lifecycle and delegation events
 
@@ -174,6 +182,19 @@ Soroban `Map<Symbol, Val>` keyed by field name.
 | `ProposalFinalizedEvent`      | `("prop_fin", proposal_id: u64)`                           | `status: ProposalStatus`, `votes_for: i128`, `votes_against: i128` | `finalize_proposal` | Voting window closed; `status` is `Passed` or `Rejected` (ties resolve `Rejected`). |
 | `VotingPowerDelegatedEvent`   | `("delegated", delegator: Address)`                        | `delegatee: Address`                                               | `delegate`          | Delegation set or changed; no event is emitted if `delegatee` is unchanged.         |
 | `VotingPowerUndelegatedEvent` | `("undel", delegator: Address, former_delegatee: Address)` | `{}` (empty map)                                                   | `undelegate`        | Active delegation revoked.                                                          |
+
+### Delegation cap and measured vote cost
+
+`delegate` enforces a configurable cap on direct delegators per delegatee
+(`DEFAULT_MAX_DELEGATORS = 50`), adjustable by the admin via
+`set_max_delegators`. At the default cap of 50 delegators, `cast_vote` was
+measured in the Soroban test host at:
+
+- **CPU instructions:** `11,106,025` (~11.1% of the 100M per-transaction limit)
+- **Memory:** `2,737,481` bytes (~6.5% of the 40 MiB per-transaction limit)
+
+This leaves substantial headroom for future contract logic and network cost
+changes while bounding worst-case vote execution cost.
 
 ### Execution events
 
@@ -257,7 +278,8 @@ not put secret keys in source control or command history.
      --governance_token "$TOKEN_CONTRACT_ID" \
      --voting_period 86400 \
      --quorum_bps 5000 \
-     --total_supply 1000000000
+     --total_supply 1000000000 \
+     --proposal_threshold 1000
    ```
 
    Initialization is a first-writer operation and currently has no

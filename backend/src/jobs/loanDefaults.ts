@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { PoolClient } from 'pg';
 import { calculateReputationScore } from '../services/reputation';
+import { recordAudit } from '../api/utils/audit';
 
 export interface DefaultedLoanResult {
   id: string;
@@ -70,6 +71,20 @@ export async function detectLoanDefaults(): Promise<DefaultedLoanResult[]> {
       // Recompute from the loan rows (this loan is now `defaulted` inside the
       // same transaction) using the single shared reputation formula.
       await calculateReputationScore(client, loan.community_id, loan.borrower_address);
+
+      await recordAudit(
+        null,
+        {
+          action: 'loan.defaulted',
+          resourceType: 'loan',
+          resourceId: loan.id,
+          communityId: loan.community_id,
+          actor: null,
+          before: { status: 'active' },
+          after: { status: 'defaulted', borrower: loan.borrower_address, autoDetected: true },
+        },
+        client
+      );
 
       return rows[0];
     });

@@ -70,6 +70,7 @@ describe('useMemberships', () => {
           communityId: communityOne.id,
           communityName: communityOne.name,
           assetCode: communityOne.asset_code,
+          assetIssuer: communityOne.asset_issuer,
           role: 'treasurer',
           joinedAt: '2026-02-01T00:00:00.000Z',
         },
