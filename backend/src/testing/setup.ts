@@ -66,6 +66,3 @@ export async function setupTestDatabase(options: SetupOptions = {}): Promise<Set
     }
   }
 }
-
-export const setup = setupTestDatabase;
-export default setupTestDatabase;

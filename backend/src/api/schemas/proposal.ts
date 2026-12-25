@@ -78,10 +78,6 @@ export const communityIdParamsSchema = z.object({
 
 export type CommunityIdParams = z.infer<typeof communityIdParamsSchema>;
 
-export const proposalDetailParamsSchema = proposalIdParamsSchema;
-
-export type ProposalDetailParams = z.infer<typeof proposalDetailParamsSchema>;
-
 const base64Pattern = /^[A-Za-z0-9+/]+={0,2}$/;
 
 export const submitVoteSchema = z.object({
