@@ -40,3 +40,9 @@ export const buildTrustlineFlagsSchema = z.object({
   authorizedToMaintainLiabilities: z.boolean().optional(),
   clawbackEnabled: z.boolean().optional(),
 });
+
+export const buildSponsoredTrustlineSchema = buildTrustlineSchema.extend({
+  communityId: z.string().uuid('communityId must be a valid UUID'),
+});
+
+export type BuildSponsoredTrustlineInput = z.infer<typeof buildSponsoredTrustlineSchema>;

@@ -52,7 +52,7 @@
 .score {
   font-weight: 700;
   font-size: 0.9375rem;
-  color: var(--color-secondary);
+  color: var(--color-secondary-text);
   min-width: 2rem;
   text-align: right;
 }

@@ -109,6 +109,7 @@ export function CostComparator() {
         table that scrolls keeps them. `tabIndex` makes the scroll region
         reachable without a pointer.
       */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard-reachable */}
       <div className={styles.tableScroll} tabIndex={0} role="group" aria-labelledby={captionId}>
         <table className={styles.table}>
           <caption id={captionId} className="sr-only">

@@ -1,0 +1,106 @@
+{
+  "common": {
+    "retry": "Reintentar",
+    "loading": "Cargando…",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "close": "Cerrar",
+    "language": "Idioma",
+    "connectWallet": "Conectar billetera",
+    "disconnectWallet": "Desconectar billetera",
+    "walletNotConnected": "No hay ninguna billetera conectada"
+  },
+  "nav": {
+    "dashboard": "Panel",
+    "communities": "Comunidades",
+    "profile": "Perfil"
+  },
+  "dashboard": {
+    "title": "Panel",
+    "subtitle": "Tus comunidades, saldos, préstamos y reputación.",
+    "recentTransactions": "Transacciones recientes",
+    "noTransactions": "Todavía no hay transacciones"
+  },
+  "transactions": {
+    "live": "En directo",
+    "connecting": "Conectando…",
+    "reconnecting": "Reconectando…",
+    "offline": "Sin conexión",
+    "newPayment": "Nuevo pago de {amount} {asset}",
+    "received": "Recibido",
+    "sent": "Enviado"
+  },
+  "profile": {
+    "title": "Tu perfil",
+    "balances": "Saldos",
+    "communities": "Tus comunidades",
+    "loadingBalances": "Cargando saldos",
+    "loadingCommunities": "Cargando tus comunidades",
+    "emptyCommunities": "Todavía no hay comunidades"
+  },
+  "errors": {
+    "generic": "Algo salió mal. Inténtalo de nuevo.",
+    "network": "No se puede conectar con la API de CoopLumen. Comprueba tu conexión e inténtalo de nuevo."
+  },
+  "membership": {
+    "requestTitle": "Unirse a esta comunidad",
+    "messageLabel": "Mensaje (opcional)",
+    "messagePlaceholder": "Cuéntales a los administradores por qué quieres unirte…",
+    "requestButton": "Solicitar unirse",
+    "submitting": "Enviando solicitud…",
+    "statusPending": "Tu solicitud para unirte está pendiente de revisión.",
+    "statusApproved": "Tu solicitud para unirte fue aprobada.",
+    "statusDeclined": "Tu solicitud para unirte fue rechazada.",
+    "requestError": "No se pudo enviar la solicitud para unirte.",
+    "queueTitle": "Solicitudes pendientes",
+    "queueLoading": "Cargando solicitudes…",
+    "queueEmpty": "No hay solicitudes pendientes.",
+    "queueError": "No se pudieron cargar las solicitudes.",
+    "approve": "Aprobar",
+    "approving": "Aprobando…",
+    "decline": "Rechazar",
+    "declining": "Rechazando…",
+    "declineReasonLabel": "Motivo del rechazo",
+    "declineReasonPlaceholder": "Indica un motivo breve…",
+    "declineReasonRequired": "Introduce un motivo antes de rechazar.",
+    "approvedFeedback": "Solicitud aprobada y miembro añadido.",
+    "declinedFeedback": "Solicitud rechazada.",
+    "actionError": "No se pudo actualizar la solicitud."
+  },
+  "communitySettings": {
+    "title": "Configuración de la comunidad",
+    "subtitle": "Límites de préstamo, política de invitaciones y umbrales de aprobación de esta comunidad.",
+    "backToCommunity": "Volver a la comunidad",
+    "loading": "Cargando la configuración de la comunidad…",
+    "loadError": "No se pudo cargar la configuración de la comunidad.",
+    "adminOnlyTitle": "Solo administradores",
+    "adminOnly": "Solo los administradores de la comunidad pueden ver o cambiar esta configuración.",
+    "connectWallet": "Conecta tu billetera para gestionar la configuración de la comunidad.",
+    "optionalHint": "Déjalo en blanco para usar el valor predeterminado de la plataforma.",
+    "ltvLimit": "Límite de préstamo sobre garantía",
+    "ltvLimitHelp": "Préstamo máximo como proporción de la garantía del prestatario, de 0 a 1.",
+    "inviteMode": "Enlaces de invitación",
+    "inviteModeHelp": "Si quien usa un enlace de invitación se une al instante o solicita aprobación.",
+    "inviteModeDefault": "Predeterminado de la plataforma",
+    "inviteModeOpen": "Unirse de inmediato",
+    "inviteModeRequest": "Requerir aprobación del administrador",
+    "threshold": "Umbral de aprobación multifirma",
+    "thresholdHelp": "Aprobaciones necesarias antes de ejecutar una solicitud multifirma (de 1 a 20).",
+    "loanLimit": "Límite de préstamo",
+    "loanLimitHelp": "Importe máximo que un miembro puede pedir prestado en un solo préstamo.",
+    "quorum": "Quórum de votación",
+    "quorumHelp": "Proporción de miembros que debe votar para que una propuesta cuente, de 0 a 1.",
+    "votingPeriodDays": "Periodo de votación (días)",
+    "votingPeriodDaysHelp": "Cuánto tiempo permanece abierta una propuesta a votos (de 1 a 365).",
+    "save": "Guardar configuración",
+    "saving": "Guardando…",
+    "saved": "Configuración guardada.",
+    "saveError": "No se pudo guardar la configuración. Inténtalo de nuevo.",
+    "errors": {
+      "number": "Introduce un número.",
+      "whole": "Introduce un número entero.",
+      "range": "Introduce un valor entre {min} y {max}.",
+      "min": "Introduce un valor de al menos {min}."
+    }
+  }
+}

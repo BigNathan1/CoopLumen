@@ -1,7 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { z } from 'zod';
-import { buildUnsignedIssueAsset, getAssetHolders, getTotalSupply } from '../../contracts/assets';
+import { getLastTrade, getOrderBook } from '../../contracts/dex';
+import {
+  buildUnsignedIssueAsset,
+  buildUnsignedSetHomeDomain,
+  getAssetHolders,
+  getTotalSupply,
+} from '../../contracts/assets';
 import { buildUnsignedTrustline } from '../../contracts/trustlines';
 import { buildBatchPayment } from '../../contracts/batchPayments';
 import { buildUnsignedPayment, submitSignedXdr } from '../../contracts/transactions';
@@ -14,11 +20,13 @@ import {
   buildAirdropSchema,
   buildBurnTokenSchema,
   buildIssueTokenSchema,
+  buildSetHomeDomainSchema,
   buildTrustlineTokenSchema,
   submitTokenXdrSchema,
   adminTokensQuerySchema,
 } from '../schemas/token';
 import { isValidStellarPublicKey } from '../utils/stellar';
+import { recordAudit } from '../utils/audit';
 import { mapHorizonError } from '../utils/horizonError';
 import { parsePagination, pageMeta, parseSort } from '../utils/http';
 import {
@@ -29,6 +37,7 @@ import {
   UNVERIFIED_DAILY_LIMIT,
 } from '../../services/compliance';
 import type { TransferReservation } from '../../services/compliance';
+import { logPaymentSent } from '../../services/transactionLog';
 import { logger } from '../../utils/logger';
 import {
   getNativeBalance,
@@ -169,6 +178,7 @@ tokenRouter.post(
         amount,
         authRequired,
         authRevocable,
+        homeDomain,
         memo,
       } = req.body as {
         issuerPublicKey: string;
@@ -177,6 +187,7 @@ tokenRouter.post(
         amount: string;
         authRequired?: boolean;
         authRevocable?: boolean;
+        homeDomain?: string;
         memo?: string;
       };
 
@@ -187,11 +198,70 @@ tokenRouter.post(
         amount,
         ...(authRequired !== undefined && { authRequired }),
         ...(authRevocable !== undefined && { authRevocable }),
+        ...(homeDomain !== undefined && { homeDomain }),
         memo,
+      });
+
+      // The issuer account is the community's treasury or token issuer; the
+      // role check above already resolved the same community the same way.
+      const [issuerCommunity] =
+        (await db.query<{ id: string }>(
+          `SELECT id FROM communities
+            WHERE (issuer_public_key = $1 OR asset_issuer = $1) AND deleted_at IS NULL`,
+          [issuerPublicKey]
+        )) ?? [];
+      await recordAudit(req, {
+        action: 'token.issue_built',
+        resourceType: 'token',
+        resourceId: `${assetCode}:${issuerPublicKey}`,
+        communityId: issuerCommunity?.id ?? null,
+        after: { assetCode, amount, distributorPublicKey },
       });
 
       res.status(200).json({ data: { xdr } });
     } catch (err) {
+      if ((err as { status?: number }).status === 400) {
+        res.status(400).json({ data: null, error: (err as Error).message });
+        return;
+      }
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/tokens/build-home-domain
+ * Builds an unsigned setOptions transaction setting `home_domain` on an
+ * already-issued token's issuer account, for client-side signing.
+ */
+tokenRouter.post(
+  '/build-home-domain',
+  requireAuth,
+  validateBody(buildSetHomeDomainSchema),
+  requireRole(['admin', 'treasurer']),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { issuerPublicKey, homeDomain } = req.body as {
+        issuerPublicKey: string;
+        homeDomain?: string;
+      };
+
+      const result = await buildUnsignedSetHomeDomain({
+        issuerPublicKey,
+        ...(homeDomain !== undefined && { homeDomain }),
+      });
+
+      res.status(200).json({ data: result });
+    } catch (err) {
+      if ((err as { status?: number }).status === 400) {
+        res.status(400).json({ data: null, error: (err as Error).message });
+        return;
+      }
       if ((err as { response?: unknown }).response) {
         const mapped = mapHorizonError(err);
         res.status(mapped.status).json({ data: null, error: mapped.message });
@@ -260,6 +330,21 @@ tokenRouter.post(
         assetCode,
         assetIssuer,
         amount,
+      });
+
+      const [burnCommunity] =
+        (await db.query<{ id: string }>(
+          `SELECT id FROM communities
+            WHERE asset_code = $1 AND asset_issuer = $2 AND deleted_at IS NULL`,
+          [assetCode, assetIssuer]
+        )) ?? [];
+      await recordAudit(req, {
+        action: 'token.burn_built',
+        resourceType: 'token',
+        resourceId: `${assetCode}:${assetIssuer}`,
+        communityId: burnCommunity?.id ?? null,
+        actor: req.auth?.address ?? holderPublicKey,
+        after: { assetCode, amount, holderPublicKey },
       });
 
       res.status(200).json({ data: { xdr } });
@@ -334,6 +419,15 @@ tokenRouter.post(
           amount,
         })),
         memo,
+      });
+
+      await recordAudit(req, {
+        action: 'token.airdrop_built',
+        resourceType: 'token',
+        resourceId: `${community.asset_code}:${community.asset_issuer}`,
+        communityId,
+        actor: req.auth?.address ?? issuerPublicKey,
+        after: { assetCode: community.asset_code, amount, recipientCount: members.length },
       });
 
       res.status(200).json({ data: { xdr, recipientCount: members.length, amount } });
@@ -486,6 +580,23 @@ tokenRouter.post('/transfer', async (req: Request, res: Response): Promise<void>
         });
       }
     }
+    // The payment is already on the ledger, so a failed audit write must not
+    // turn the response into an error the client would retry.
+    try {
+      await logPaymentSent({
+        txHash: result.hash,
+        senderAddress: sourcePublicKey,
+        destinationAddress: payment.destination,
+        assetCode: payment.asset.isNative() ? 'XLM' : payment.asset.code,
+        assetIssuer: payment.asset.isNative() ? null : payment.asset.issuer,
+        amount: payment.amount,
+      });
+    } catch (error) {
+      logger.error('Failed to log payment_sent event', {
+        txHash: result.hash,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     await invalidateBalanceCache([sourcePublicKey, getTransactionDestination(transaction)]);
     res.status(200).json({ data: { txHash: result.hash } });
   } catch (error) {
@@ -580,6 +691,67 @@ tokenRouter.get('/:communityId', async (req: Request, res: Response, next: NextF
     next(err);
   }
 });
+
+/**
+ * GET /api/v1/tokens/orderbook/:assetCode/:issuer
+ * Returns the top 5 bids/asks, spread, and most recent trade against native XLM.
+ */
+tokenRouter.get(
+  '/orderbook/:assetCode/:issuer',
+  async (req: Request, res: Response, next: NextFunction) => {
+    const parsed = tokenParamsSchema.safeParse(req.params);
+    if (!parsed.success) {
+      res.status(400).json({
+        data: null,
+        error: 'Invalid request parameters',
+        meta: {
+          errors: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+      });
+      return;
+    }
+
+    const { assetCode, issuer } = parsed.data;
+    try {
+      const [book, lastTrade] = await Promise.all([
+        getOrderBook({ code: assetCode, issuer }, { code: 'XLM' }),
+        getLastTrade({ code: assetCode, issuer }, { code: 'XLM' }).catch(() => null),
+      ]);
+
+      const bids = (book.bids ?? []).slice(0, 5);
+      const asks = (book.asks ?? []).slice(0, 5);
+      const bestBid = bids[0]?.price ?? null;
+      const bestAsk = asks[0]?.price ?? null;
+      const spread =
+        bestBid !== null && bestAsk !== null
+          ? (Number(bestAsk) - Number(bestBid)).toFixed(7)
+          : null;
+
+      res.status(200).json({
+        data: {
+          assetCode,
+          issuer,
+          bestBid,
+          bestAsk,
+          spread,
+          lastTrade,
+          bids,
+          asks,
+        },
+      });
+    } catch (err) {
+      if ((err as { response?: unknown }).response) {
+        const mapped = mapHorizonError(err);
+        res.status(mapped.status).json({ data: null, error: mapped.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
 
 /**
  * GET /api/v1/tokens/holders/:assetCode/:issuer

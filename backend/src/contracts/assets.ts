@@ -30,6 +30,34 @@ function resolveIssuerFlags(authRequired?: boolean, authRevocable?: boolean): Au
   return flags > 0 ? (flags as AuthFlag) : undefined;
 }
 
+/** Stellar's protocol maximum length for an account `home_domain`. */
+const MAX_HOME_DOMAIN_LENGTH = 32;
+
+const HOME_DOMAIN_PATTERN = /^[A-Za-z0-9.-]+$/;
+
+/**
+ * Resolves the issuer `home_domain` from an explicit argument or the
+ * `STELLAR_HOME_DOMAIN` environment variable. Returns `undefined` when neither
+ * is configured. Rejects schemes, whitespace, or values exceeding 32 bytes so
+ * invalid values fail fast with a clear 400 error instead of `op_invalid_home_domain`.
+ */
+export function resolveHomeDomain(
+  explicit?: string,
+  operation = 'setHomeDomain'
+): string | undefined {
+  const raw = explicit !== undefined ? explicit.trim() : process.env.STELLAR_HOME_DOMAIN?.trim();
+  if (!raw) return undefined;
+
+  if (Buffer.byteLength(raw, 'utf8') > MAX_HOME_DOMAIN_LENGTH || !HOME_DOMAIN_PATTERN.test(raw)) {
+    throw invalidInput(
+      operation,
+      `homeDomain must be a hostname of at most ${MAX_HOME_DOMAIN_LENGTH} ASCII characters (no scheme or path).`
+    );
+  }
+
+  return raw;
+}
+
 export interface IssueAssetParams {
   issuerSecret: string;
   assetCode: string;
@@ -37,6 +65,7 @@ export interface IssueAssetParams {
   amount: string;
   authRequired?: boolean;
   authRevocable?: boolean;
+  homeDomain?: string;
   memo?: MemoInput;
   timeBounds?: TimeBoundsInput;
 }
@@ -99,11 +128,20 @@ function parseIssueAssetParams(params: IssueAssetParams): Keypair {
  */
 export async function issueAsset(params: IssueAssetParams): Promise<string> {
   const operation = 'issueAsset';
-  const { assetCode, distributorPublicKey, amount, authRequired, authRevocable, memo, timeBounds } =
-    params;
+  const {
+    assetCode,
+    distributorPublicKey,
+    amount,
+    authRequired,
+    authRevocable,
+    homeDomain,
+    memo,
+    timeBounds,
+  } = params;
 
   const issuerKeypair = parseIssueAssetParams(params);
   const setFlags = resolveIssuerFlags(authRequired, authRevocable);
+  const resolvedHomeDomain = resolveHomeDomain(homeDomain, operation);
   const issuerPublicKey = issuerKeypair.publicKey();
   const logContext = {
     operation,
@@ -111,6 +149,7 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
     issuerPublicKey,
     distributorPublicKey,
     amount,
+    hasHomeDomain: resolvedHomeDomain !== undefined,
     hasMemo: memo !== undefined,
   };
 
@@ -141,6 +180,10 @@ export async function issueAsset(params: IssueAssetParams): Promise<string> {
 
       if (setFlags !== undefined) {
         txBuilder.addOperation(Operation.setOptions({ setFlags }));
+      }
+
+      if (resolvedHomeDomain) {
+        txBuilder.addOperation(Operation.setOptions({ homeDomain: resolvedHomeDomain }));
       }
 
       txBuilder.addOperation(
@@ -187,17 +230,18 @@ export interface BuildUnsignedIssueAssetParams {
   amount: string;
   authRequired?: boolean;
   authRevocable?: boolean;
+  homeDomain?: string;
   memo?: MemoInput;
 }
 
 /**
  * Builds an unsigned XDR transaction for issuing a community token, for
  * client-side signing via Freighter. Mirrors issueAsset's transaction shape —
- * optionally enabling `AUTH_REQUIRED`/`AUTH_REVOCABLE` via `setOptions` and
- * sending newly-issued supply from the issuer to the distributor — but takes
- * the issuer's public key instead of its secret, so the secret never reaches
- * the server. Sign the returned XDR with the issuer's wallet and submit it
- * through POST /api/v1/tokens/submit.
+ * optionally enabling `AUTH_REQUIRED`/`AUTH_REVOCABLE` and setting
+ * `home_domain` via `setOptions`, and sending newly-issued supply from the
+ * issuer to the distributor — but takes the issuer's public key instead of its
+ * secret, so the secret never reaches the server. Sign the returned XDR with
+ * the issuer's wallet and submit it through POST /api/v1/tokens/submit.
  */
 export async function buildUnsignedIssueAsset(
   params: BuildUnsignedIssueAssetParams
@@ -209,9 +253,11 @@ export async function buildUnsignedIssueAsset(
     amount,
     authRequired,
     authRevocable,
+    homeDomain,
     memo,
   } = params;
   const setFlags = resolveIssuerFlags(authRequired, authRevocable);
+  const resolvedHomeDomain = resolveHomeDomain(homeDomain, 'buildUnsignedIssueAsset');
 
   const network = StellarService.getNetwork();
   const account = await StellarService.loadAccount(issuerPublicKey);
@@ -224,6 +270,10 @@ export async function buildUnsignedIssueAsset(
 
   if (setFlags !== undefined) {
     txBuilder.addOperation(Operation.setOptions({ setFlags }));
+  }
+
+  if (resolvedHomeDomain) {
+    txBuilder.addOperation(Operation.setOptions({ homeDomain: resolvedHomeDomain }));
   }
 
   txBuilder.addOperation(
@@ -240,6 +290,44 @@ export async function buildUnsignedIssueAsset(
   }
 
   return txBuilder.setTimeout(30).build().toXDR();
+}
+
+export interface BuildUnsignedSetHomeDomainParams {
+  issuerPublicKey: string;
+  homeDomain?: string;
+}
+
+/**
+ * Builds an unsigned `setOptions` transaction to set or update the `home_domain`
+ * on an already-issued token's issuer account, for client-side signing.
+ */
+export async function buildUnsignedSetHomeDomain(
+  params: BuildUnsignedSetHomeDomainParams
+): Promise<{ xdr: string; homeDomain: string }> {
+  const operation = 'buildUnsignedSetHomeDomain';
+  assertPublicKey(operation, 'issuerPublicKey', params.issuerPublicKey);
+  const homeDomain = resolveHomeDomain(params.homeDomain, operation);
+
+  if (!homeDomain) {
+    throw invalidInput(
+      operation,
+      'homeDomain is required (provide it in the request body or set STELLAR_HOME_DOMAIN).'
+    );
+  }
+
+  const network = StellarService.getNetwork();
+  const account = await StellarService.loadAccount(params.issuerPublicKey);
+
+  const xdr = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: network,
+  })
+    .addOperation(Operation.setOptions({ homeDomain }))
+    .setTimeout(30)
+    .build()
+    .toXDR();
+
+  return { xdr, homeDomain };
 }
 
 /**

@@ -34,6 +34,25 @@ export interface BuildUnsignedTrustlineParams {
   limit?: string;
 }
 
+/** Stellar reserves 0.5 XLM per trustline subentry (CAP-33). */
+export const SPONSORED_TRUSTLINE_RESERVE_XLM = '0.5000000';
+
+export interface BuildSponsoredTrustlineParams {
+  /** Member account that will hold the new trustline. */
+  accountPublicKey: string;
+  /** Secret seed of the community sponsor account paying the fee and 0.5 XLM reserve. */
+  sponsorSecret: string;
+  assetCode: string;
+  assetIssuer: string;
+  limit?: string;
+}
+
+export interface SponsoredTrustlineResult {
+  xdr: string;
+  sponsorPublicKey: string;
+  reserveXlm: string;
+}
+
 export interface RevokeTrustlineParams {
   accountSecret: string;
   assetCode: string;
@@ -197,6 +216,56 @@ export async function buildUnsignedTrustline(
     .build();
 
   return tx.toXDR();
+}
+
+/**
+ * Builds a CAP-33 sponsored-reserve trustline transaction so a member with no
+ * XLM can open a community token trustline. The sponsor account pays both the
+ * transaction fee and the 0.5 XLM base reserve, signs first, and returns the
+ * partially signed XDR for the member's wallet to co-sign and submit.
+ */
+export async function buildSponsoredTrustline(
+  params: BuildSponsoredTrustlineParams
+): Promise<SponsoredTrustlineResult> {
+  const { accountPublicKey, sponsorSecret, assetCode, assetIssuer, limit } = params;
+
+  const network = StellarService.getNetwork();
+  const sponsorKeypair = Keypair.fromSecret(sponsorSecret);
+  const sponsorPublicKey = sponsorKeypair.publicKey();
+  const sponsorAccount = await StellarService.loadAccount(sponsorPublicKey);
+  const asset = new Asset(assetCode, assetIssuer);
+
+  const tx = new TransactionBuilder(sponsorAccount, {
+    fee: BASE_FEE,
+    networkPassphrase: network,
+  })
+    .addOperation(
+      Operation.beginSponsoringFutureReserves({
+        sponsoredId: accountPublicKey,
+      })
+    )
+    .addOperation(
+      Operation.changeTrust({
+        asset,
+        source: accountPublicKey,
+        ...(limit !== undefined && { limit }),
+      })
+    )
+    .addOperation(
+      Operation.endSponsoringFutureReserves({
+        source: accountPublicKey,
+      })
+    )
+    .setTimeout(TRUSTLINE_TIMEOUT_SECONDS)
+    .build();
+
+  tx.sign(sponsorKeypair);
+
+  return {
+    xdr: tx.toXDR(),
+    sponsorPublicKey,
+    reserveXlm: SPONSORED_TRUSTLINE_RESERVE_XLM,
+  };
 }
 
 /**

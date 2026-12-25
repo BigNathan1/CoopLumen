@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { mutate } from 'swr';
 import { api, getBaseUrl } from '@/lib/api';
+import { assertWalletNetwork } from '@/lib/walletNetwork';
 
 export interface IssueTokenInput {
   issuerPublicKey: string;
@@ -24,8 +25,9 @@ export function useIssueToken() {
     try {
       const { communityId, ...buildInput } = input;
       const { xdr } = await api.post<{ xdr: string }>('/api/v1/tokens/build-issue', buildInput);
-      const { signTransaction } = await import('@stellar/freighter-api');
-      const { signedTxXdr, error } = await signTransaction(xdr);
+      const { signTransaction, getNetworkDetails } = await import('@stellar/freighter-api');
+      const networkPassphrase = await assertWalletNetwork(getNetworkDetails);
+      const { signedTxXdr, error } = await signTransaction(xdr, { networkPassphrase });
       if (error) {
         throw new Error(error.message);
       }

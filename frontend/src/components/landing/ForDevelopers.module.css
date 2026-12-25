@@ -47,7 +47,7 @@
 
 .codeFile {
   margin-left: auto;
-  color: rgb(255 255 255 / 45%);
+  color: rgb(255 255 255 / 60%);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.7rem;
 }
@@ -161,7 +161,7 @@
 }
 
 .endpointPath {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.82rem;
   font-weight: 600;

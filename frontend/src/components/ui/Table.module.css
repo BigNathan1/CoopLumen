@@ -26,7 +26,7 @@
 }
 
 .th[data-active] {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .thContent {
@@ -50,7 +50,7 @@
 }
 
 .sortButton:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .sortButton:focus-visible {
