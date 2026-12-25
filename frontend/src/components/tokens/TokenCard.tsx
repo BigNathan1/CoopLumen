@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useTokenSupply, type Token } from '@/hooks/useTokens';
-import { TokenHolders } from './TokenHolders';
-import { truncateAddress } from '@/lib/format';
-import styles from './TokenCard.module.css';
-import { sanitizeUserText } from '@/lib/sanitize';
 import { useTranslation } from '@/hooks/useLocale';
+import { useTokenSupply, type Token } from '@/hooks/useTokens';
+import { truncateAddress } from '@/lib/format';
+import { sanitizeUserText } from '@/lib/sanitize';
+import { TokenHolders } from './TokenHolders';
 import { TokenOrderBook } from './TokenOrderBook';
+import styles from './TokenCard.module.css';
 
 interface Props {
   token: Token;

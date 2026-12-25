@@ -1,7 +1,7 @@
 'use client';
 
-import { CopyToClipboard } from './CopyToClipboard';
 import { truncateAddress } from '@/lib/format';
+import { CopyToClipboard } from './CopyToClipboard';
 
 export interface MemberNameProps {
   /** Full Stellar address; always reachable on hover and through screen readers. */

@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useState, useId } from 'react';
-import { Card } from '../ui/Card';
-import { Button } from '../ui/Button';
-import { Input } from '../ui/Input';
-import { Textarea } from '../ui/Textarea';
-import { Table } from '../ui/Table';
-import { Badge } from '../ui/Badge';
-import { Alert } from '../ui/Alert';
-import { StellarAddress } from '../ui/StellarAddress';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
+import { Table } from '@/components/ui/Table';
+import { Badge } from '@/components/ui/Badge';
+import { Alert } from '@/components/ui/Alert';
+import { StellarAddress } from '@/components/ui/StellarAddress';
 import styles from './BatchDisbursementForm.module.css';
 
 export interface DisbursementItem {

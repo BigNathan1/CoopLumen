@@ -1,9 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Badge, type BadgeVariant } from '../ui/Badge';
-import { EmptyState } from '../ui/EmptyState';
-import { LoadingSkeleton } from '../ui/LoadingSkeleton';
+import { Badge, type BadgeVariant } from '@/components/ui/Badge';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { useProposals } from '@/hooks/useProposals';
 import type { Proposal, ProposalStatus } from '@/hooks/useProposal';
 import styles from './ProposalList.module.css';
