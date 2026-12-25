@@ -3,7 +3,7 @@
 **Version:** 0.1  
 **Status:** Draft  
 **Authors:** CoopLumen Core Team  
-**Last Updated:** 2026-05-13
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -248,34 +248,34 @@ Acceptance criteria:
 
 > Target: Q3 2026
 
-- [x] Monorepo scaffold (Next.js + Express + Docker)
-- [x] Stellar SDK integration (asset issuance, trustlines, payments)
-- [x] Community registration and member management API
-- [x] Balance dashboard with Freighter wallet integration
-- [x] Linting, type-checking, Jest test setup
+- [x] Monorepo scaffold (Next.js + Express + Docker) — [docker-compose.yml](docker-compose.yml)
+- [x] Stellar SDK integration (asset issuance, trustlines, payments) — [backend/src/contracts/assets.ts](backend/src/contracts/assets.ts), [backend/src/contracts/trustlines.ts](backend/src/contracts/trustlines.ts), [backend/src/contracts/batchPayments.ts](backend/src/contracts/batchPayments.ts)
+- [x] Community registration and member management API — [backend/src/api/routes/communities.ts](backend/src/api/routes/communities.ts)
+- [x] Balance dashboard with Freighter wallet integration — [frontend/src/components/wallet/BalancePanel.tsx](frontend/src/components/wallet/BalancePanel.tsx), [frontend/src/components/dashboard/Dashboard.tsx](frontend/src/components/dashboard/Dashboard.tsx)
+- [x] Linting, type-checking, Jest test setup — [package.json](package.json)
 - [ ] Testnet end-to-end community creation walkthrough
-- [ ] CI/CD pipeline (GitHub Actions)
-- [ ] Deployed staging environment
+- [x] CI/CD pipeline (GitHub Actions) — [.github/workflows/ci.yml](.github/workflows/ci.yml), [docs/ci-cd.md](docs/ci-cd.md)
+- [x] Deployed staging environment — [.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml), [docs/staging.md](docs/staging.md)
 
 ### Phase 2 — P2P Lending
 
 > Target: Q4 2026
 
-- [ ] Loan request and acceptance flow
-- [ ] On-chain repayment tracking
-- [ ] Reputation scoring system
-- [ ] Multi-sig distributor accounts
-- [ ] Batch disbursement API
+- [x] Loan request and acceptance flow — [backend/src/api/routes/loans.ts](backend/src/api/routes/loans.ts) (`/request`, `/:id/fund`), [docs/lending.md](docs/lending.md)
+- [x] On-chain repayment tracking — [backend/src/api/routes/loans.ts](backend/src/api/routes/loans.ts) (`/:id/repay` records `stellar_tx_hash`), [docs/lending.md](docs/lending.md)
+- [x] Reputation scoring system — [backend/src/api/routes/reputation.ts](backend/src/api/routes/reputation.ts)
+- [x] Multi-sig distributor accounts — [backend/src/api/routes/multisig.ts](backend/src/api/routes/multisig.ts), [docs/multisig.md](docs/multisig.md)
+- [x] Batch disbursement API — [backend/src/api/routes/batch.ts](backend/src/api/routes/batch.ts)
 - [ ] Mobile-responsive UI improvements
 
 ### Phase 3 — DAO Governance
 
 > Target: Q1 2027
 
-- [ ] Soroban smart contract for proposal voting
-- [ ] Token-weighted governance with snapshot mechanism
-- [ ] Proposal types: disbursement, membership, rule changes
-- [ ] On-chain governance UI
+- [x] Soroban smart contract for proposal voting — [contracts/governance/src/lib.rs](contracts/governance/src/lib.rs), [docs/governance-contract.md](docs/governance-contract.md)
+- [ ] Token-weighted governance with snapshot mechanism _(not yet — vote weight is read from the token balance at cast time, not snapshotted; see [docs/governance.md](docs/governance.md))_
+- [x] Proposal types: disbursement, membership, rule changes — [backend/src/api/schemas/proposal.ts](backend/src/api/schemas/proposal.ts)
+- [x] On-chain governance UI — [frontend/src/app/governance/page.tsx](frontend/src/app/governance/page.tsx), [frontend/src/app/governance/GovernanceWorkspace.tsx](frontend/src/app/governance/GovernanceWorkspace.tsx)
 
 ### Phase 4 — Identity, KYC & Oracles
 

@@ -87,7 +87,7 @@ jobs:
           has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
           backend=$(has '^backend/')
           frontend=$(has '^frontend/')
-          contracts=$(has '^(contracts/|Cargo\.(toml|lock)$|rust-toolchain)')
+          contracts=$(has '^(contracts/|Cargo\.(toml|lock)$|rust-toolchain|backend/src/contracts/generated/|scripts/contracts/generate-governance-bindings\.sh$)')
           scripts=$(has '^(scripts/|deploy/|\.github/)')
           e2e=false; [[ "$backend" == true || "$frontend" == true ]] && e2e=true
           docker=$e2e
@@ -346,9 +346,21 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes]
     if: ${{ needs.changes.outputs.contracts == 'true' }}
+    permissions:
+      contents: read
+      attestations: read
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: stellar/stellar-cli@8e402ea28202950b272fbabc34caad4d2f64fe87 # v27.1.0
+        with:
+          # Pinned by SHA, so the action can't infer the release from its ref.
+          version: 27.1.0
 
       # The toolchain, components and targets come from rust-toolchain.toml so CI
       # and local builds use the same compiler. Do not pass a channel here.
@@ -399,6 +411,29 @@ jobs:
           path: coverage/lcov.info
           if-no-files-found: error
           retention-days: 7
+
+      - name: Install WASM target and optimizer
+        run: |
+          rustup target add wasm32v1-none
+          sudo apt-get update
+          sudo apt-get install --yes binaryen
+
+      - name: Build governance WASM
+        run: cargo build --locked --package cooplumen-governance --target wasm32v1-none --release
+
+      - name: Verify generated TypeScript bindings
+        run: bash scripts/contracts/generate-governance-bindings.sh check
+
+      - name: Optimize governance WASM
+        run: |
+          wasm-opt -Oz \
+            target/wasm32v1-none/release/cooplumen_governance.wasm \
+            --output target/wasm32v1-none/release/cooplumen_governance.optimized.wasm
+
+      - name: Enforce the governance WASM size budget
+        run: >-
+          node scripts/check-governance-wasm-size.mjs
+          target/wasm32v1-none/release/cooplumen_governance.optimized.wasm
 
   e2e:
     name: E2E tests (Playwright)
@@ -617,7 +652,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Lint shell scripts
-        run: shellcheck scripts/deploy/*.sh
+        run: shellcheck scripts/deploy/*.sh scripts/contracts/*.sh
+
+      - name: Test governance deployment dry-run and mainnet guard
+        run: bash scripts/contracts/test-deploy-governance.sh
 
       - name: Test health-check polling (pass and fail paths)
         run: bash scripts/deploy/test-wait-for-health.sh
@@ -639,8 +677,8 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      - name: Test CI and security scripts (branch protection, OpenAPI, malware scan)
-        run: node --test scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/check-openapi-routes.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
+      - name: Test CI, security and WASM budget scripts
+        run: node --test scripts/check-governance-wasm-size.test.mjs scripts/ci/__tests__/configure-branch-protection.test.js scripts/ci/__tests__/check-openapi.test.js scripts/ci/__tests__/check-openapi-routes.test.js scripts/ci/__tests__/pr-quality.test.js scripts/security/__tests__/malware-scan.test.js
 
       - name: Validate production compose file
         run: |

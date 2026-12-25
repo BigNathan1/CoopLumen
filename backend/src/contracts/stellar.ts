@@ -19,8 +19,42 @@ import { TimeBoundsInput, applyTimeBounds } from './timeBounds';
 import { invalidateBalanceCache } from '../cache/balances';
 import { withSequenceRetry } from './sequenceCache';
 import { toStellarError, StellarTimeoutError } from './errors';
+import type { GovernanceContractFunctions } from './generated/governance';
 
 export { StellarTimeoutError };
+
+/**
+ * Compile-time tripwires over the generated governance ABI. When the contract
+ * renames or removes a function the backend calls, or changes its arguments,
+ * `npm run type-check` fails here instead of the mismatch surfacing at runtime.
+ */
+type RequiredGovernanceFunctions =
+  | 'get_config'
+  | 'get_proposal'
+  | 'cast_vote'
+  | 'finalize_proposal'
+  | 'execute_proposal'
+  | 'initialize';
+
+type MissingGovernanceFunctions = Exclude<
+  RequiredGovernanceFunctions,
+  keyof GovernanceContractFunctions
+>;
+const assertNoMissingGovernanceFunctions: MissingGovernanceFunctions[] = [];
+void assertNoMissingGovernanceFunctions;
+
+type GovernanceFunctionArgs<F extends keyof GovernanceContractFunctions> = Parameters<
+  GovernanceContractFunctions[F]
+>[0];
+
+const getProposalArgs: GovernanceFunctionArgs<'get_proposal'> = { proposal_id: 0n };
+const castVoteArgs: GovernanceFunctionArgs<'cast_vote'> = {
+  proposal_id: 0n,
+  choice: { tag: 'For', values: undefined },
+  voter: '',
+};
+void getProposalArgs;
+void castVoteArgs;
 
 type StellarNetwork = 'testnet' | 'mainnet';
 

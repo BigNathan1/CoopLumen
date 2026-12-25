@@ -8,3 +8,4 @@ playwright-report
 test-results
 *.lock
 frontend/src/lib/api-types.ts
+backend/src/contracts/generated/governance.ts

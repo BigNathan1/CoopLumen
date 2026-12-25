@@ -62,26 +62,21 @@ describe('TransactionHistory', () => {
     expect(within(rows[3]).getByText('Token issued')).toBeInTheDocument();
   });
 
-  it('truncates the hash but exposes the full value in the link name, title, and href', () => {
+  it('truncates the hash and links to the in-app transaction detail page', () => {
     render(<TransactionHistory transactions={items} network="testnet" />);
 
     const link = screen.getByRole('link', {
-      name: `View transaction ${HASH} on Stellar Expert`,
+      name: `View transaction ${HASH} details`,
     });
     expect(link).toHaveTextContent('a3f1c9d2...f2a3b4');
     expect(link).toHaveAttribute('title', HASH);
-    expect(link).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${HASH}`);
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('href', `/transactions/${HASH}`);
   });
 
-  it('defaults explorer links to mainnet', () => {
+  it('links to the encoded transaction hash route by default', () => {
     render(<TransactionHistory transactions={[items[0]]} />);
 
-    expect(screen.getByRole('link')).toHaveAttribute(
-      'href',
-      expect.stringContaining('/explorer/mainnet/tx/')
-    );
+    expect(screen.getByRole('link')).toHaveAttribute('href', `/transactions/${HASH}`);
   });
 
   it('offers a copy button only for entries that have a hash', () => {
