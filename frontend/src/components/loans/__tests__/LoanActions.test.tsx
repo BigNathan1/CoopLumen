@@ -55,6 +55,9 @@ function mockWallet(publicKey: string | null = LENDER_ADDRESS) {
     connect: jest.fn(),
     disconnect: jest.fn(),
     authenticate: jest.fn(),
+    selectedWalletId: 'freighter',
+    selectWallet: jest.fn(),
+    connectWithWallet: jest.fn(),
   });
 }
 
